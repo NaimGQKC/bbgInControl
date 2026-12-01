@@ -10,7 +10,7 @@ English, short, simple language, explain any jargon. Push back when something is
 - `app/guards.py` — `can_contact()` (single gate), allowed hours, 24h window.
 - `app/prompt.py` — seller script. `app/llm.py` — AI tool loop + tool schemas (`LLM_PROVIDER`: azure_openai default, openai, anthropic).
 - `app/templates.py` — ALL template names/texts (bump the `_vN` suffix when a text changes).
-- `app/webhooks.py` — Meta webhooks. `app/web.py` — onboarding, OAuth, intake, legal. `app/admin.py` — ops console.
+- `app/webhooks.py` — Meta webhooks. `app/web.py` — onboarding, OAuth, intake, legal. `app/admin.py` — ops console; `/admin/sim` is the simulator (sandbox account `settings["sandbox"]`: real AI, fake WhatsApp/Calendar/agent alerts, see `engine.is_sandbox` and `docs/TEST_YOURSELF.md`).
 - `app/jobs.py` — Postgres job queue; handlers registered with `@jobs.handler("type")`.
 - `app/casafari.py` — CASAFARI Private Seller Leads client (real + fake). `app/prospecting.py` — turns private-seller listings for one zone into leads (filters, dedupe, daily cap) via `engine.ingest_lead`; jobs `prospect_scan`, `prospect`, `source_cleanup`. `scripts/casafari_yield.py` — yield/cost check per area (masked output, capped, no DB writes).
 - `app/coldmsg.py` — the agent-written cold first message: validation, risk list for the onboarding chat, mandatory footer (names the assistant + agent, BAJA/STOP, source, privacy link). `app/quality.py` — reads the agent number's Meta quality rating (feeds prospecting's auto-pause).
