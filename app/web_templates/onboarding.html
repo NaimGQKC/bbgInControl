@@ -639,13 +639,8 @@ async function flow(my) {
   // 6. Meta signup
   if (at(step) > at("whatsapp")) { await bot(tr("Paso final: conectar tu WhatsApp.")); await me(tr("✅ WhatsApp conectado")); }
   else {
-    if (isMobile && store.get("metaPhone") !== "1") {
-      await bot(tr("Paso final: conectar tu WhatsApp. Meta enseña un código QR que se escanea con el móvil, y desde el propio móvil no se puede. Hazlo desde un ordenador."));
-      await bot(tr("Te envío el enlace y sigues justo donde lo dejaste."));
-      buttons([{ label: tr("📩 Enviarme el enlace"), onClick: sendLink }, { label: tr("Prefiero seguir desde este móvil"), secondary: true, onClick: () => { store.set("metaPhone", "1"); render(); } }]);
-      return;
-    }
     await bot(tr("Paso final: conectar tu WhatsApp. Se abre una ventana de Meta: ten a mano tu móvil y una tarjeta."));
+    if (isMobile) await bot(tr("Si Meta te pide escanear un código QR, hazlo desde un ordenador: te envío el enlace."));
     await bot(tr("Antes, haz una **copia de seguridad** de tus chats (WhatsApp → Ajustes → Chats → Copia de seguridad)."));
     $msgs.insertAdjacentHTML("beforeend", `<div class="coach new"><ol>
       <li>${tr("Facebook → <b>Continuar</b>")}</li>
@@ -656,7 +651,9 @@ async function flow(my) {
     await bot(tr("Meta te pedirá un **método de pago**: son sus céntimos por mensaje (los pagas a Meta, no a nosotros). Sin él no puedo escribir a tus propietarios."));
     chips([[tr("Nombre"), a.agent_name + (a.agency ? " · " + a.agency : "")], ["Email", a.email], [tr("Móvil"), (a.personal_whatsapp || "").replace(/^\+34/, "")]]);
     if (!FAKE) loadFB();  // load the SDK now so the popup opens straight from the click (no popup blocker)
-    buttons([{ label: tr("Conectar WhatsApp"), onClick: (el) => launchSignup(el) }, { label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]);
+    buttons([{ label: tr("Conectar WhatsApp"), onClick: (el) => launchSignup(el) }]
+      .concat(isMobile ? [{ label: tr("📩 Enviarme el enlace"), secondary: true, onClick: sendLink }] : [])
+      .concat([{ label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]));
     return;
   }
 
@@ -1004,8 +1001,9 @@ function loadFB() {
   });
 }
 async function finishSignup(code) {
-  add(tr("Conectando…"), "me"); scroll();
+  waiting(tr("Conectando tu WhatsApp… unos segundos."));  // the connection takes a few seconds: show that something is happening
   const r = await api("/meta", { code, waba_id: signup.waba_id, phone_number_id: signup.phone_number_id });
+  $status.innerHTML = ""; syncDock();
   if (r.ok === false) { add((tr(r.error) || tr("Algo falló.")) + " " + tr("Puedes reintentarlo; si se repite, pulsa «Hablar con una persona» arriba y te escribimos."), "bot"); buttons([{ label: tr("Reintentar"), onClick: (el) => launchSignup(el) }, { label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]); return scroll(); }
   render();
 }

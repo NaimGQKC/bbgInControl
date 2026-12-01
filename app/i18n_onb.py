@@ -307,6 +307,8 @@ EN_FR: dict[str, tuple[str, str]] = {
     "Dime tu duda. Si algo no sale bien, sube una captura con el clip. No escribas contraseñas ni códigos.": ("Tell me your question. If something goes wrong, upload a screenshot with the paperclip. Don't type passwords or codes.", "Posez votre question. Si quelque chose ne va pas, envoyez une capture avec le trombone. N'écrivez ni mots de passe ni codes."),
     "Cuéntame qué te sale en pantalla o sube una captura con el clip. No escribas contraseñas ni códigos.": ("Tell me what you see on screen or upload a screenshot with the paperclip. Don't type passwords or codes.", "Dites-moi ce que vous voyez à l'écran ou envoyez une capture avec le trombone. N'écrivez ni mots de passe ni codes."),
     "{hi}Meta muestra un código QR y desde este mismo móvil no se puede escanear. Ábrelo en un ordenador.": ("{hi}Meta shows a QR code and you can't scan it on this same phone. Open it on a computer.", "{hi}Meta affiche un code QR et on ne peut pas le scanner sur ce même téléphone. Ouvrez-le sur un ordinateur."),
+    "Si Meta te pide escanear un código QR, hazlo desde un ordenador: te envío el enlace.": ("If Meta asks you to scan a QR code, do it from a computer: I'll send you the link.", "Si Meta vous demande de scanner un code QR, faites-le depuis un ordinateur : je vous envoie le lien."),
+    "Conectando tu WhatsApp… unos segundos.": ("Connecting your WhatsApp… a few seconds.", "Connexion de votre WhatsApp… quelques secondes."),
 }
 
 
