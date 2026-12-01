@@ -323,8 +323,11 @@ const FAQ = () => ({
   meta: [
     [tr("¿Por qué piden una tarjeta?"), tr("Meta cobra céntimos por mensaje y se los pagas a ellos, no a Sparrow. Sin tarjeta no pueden entregar mis mensajes.")],
     [tr("¿Qué es el código QR?"), tr("Meta quiere vincular tu WhatsApp Business: en el móvil, Ajustes → Dispositivos vinculados → Vincular, y escaneas el QR que sale en otra pantalla.")],
-    [tr("¿Perderé mis chats?"), tr("No. Tu WhatsApp Business sigue igual. Por eso conviene la copia de seguridad antes.")],
     [tr("No tengo Facebook"), tr("Meta pide una cuenta de Facebook. Puedes crearla gratis en facebook.com con tu email.")],
+  ],
+  backup: [
+    [tr("¿Perderé mis chats?"), tr("No. Tu WhatsApp Business sigue igual. Por eso conviene la copia de seguridad antes.")],
+    [tr("¿Por qué una copia?"), tr("Por seguridad: es una red de protección, normalmente no hace falta usarla.")],
   ],
   metapay: [
     [tr("¿Por qué lo pide Meta?"), tr("Meta cobra céntimos por mensaje y se los pagas a ellos, no a Sparrow. Sin tarjeta no pueden entregar mis mensajes.")],
@@ -334,7 +337,7 @@ const FAQ = () => ({
     [tr("¿Tengo que hacer algo?"), tr("No. Puedes cerrar esta página.")],
   ],
 });
-function helpChips(topic) {  // under each question: "?" buttons with the doubts people usually have there, plus "Otra duda" for anything else
+function helpChips(topic, free = true) {  // under each question: "?" buttons with the doubts people usually have there, plus "Otra duda" for anything else
   document.querySelectorAll(".opts.help").forEach((e) => e.remove());
   const items = FAQ()[topic] || [];
   if (!items.length) return;
@@ -345,7 +348,7 @@ function helpChips(topic) {  // under each question: "?" buttons with the doubts
     const main = document.querySelector(".opts.main"); if (main) $msgs.appendChild(main);  // the answer comes first, the choices stay at the bottom
     $msgs.appendChild(row); scroll();
   });
-  mk(tr("Otra duda"), "secondary free", () => helpChat("general"));
+  if (free) mk(tr("Otra duda"), "secondary free", () => helpChat("general"));
   $msgs.appendChild(row); scroll();
 }
 
@@ -439,12 +442,13 @@ function updateProgress() {
   document.getElementById("barfill").style.width = (state.step === "done" ? 100 : n * 25 - 12) + "%";
 }
 document.getElementById("helpbtn").onclick = () => {
+  askMode = false; clearExpect(); document.querySelectorAll(".opts").forEach((e) => e.remove());  // ONE input area: the pending question's box goes away while the form is open
   add(tr("¿Prefieres que te llame una persona del equipo o que te escriba?"), "bot");
   buttons([
     { label: tr("📞 Que me llamen"), onClick: () => helpForm("call") },
     { label: tr("💬 Que me escriban"), onClick: () => helpForm("chat") },
-    { label: tr("Seguir aquí"), secondary: true, onClick: (el) => el.closest(".opts").remove() },
-  ], true);
+    { label: tr("Seguir aquí"), secondary: true, onClick: () => render() },
+  ]);
 };
 function helpForm(kind) {
   const call = kind === "call";
@@ -455,12 +459,12 @@ function helpForm(kind) {
   f.querySelector("#hm").placeholder = call ? tr("¿Cuándo te viene bien? (opcional)") : tr("¿Qué te pasa? (opcional)"); if (f.querySelector("#hp")) f.querySelector("#hp").placeholder = tr("Tu móvil");
   f.querySelector("button[type=submit]").textContent = call ? tr("Pedir llamada") : tr("Pedir que me escriban"); f.querySelector("#hx").textContent = tr("Atrás");
   $msgs.appendChild(f); scroll();
-  f.querySelector("#hx").onclick = () => f.remove();
+  f.querySelector("#hx").onclick = () => render();
   f.onsubmit = async (e) => {
     e.preventDefault();
     const r = await api("/help", { kind, message: f.querySelector("#hm").value, phone: (f.querySelector("#hp") || {}).value });
     if (r.ok === false) { f.querySelector("#herr").textContent = tr(r.error); return; }
-    f.remove(); add(call ? tr("Hecho: una persona del equipo te llamará al {tel} lo antes posible.", { tel: pretty(r.contact) }) : tr("Hecho: te escribimos al {tel} en unos minutos. Mientras, puedes seguir por aquí si quieres.", { tel: pretty(r.contact) }), "bot"); scroll();
+    f.remove(); add(call ? tr("Hecho: una persona del equipo te llamará al {tel} lo antes posible.", { tel: pretty(r.contact) }) : tr("Hecho: te escribimos al {tel} en unos minutos. Mientras, puedes seguir por aquí si quieres.", { tel: pretty(r.contact) }), "bot"); buttons([{ label: tr("Seguir donde estaba"), onClick: () => render() }]); scroll();
   };
 }
 
@@ -509,7 +513,8 @@ function connectGoogle(my) {
 async function sendLink() {  // the page address is the way back in: share it (phones), copy it, or show it
   const url = location.href.split("?")[0];
   try { if (navigator.share) { await navigator.share({ title: "Sparrow", text: tr("Continuar la configuración de Sparrow"), url }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-  try { await navigator.clipboard.writeText(url); err(tr("Enlace copiado. Pégalo en el ordenador (por ejemplo, envíatelo por email o WhatsApp).")); } catch (e) { err(url); }
+  try { await navigator.clipboard.writeText(url); add(tr("Enlace copiado. Pégalo en el ordenador (por ejemplo, envíatelo por email o WhatsApp)."), "bot"); } catch (e) { add(url, "bot"); }  // a calm chat message, not red error text
+  scroll();
 }
 const questions = () => {
   const fr = LL() === "fr";
@@ -707,19 +712,24 @@ async function flow(my) {
     await bot(tr("Paso final: conectar tu WhatsApp. Se abre una ventana de Meta: ten a mano tu móvil y una tarjeta."));
     if (isMobile) await bot(tr("Si Meta te pide escanear un código QR, hazlo desde un ordenador: te envío el enlace."));
     await bot(tr("Antes, haz una **copia de seguridad** de tus chats (WhatsApp → Ajustes → Chats → Copia de seguridad)."));
+    if (store.get("backupOk") !== "1") {  // two short screens instead of one wall of text
+      buttons([{ label: tr("Ya la he hecho, seguir"), onClick: () => { store.set("backupOk", "1"); render(); } }]);
+      helpChips("backup");
+      return;
+    }
+    await me(tr("Ya la he hecho, seguir"));
     $msgs.insertAdjacentHTML("beforeend", `<div class="coach new"><ol>
       <li>${tr("Facebook → <b>Continuar</b>")}</li>
       <li>${tr("Revisa tus datos → <b>Siguiente</b>")}</li>
       <li>${tr("Elige <b>«Ingresar un nuevo número de teléfono»</b> y escribe el de tu <b>WhatsApp Business</b> (aunque ya lo uses)")}</li>
       <li>${tr("Escanea el <b>código QR</b> con WhatsApp Business")}</li>
-      <li>${tr("Tarjeta → <b>Finalizar</b>")}</li></ol></div>`);
-    await bot(tr("Meta te pedirá un **método de pago**: son sus céntimos por mensaje (los pagas a Meta, no a nosotros). Sin él no puedo escribir a tus propietarios."));
+      <li>${tr("Tarjeta (céntimos por mensaje, se los pagas a Meta) → <b>Finalizar</b>")}</li></ol></div>`);
     chips([[tr("Nombre"), a.agent_name + (a.agency ? " · " + a.agency : "")], ["Email", a.email], [tr("Móvil"), (a.personal_whatsapp || "").replace(/^\+34/, "")]]);
     if (!FAKE) loadFB();  // load the SDK now so the popup opens straight from the click (no popup blocker)
     buttons([{ label: tr("Conectar WhatsApp"), onClick: (el) => launchSignup(el) }]
       .concat(isMobile ? [{ label: tr("📩 Enviarme el enlace"), secondary: true, onClick: sendLink }] : [])
       .concat([{ label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]));
-    helpChips("meta");
+    helpChips("meta", false);
     return;
   }
 
@@ -981,8 +991,8 @@ function chooseLang() {  // the three languages, each in its own name
 }
 // ---- "Mis datos": change anything they told us, at any moment (scripted, no AI). Or just ask Lucía in the chat.
 function myData() {
-  document.querySelectorAll(".opts").forEach((e) => e.remove());
-  add(tr("Esto es lo que tengo. Toca **Cambiar** en lo que quieras, o dímelo aquí abajo."), "bot");
+  askMode = false; clearExpect(); document.querySelectorAll(".opts").forEach((e) => e.remove());
+  add(tr("Esto es lo que tengo. Toca **Cambiar** en lo que quieras."), "bot");
   const card = document.createElement("div"); card.className = "coach new";
   for (const [f, label, q] of FIELDS) {
     const row = document.createElement("div"); row.className = "row-edit";

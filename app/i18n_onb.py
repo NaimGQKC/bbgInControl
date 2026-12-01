@@ -351,6 +351,11 @@ EN_FR: dict[str, tuple[str, str]] = {
     'No. Puedes cerrar esta página.': ('No. You can close this page.', 'Non. Vous pouvez fermer cette page.'),
     'Otra duda': ('Another question', 'Une autre question'),
     'Escribe tu duda': ('Type your question', 'Écrivez votre question'),
+    'Esto es lo que tengo. Toca **Cambiar** en lo que quieras.': ('This is what I have. Tap **Change** on anything you like.', "Voici ce que j'ai. Touchez **Modifier** sur ce que vous voulez."),
+    'Ya la he hecho, seguir': ('Done, continue', "C'est fait, continuer"),
+    'Tarjeta (céntimos por mensaje, se los pagas a Meta) → <b>Finalizar</b>': ('Card (cents per message, you pay Meta) → <b>Finish</b>', 'Carte (quelques centimes par message, payés à Meta) → <b>Terminer</b>'),
+    '¿Por qué una copia?': ('Why a backup?', 'Pourquoi une sauvegarde ?'),
+    'Por seguridad: es una red de protección, normalmente no hace falta usarla.': ('For safety: it is a safety net, you will normally not need it.', "Par sécurité : c'est un filet de protection, normalement vous n'en aurez pas besoin."),
 }
 
 
