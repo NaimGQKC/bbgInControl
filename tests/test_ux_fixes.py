@@ -37,3 +37,13 @@ def test_the_page_never_asks_for_the_alert_number_again_when_it_is_known():
         token = c.post("/start", follow_redirects=False).headers["location"].split("/")[-1]
         html = c.get(f"/o/{token}").text
     assert 'store.get("alertOk") !== "1" && !a.personal_whatsapp' in html
+
+
+def test_every_step_offers_proactive_help_buttons():
+    """Help must not hide behind "Preguntar algo": the likely doubts of each step are one tap away."""
+    from pathlib import Path
+
+    html = (Path(__file__).parent.parent / "app" / "web_templates" / "onboarding.html").read_text()
+    for topic in ("google", "zones", "phone", "preview", "wacheck", "meta", "waiting"):
+        assert f'helpChips("{topic}")' in html or f"helpChips(q.f" in html, topic
+    assert "Otra duda" in html and "const FAQ" in html

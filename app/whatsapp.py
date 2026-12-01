@@ -248,3 +248,38 @@ class FakeWhatsApp(WhatsAppClient):
 
     def list_templates(self):
         return [{"name": t["name"], "status": "APPROVED", "category": t["category"], "language": t.get("language", "es")} for t in FakeWhatsApp.created_templates]
+
+
+class SandboxWhatsApp(WhatsAppClient):
+    """Used only by simulator accounts (settings["sandbox"]): nothing leaves the server, even when WHATSAPP_MODE=live.
+    The message is still stored by the engine, so the simulator page can show it."""
+
+    def __init__(self):
+        super().__init__("sandbox", "sandbox-phone", "sandbox-waba")
+
+    @staticmethod
+    def _id() -> str:
+        import uuid
+
+        return f"wamid.sandbox.{uuid.uuid4().hex}"
+
+    def send_text(self, to, body):
+        return self._id()
+
+    def send_template(self, to, template, values, language=None):
+        return self._id()
+
+    def send_raw_template(self, to, name, language="en_US"):
+        return self._id()
+
+    def mark_read(self, wa_message_id):
+        pass
+
+    def download_media(self, media_id):
+        return b"", "audio/ogg"
+
+    def create_template(self, template, language=None):
+        return {"id": f"sandbox-{template.name}", "status": "APPROVED", "category": template.category}
+
+    def list_templates(self):
+        return []

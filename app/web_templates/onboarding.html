@@ -90,6 +90,10 @@
   .chip { display:flex; align-items:center; gap:8px; margin:6px 0; } .chip code { flex:1; }
   .chip button { padding:5px 10px; font-size:13px; }
   .opts .btn.long { border-radius:18px; text-align:left; line-height:1.3; }
+  .opts.help { gap:6px; margin-top:0; }
+  .opts.help .btn { background:transparent; color:var(--ink); border:1px dashed #cbbfa9; border-radius:18px; text-align:left; line-height:1.3; padding:9px 14px; font-size:15px; }
+  .opts.help .btn::before { content:"?"; display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--line); margin-right:8px; font-weight:700; font-size:13px; vertical-align:middle; }
+  .opts.help .btn.free::before { content:"✍"; background:none; }
   .pedit { display:flex; flex-direction:column; gap:10px; }
   .pedit textarea.ed { min-height:120px; font-size:16px; line-height:1.45; resize:vertical; }
   .fchips { display:flex; flex-wrap:wrap; gap:6px; } .fchips .btn { padding:5px 10px; font-size:13px; border-radius:99px; font-family:"IBM Plex Mono", monospace; font-weight:500; }
@@ -201,7 +205,7 @@ function syncDock() {  // ONE input area: the box to type in exists only when a 
   const show = !!(expect || askMode);
   $comp.hidden = !show;
   $att.hidden = !askMode; const mic = document.getElementById("mic"); if (mic) mic.hidden = !show;
-  if (askMode) { $label.hidden = false; $lbltxt.textContent = tr("Pregunta a Lucía"); $lblbtn.textContent = tr("Volver"); $lblbtn.hidden = false; }
+  if (askMode) { $label.hidden = false; $lbltxt.textContent = tr("Escribe tu duda"); $lblbtn.textContent = tr("Volver"); $lblbtn.hidden = false; }
   else if (expect && expect.label) { $label.hidden = false; $lbltxt.textContent = expect.label; $lblbtn.hidden = true; }
   else $label.hidden = true;
   $actions.hidden = !show && !$status.children.length && !document.getElementById("err").textContent;
@@ -287,15 +291,73 @@ function helpChat(topic) {  // "Preguntar algo" / "Me ha salido otra cosa": the 
   askMode = true; chatOnce = true; $ci.value = ""; $ci.placeholder = tr("Escribe tu pregunta…"); resize(); syncDock(); $ci.focus(); scroll();
 }
 
+
+// ---- proactive help: the likely doubts of each step are one tap away, answered instantly (no typing, no waiting for the AI)
+const FAQ = () => ({
+  google: [
+    [tr("¿Qué permisos pide Google?"), tr("Solo veo cuándo estás libre y creo las citas que agende. Puedes quitarme el permiso cuando quieras.")],
+    [tr("¿Y si no uso Google Calendar?"), tr("Por ahora solo funciona con Google Calendar. Puedes crear una cuenta de Google gratis y usarla solo para esto.")],
+    [tr("¿Cuánto cuesta?"), tr("{per} € por cada cita agendada. Sin cuota de alta ni mensual: si no hay citas, no pagas.", { per: (state.payment || {}).per_meeting || 30 })],
+  ],
+  agency: [
+    [tr("¿Y si trabajo por mi cuenta?"), tr("Pon tu marca o la red a la que perteneces (RE/MAX, Century 21…). Si no tienes, escribe «Independiente».")],
+    [tr("¿Para qué lo necesitas?"), tr("Para presentarme a tus propietarios: «el asistente virtual de tu nombre (tu inmobiliaria)».")],
+  ],
+  zones: [
+    [tr("¿Qué zonas pongo?"), tr("Los barrios o pueblos donde captas propietarios. Toca los que quieras o escríbelos.")],
+    [tr("¿Puedo cambiarlas luego?"), tr("Sí: en «Mis datos», arriba.")],
+  ],
+  phone: [
+    [tr("¿Dónde veo mi número?"), tr("En WhatsApp Business: Ajustes → toca tu nombre arriba. Ahí sale tu número.")],
+    [tr("¿Para qué lo necesitas?"), tr("Es el número desde el que escribo a tus propietarios, y donde te aviso si un cliente te necesita.")],
+    [tr("No tengo WhatsApp Business"), tr("No pasa nada: más adelante te explico cómo instalarlo (2 minutos). Pon el número que usas con tus clientes.")],
+  ],
+  preview: [
+    [tr("¿Se mete en mis otros chats?"), tr("No. Solo escribo a leads nuevos. Nunca leo ni contesto el resto de tus chats.")],
+    [tr("¿Y si escribo yo?"), tr("Me aparto: en cuanto tú escribes a un lead, dejo de contestarle.")],
+  ],
+  wacheck: [
+    [tr("¿Qué diferencia hay?"), tr("WhatsApp Business es otra app gratis de WhatsApp para negocios. Tu número y tus chats se pasan solos al instalarla.")],
+    [tr("¿Pierdo mis chats?"), tr("No. Al pasarte a Business, tus chats y tu número se mantienen.")],
+  ],
+  meta: [
+    [tr("¿Por qué piden una tarjeta?"), tr("Meta cobra céntimos por mensaje y se los pagas a ellos, no a Sparrow. Sin tarjeta no pueden entregar mis mensajes.")],
+    [tr("¿Qué es el código QR?"), tr("Meta quiere vincular tu WhatsApp Business: en el móvil, Ajustes → Dispositivos vinculados → Vincular, y escaneas el QR que sale en otra pantalla.")],
+    [tr("¿Perderé mis chats?"), tr("No. Tu WhatsApp Business sigue igual. Por eso conviene la copia de seguridad antes.")],
+    [tr("No tengo Facebook"), tr("Meta pide una cuenta de Facebook. Puedes crearla gratis en facebook.com con tu email.")],
+  ],
+  metapay: [
+    [tr("¿Por qué lo pide Meta?"), tr("Meta cobra céntimos por mensaje y se los pagas a ellos, no a Sparrow. Sin tarjeta no pueden entregar mis mensajes.")],
+  ],
+  waiting: [
+    [tr("¿Cuánto tarda?"), tr("WhatsApp suele aprobar mis mensajes en unas horas, a veces un día. Te escribo en cuanto esté lista.")],
+    [tr("¿Tengo que hacer algo?"), tr("No. Puedes cerrar esta página.")],
+  ],
+});
+function helpChips(topic) {  // under each question: "?" buttons with the doubts people usually have there, plus "Otra duda" for anything else
+  document.querySelectorAll(".opts.help").forEach((e) => e.remove());
+  const items = FAQ()[topic] || [];
+  if (!items.length) return;
+  const row = document.createElement("div"); row.className = "opts help";
+  const mk = (label, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + cls; b.textContent = label; b.onclick = () => fn(b); row.appendChild(b); };
+  for (const [q, ans] of items) mk(q, "secondary", (b) => {
+    b.remove(); add(q, "me"); add(ans, "bot");
+    const main = document.querySelector(".opts.main"); if (main) $msgs.appendChild(main);  // the answer comes first, the choices stay at the bottom
+    $msgs.appendChild(row); scroll();
+  });
+  mk(tr("Otra duda"), "secondary free", () => helpChat("general"));
+  $msgs.appendChild(row); scroll();
+}
+
 // ---- options live inside the conversation, right under what Lucía just said
 function buttons(list, side = false) {
-  if (!side) document.querySelectorAll(".opts.main").forEach((e) => e.remove());
+  if (!side) document.querySelectorAll(".opts.main, .opts.help").forEach((e) => e.remove());
   const row = document.createElement("div"); row.className = "opts " + (side ? "side" : "main") + (list.length === 1 && !side ? " solo" : "");
   list.forEach((b) => { const el = document.createElement("button"); el.type = "button"; el.className = "btn " + (b.secondary ? "secondary " : "") + (b.cls || ""); el.innerHTML = b.label; el.onclick = () => b.onClick(el); row.appendChild(el); });
   $msgs.appendChild(row); scroll();
 }
 function inputRow({ ph = "", type = "text", onSubmit, optional = false, skipLabel = "Saltar", suggestions = [], joiner = ". ", zones = false, value = "", extra = [], label = "" }) {
-  document.querySelectorAll(".opts.main").forEach((e) => e.remove());
+  document.querySelectorAll(".opts.main, .opts.help").forEach((e) => e.remove());
   setExpect({ ph, type, value, onSubmit, label });
   const row = document.createElement("div"); row.className = "opts main";
   const pill = (t, on, secondary = true) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + (secondary ? "secondary" : ""); b.textContent = t; b.onclick = () => on(b); row.appendChild(b); return b; };
@@ -483,7 +545,7 @@ async function flow(my) {
   await bot(tr("Primero, tu Google Calendar: ahí verás las citas."));
   if (!integ.google || integ.google.status !== "active") {
     if (params.get("google") === "denied") await bot(tr("Parece que no se completó el permiso. Sin calendario no puedo agendar: vuelve a intentarlo cuando quieras."));
-    buttons([{ ...GOOGLE_BTN, onClick: () => connectGoogle(my) }]);
+    buttons([{ ...GOOGLE_BTN, onClick: () => connectGoogle(my) }]); helpChips("google");
     return;
   }
   setOrb("ok"); setTimeout(() => { if (document.documentElement.dataset.orb === "ok") setOrb("idle"); }, 3500);
@@ -530,6 +592,7 @@ async function flow(my) {
       store.set("ask:" + q.f, "1");
       render();
     } });
+    helpChips(q.f === "zones" ? "zones" : "agency");
     return;
   }
   if (step === "questions") { await api("/answers", {}); return render(); }
@@ -542,8 +605,9 @@ async function flow(my) {
     await bot(tr("Te escribiré y avisaré desde el **{tel}**. ¿Es tu móvil de WhatsApp?", { tel: pretty(a.personal_whatsapp) }));
     buttons([{ label: tr("Sí, es ese"), onClick: () => { store.set("ask:phone", "1"); store.set("alertOk", "1"); render(); } },
              { label: tr("Es otro número"), secondary: true, onClick: () => inputRow({ ph: PHONE_PH(), type: "tel", onSubmit: savePhone }) }]);
+    helpChips("phone");
     return;
-  } else if (early) { await bot(PHONE_Q); inputRow({ ph: PHONE_PH(), type: "tel", label: tr("Tu móvil"), onSubmit: savePhone }); return; }
+  } else if (early) { await bot(PHONE_Q); inputRow({ ph: PHONE_PH(), type: "tel", label: tr("Tu móvil"), onSubmit: savePhone }); helpChips("phone"); return; }
 
   // 3b. Show exactly what an owner receives, as it looks on their phone, and what success looks like
   if (state.first_message && early) {
@@ -589,7 +653,7 @@ async function flow(my) {
       }
       await bot(tr("El primer mensaje es siempre este. El resto de la conversación lo adapto a ti."));
       const go = async () => { try { await api("/test_event/delete", {}); } catch (e) {} store.set("previewOk", "1"); render(); };  // idempotent: a reload must not leave the test event in the calendar
-      buttons([{ label: tr("Me gusta, seguimos"), onClick: go }]);  // the test event is deleted on this tap
+      buttons([{ label: tr("Me gusta, seguimos"), onClick: go }]); helpChips("preview");  // the test event is deleted on this tap
       return;
     }
   }
@@ -633,6 +697,7 @@ async function flow(my) {
           ]);
       } },
     ]);
+    helpChips("wacheck");
     return;
   }
 
@@ -654,6 +719,7 @@ async function flow(my) {
     buttons([{ label: tr("Conectar WhatsApp"), onClick: (el) => launchSignup(el) }]
       .concat(isMobile ? [{ label: tr("📩 Enviarme el enlace"), secondary: true, onClick: sendLink }] : [])
       .concat([{ label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]));
+    helpChips("meta");
     return;
   }
 
@@ -677,6 +743,7 @@ async function flow(my) {
     await bot(tr("Añádelo en **business.facebook.com → WhatsApp Manager → Métodos de pago** (2 minutos)."));
     buttons([{ label: tr("Ya lo he añadido, comprobar"), onClick: async () => { await api("/meta_payment/recheck", {}); render(); } },
              { label: tr("Lo haré luego"), secondary: true, onClick: () => { store.set("payLater", "1"); render(); } }]);
+    helpChips("metapay");
     return;
   }
 
@@ -684,7 +751,7 @@ async function flow(my) {
   const tune = () => buttons([{ label: tr("Afinar cómo trabajo (opcional)"), secondary: true, onClick: () => editField("extra_context", tr("Cómo trabajo"), tr("Cuéntame cómo quieres que trabaje. Horarios, tono, lo que NO debo hacer…")) }]);
   if (state.status !== "live") {
     await bot(tr("Por tu parte, ya está. WhatsApp tiene que aprobar mis mensajes: unas horas, a veces un día. Te escribo en cuanto esté lista."));
-    summaryCard(false); tune();
+    summaryCard(false); tune(); helpChips("waiting");
     pollTimer = setInterval(async () => { await api(""); if (state.status === "live") render(); }, 20000);
     return;
   }
