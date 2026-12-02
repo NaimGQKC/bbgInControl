@@ -338,6 +338,9 @@ def _pick_phone_number(numbers: list[dict], account: Account) -> str:
     return numbers[0]["id"]
 
 
+COEXISTENCE_SYNCS = ("smb_app_state_sync",)  # never "history"
+
+
 def connect_meta(s, account: Account, *, code: str, waba_id: str, phone_number_id: str | None = None) -> dict:
     """Called right after Embedded Signup finishes. The code expires in ~30s."""
     st = get_settings()
@@ -354,7 +357,9 @@ def connect_meta(s, account: Account, *, code: str, waba_id: str, phone_number_i
     info = {}
     if st.whatsapp_mode != "fake":
         subscribe_app_to_waba(waba_id, token)
-        for sync_type in ("smb_app_state_sync", "history"):  # Coexistence: contacts + chat history (within 24h)
+        # Coexistence: we never ask Meta for the agent's chat history (founder decision: it takes long and we do not need it; the agent is
+        # told to choose "No compartir" on the phone). Only the contact sync is requested (within 24h of onboarding).
+        for sync_type in COEXISTENCE_SYNCS:
             try:
                 sync_smb_app_data(phone_number_id, token, sync_type)
             except WhatsAppError as e:
