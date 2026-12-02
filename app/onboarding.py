@@ -24,7 +24,18 @@ from .whatsapp import (
 
 log = logging.getLogger("sparrow.onboarding")
 
-REQUIRED_ANSWERS = ["agent_name", "agency", "zones"]  # the mobile for alerts comes from Meta (or one extra question after it)
+REQUIRED_ANSWERS = ["agent_name", "agency", "zones"]
+INDEPENDENT_WORDS = {"independiente", "independent", "indépendant", "independant", "autónomo", "autonomo", "autónoma", "autonoma", "freelance", "particular",
+                     "por mi cuenta", "ninguna", "ninguno", "no tengo", "sin inmobiliaria", "sin agencia", "-", "no", "none", "aucune", "agent indépendant", "agente independiente"}
+
+
+def is_independent_word(v: str) -> bool:
+    return " ".join(str(v).lower().strip(" .!").split()) in INDEPENDENT_WORDS
+
+
+def answers_complete(account: Account) -> bool:
+    """Name and zones, and an agency OR the independent choice (an independent has no agency to show)."""
+    return bool(account.agent_name and account.zones and (account.agency or (account.settings or {}).get("independent")))  # the mobile for alerts comes from Meta (or one extra question after it)
 STEPS = ["google", "questions", "payment", "wa_check", "whatsapp", "waiting_templates", "done"]
 
 
@@ -63,7 +74,7 @@ def normalize_step(s, account: Account) -> None:
     step = "payment" if account.onboarding_step == "lystos" else account.onboarding_step
     if step in ("questions", "payment") and not _connected(integ, "google"):
         step = "google"
-    if step == "questions" and all(getattr(account, f) for f in REQUIRED_ANSWERS):
+    if step == "questions" and answers_complete(account):
         step = after_questions(s, account)
     if step == "payment" and not (payment_required() and not _connected(integ, "stripe")):
         step = "wa_check"

@@ -564,12 +564,12 @@ def test_language_is_picked_from_query_cookie_then_browser(clock):
     from app.main import app
 
     with TestClient(app) as c:
-        assert 'lang="es"' in c.get("/").text
+        assert 'lang="es"' in c.get("/info").text
     with TestClient(app) as c:
-        assert "Set up my assistant" in c.get("/", headers={"accept-language": "en-GB,en;q=0.9"}).text  # the browser's language
+        assert "Set up my assistant" in c.get("/info", headers={"accept-language": "en-GB,en;q=0.9"}).text  # the browser's language
     with TestClient(app) as c:
-        assert 'lang="fr"' in c.get("/?lang=fr").text and "Configurer mon assistant" in c.get("/").text  # explicit choice is remembered
-        assert "lang=fr" in c.get("/?lang=fr").headers.get("set-cookie", "")
+        assert 'lang="fr"' in c.get("/info?lang=fr").text and "Configurer mon assistant" in c.get("/info").text  # explicit choice is remembered
+        assert "lang=fr" in c.get("/info?lang=fr").headers.get("set-cookie", "")
         assert c.post("/start?lang=fr", follow_redirects=False).headers["location"].endswith("?lang=fr")
 
 

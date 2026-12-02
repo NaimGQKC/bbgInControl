@@ -32,6 +32,14 @@ def set_lead_lang(account, lang: str) -> None:
         account.timezone = TZ[lang]
 
 
+def agency_label(account) -> str:
+    """What an owner reads after the agent's name: the agency, or "real estate agent" for an independent (never the word "Independiente")."""
+    lang = lead_lang(account)
+    if getattr(account, "agency", ""):
+        return account.agency
+    return text("independent_agent" if (account.settings or {}).get("independent") else "your_agency", lang)
+
+
 def agent_hi(account) -> str:
     """The agent's first name for alerts (or a greeting word when we don't have it)."""
     parts = (getattr(account, "agent_name", "") or "").split()
@@ -101,6 +109,8 @@ TEXTS: dict[str, dict[str, str]] = {
     "greeting_fallback": {"es": "buenas", "fr": "bonjour", "en": "there"},
     "your_zone": {"es": "tu zona", "fr": "votre secteur", "en": "your area"},
     "your_agency": {"es": "tu inmobiliaria", "fr": "votre agence", "en": "your agency"},
+    "independent_agent": {"es": "agente inmobiliario", "fr": "agent immobilier", "en": "real estate agent"},  # shown instead of an agency for independents
+    "independent_label": {"es": "Independiente", "fr": "Indépendant", "en": "Independent"},
     "your_agent": {"es": "tu agente", "fr": "votre agent", "en": "your agent"},
     "the_agent": {"es": "el agente", "fr": "l'agent", "en": "the agent"},
     # cold owners (prospecting): never name the data provider, only what the owner can check themselves

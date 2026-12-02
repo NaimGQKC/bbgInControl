@@ -379,6 +379,14 @@ EN_FR: dict[str, tuple[str, str]] = {
     'Meta pide escanear un código QR con tu móvil. Eso solo se puede si el QR sale en otra pantalla, como un ordenador.': ('Meta asks you to scan a QR code with your phone. That only works if the QR is on another screen, like a computer.', "Meta demande de scanner un code QR avec votre téléphone. Cela ne marche que si le QR s'affiche sur un autre écran, comme un ordinateur."),
     'No tengo ordenador': ("I don't have a computer", "Je n'ai pas d'ordinateur"),
     'Vale cualquiera: el de un familiar, un amigo o la oficina. Solo necesitas tu móvil con WhatsApp Business al lado. Si no puedes, pulsa «Hablar con una persona».': ("Any computer works: a relative's, a friend's or the office's. You only need your phone with WhatsApp Business next to it. If you can't, tap “Talk to a person”.", "N'importe lequel : celui d'un proche, d'un ami ou du bureau. Il vous faut seulement votre téléphone avec WhatsApp Business à côté. Sinon, touchez « Parler à une personne »."),
+    'Soy la IA de Sparrow. Escribo a tus propietarios por WhatsApp y agendo las valoraciones en tu calendario. Son unos 10 minutos y se hace desde un **ordenador**.': ("I'm Sparrow's AI. I write to your owners on WhatsApp and book the valuations in your calendar. It takes about 10 minutes and is done from a **computer**.", "Je suis l'IA de Sparrow. J'écris à vos propriétaires sur WhatsApp et je fixe les estimations dans votre agenda. Cela prend environ 10 minutes et se fait depuis un **ordinateur**."),
+    'Estás en el móvil. Hazlo en un ordenador: así es más fácil y Meta pide escanear un código con el móvil.': ("You're on your phone. Do this on a computer: it's easier, and Meta asks you to scan a code with your phone.", "Vous êtes sur mobile. Faites-le sur un ordinateur : c'est plus simple, et Meta demande de scanner un code avec votre téléphone."),
+    'Seguir en el móvil': ('Continue on my phone', 'Continuer sur mobile'),
+    '+ Otra zona (escríbela)': ('+ Another area (type it)', '+ Une autre zone (écrivez-la)'),
+    '¿Alguna duda?': ('Any questions?', 'Une question ?'),
+    'Captura lista para enviar': ('Screenshot ready to send', 'Capture prête à envoyer'),
+    'Quitar': ('Remove', 'Retirer'),
+    'Pon tu marca o la red a la que perteneces (RE/MAX, Century 21…). Si no tienes, escribe «Independiente»: entonces solo uso tu nombre.': ('Put your brand or the network you belong to (RE/MAX, Century 21…). If you have none, write “Independent”: then I only use your name.', "Indiquez votre marque ou votre réseau (RE/MAX, Century 21…). Sinon, écrivez « Indépendant » : j'utiliserai alors seulement votre nom."),
 }
 
 

@@ -284,7 +284,7 @@ def first_contact_values(account: Account, lead_name: str, zone: str) -> list[st
     return [
         first_name(tidy_name(lead_name)) or L.text("greeting_fallback", lang),
         first_name(tidy_name(account.agent_name)) or L.text("your_agent", lang),
-        account.agency or L.text("your_agency", lang),
+        L.agency_label(account),
         zone or (account.zones.split(",")[0].strip() if account.zones else L.text("your_zone", lang)),
     ]
 
@@ -323,7 +323,7 @@ def cold_values(account: Account, lead: Lead, body: str) -> list[str]:
         "tipo": L.property_word(lead.property_type, lang),
         "zona": lead.zone or (account.zones.split(",")[0].strip() if account.zones else L.text("your_zone", lang)),
         "agente": first_name(tidy_name(account.agent_name)) or L.text("your_agent", lang),
-        "agencia": account.agency or L.text("your_agency", lang),
+        "agencia": L.agency_label(account),
     }
     return [vals[f] for f in coldmsg.used_fields(body)]
 
@@ -349,8 +349,8 @@ def preview_cold_message(account: Account, body: str | None = None) -> str:
     vals = dict(coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"]))
     if first_name(tidy_name(account.agent_name)):
         vals["agente"] = first_name(tidy_name(account.agent_name))
-    if account.agency:
-        vals["agencia"] = account.agency
+    if account.agency or (account.settings or {}).get("independent"):
+        vals["agencia"] = L.agency_label(account)
     return coldmsg.render(text, lang, cold_privacy_url(), vals)
 
 

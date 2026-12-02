@@ -63,12 +63,13 @@ def _state(s, acc: Account) -> dict:
         "assistant": st.assistant_name,
         "answers": {
             "agent_name": acc.agent_name,
-            "agency": acc.agency,
+            "agency": acc.agency or (L.text("independent_label", L.lead_lang(acc)) if (acc.settings or {}).get("independent") else ""),
             "zones": acc.zones,
             "email": acc.email,
             "personal_whatsapp": acc.personal_whatsapp,
             "extra_context": acc.extra_context,
         },
+        "independent": bool((acc.settings or {}).get("independent")),
         "agency_hint": _agency_hint(acc.email),
         "lead_lang": L.lead_lang(acc),  # the language the agent's owners (leads) are spoken to in
         "lead_lang_set": "lang" in (acc.settings or {}),
@@ -85,7 +86,45 @@ def _state(s, acc: Account) -> dict:
 
 # ---------------------------------------------------------------- pages
 
-@router.get("/", response_class=HTMLResponse)
+_BOT_UA = re.compile(r"bot|crawl|spider|preview|facebookexternalhit|whatsapp|slack|curl|python|monitor|headless|lighthouse|^$", re.I)
+_auto_starts: dict[str, list[float]] = {}
+AUTO_STARTS_PER_HOUR = 20  # per IP: the home page starts an onboarding for a person, never for a script
+
+
+@router.get("/")
+def home(request: Request):
+    """The chat is the first thing a person sees: no landing page in between. Crawlers and link previews still get the static page;
+    a returning browser goes back to its own onboarding (cookie), so reloading never creates a second account."""
+    import time
+
+    if _BOT_UA.search(request.headers.get("user-agent", "")):
+        return landing(request)
+    lang = request.query_params.get("lang", "")
+    suffix = f"?lang={lang}" if lang in i18n.LANGS else ""
+    tok = request.cookies.get("sp_onb")
+    with session_scope() as s:
+        if tok and s.execute(select(Account.id).where(Account.public_token == tok)).first():
+            return RedirectResponse(f"/o/{tok}{suffix}", status_code=303)
+        ip = (request.headers.get("x-forwarded-for", "") or (request.client.host if request.client else "")).split(",")[0].strip()
+        now = time.time()
+        hits = [t for t in _auto_starts.get(ip, []) if now - t < 3600]
+        if len(hits) >= AUTO_STARTS_PER_HOUR:
+            return landing(request)
+        _auto_starts[ip] = hits + [now]
+        acc = Account()
+        s.add(acc)
+        s.flush()
+        if lang in L.LANGS:
+            L.set_lead_lang(acc, lang)
+            acc.settings = {**(acc.settings or {}), "lang": lang}
+        log_event(s, "onboarding_started", acc.id, prefilled=False, via="home")
+        tok = acc.public_token
+    r = RedirectResponse(f"/o/{tok}{suffix}", status_code=303)
+    r.set_cookie("sp_onb", tok, max_age=90 * 86400, httponly=True, samesite="lax")
+    return r
+
+
+@router.get("/info", response_class=HTMLResponse)
 def landing(request: Request):
     lang = i18n.pick_lang(request)
     r = templates.TemplateResponse(request, "landing.html", {"lang": lang, "L": i18n.LANDING[lang]})
@@ -169,6 +208,10 @@ async def api_answers(token: str, request: Request):
                 v = _nobrackets(str(data[f]).strip()[:500])
                 if f != "extra_context":  # these go into WhatsApp template parameters: Meta rejects newlines and tabs there
                     v = " ".join(v.split())[: 120 if f == "agency" else 500]
+                if f == "agency":  # "Independiente" must never be printed next to the name: remember the choice, keep the agency empty
+                    ind = onboarding.is_independent_word(v)
+                    acc.settings = {**(acc.settings or {}), "independent": ind}
+                    v = "" if ind else v
                 setattr(acc, f, tidy_name(v) if f == "agent_name" else v)
         if data.get("lead_lang") in L.LANGS and data["lead_lang"] != L.lead_lang(acc):
             onboarding.change_lead_lang(s, acc, data["lead_lang"])
@@ -179,7 +222,7 @@ async def api_answers(token: str, request: Request):
             if not p:
                 return JSONResponse({"ok": False, "error": "Ese número no parece válido. Prueba con el formato 600 000 000."}, 400)
             acc.personal_whatsapp = p
-        if acc.onboarding_step == "questions" and all(getattr(acc, f) for f in onboarding.REQUIRED_ANSWERS):
+        if acc.onboarding_step == "questions" and onboarding.answers_complete(acc):
             onboarding.advance(acc, onboarding.after_questions(s, acc))
         return {"ok": True, **_state(s, acc)}
 
