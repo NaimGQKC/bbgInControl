@@ -681,7 +681,7 @@ async function flow(my) {
   }
 
   // 5. WhatsApp Business check
-  await bot(tr("Escribiré desde tu número, solo a tus leads. Si escribes tú, me aparto; quien pida {stop} no recibe nada más.", { stop: LL() === "es" ? "BAJA" : "STOP" }));
+  await bot(tr("Escribiré desde tu número, solo a tus leads. Si escribes tú, me aparto; quien pida {stop} no recibe nada más.", { stop: "STOP" }));
   await bot(tr("¿Usas WhatsApp Business (el icono con una B)? Tiene que serlo: con el WhatsApp normal, Meta lo bloquea."));
   if (at(step) > at("wa_check")) await me(tr(store.get("waAnswer") || "Uso WhatsApp Business"));
   else {
@@ -724,7 +724,7 @@ async function flow(my) {
       <li>${tr("Elige <b>«Ingresar un nuevo número de teléfono»</b> y escribe el de tu <b>WhatsApp Business</b> (aunque ya lo uses)")}</li>
       <li>${tr("Escanea el <b>código QR</b> con WhatsApp Business")}</li>
       <li>${tr("Tarjeta (céntimos por mensaje, se los pagas a Meta) → <b>Finalizar</b>")}</li></ol></div>`);
-    chips([[tr("Nombre"), a.agent_name + (a.agency ? " · " + a.agency : "")], ["Email", a.email], [tr("Móvil"), (a.personal_whatsapp || "").replace(/^\+34/, "")]]);
+    chips([["Email", a.email], [tr("Móvil"), (a.personal_whatsapp || "").replace(/^\+34/, "")]]);
     if (!FAKE) loadFB();  // load the SDK now so the popup opens straight from the click (no popup blocker)
     buttons([{ label: tr("Conectar WhatsApp"), onClick: (el) => launchSignup(el) }]
       .concat(isMobile ? [{ label: tr("📩 Enviarme el enlace"), secondary: true, onClick: sendLink }] : [])
@@ -929,7 +929,7 @@ async function prospecting(my, early) {
   if (d.body) await me(d.body);
   else {
     await bot(tr("Puedes usar estos campos y yo los relleno con los datos de cada anuncio: {nombre}, {tipo}, {zona}, {agente} y {agencia}."));
-    await bot(tr("Al final de tu texto añado siempre una línea fija: cómo darse de baja ({baja}) y de dónde salió el número. No se puede quitar: lo piden WhatsApp y la normativa de protección de datos.", { baja: LL() === "es" ? "BAJA" : "STOP" }));
+    await bot(tr("Al final de tu texto añado siempre una línea fija: cómo darse de baja ({baja}) y de dónde salió el número. No se puede quitar: lo piden WhatsApp y la normativa de protección de datos.", { baja: "STOP" }));
     bodyEditor(d.last || P.cold_body || "", P, (body) => { pdraft.set({ body, last: body, ack: undefined }); render(); });
     return false;
   }
@@ -1086,8 +1086,6 @@ async function finishSignup(code) {
 }
 let fbPromise = null, fbReady = false;
 function launchSignup(el) {
-  const bizName = state.answers.agent_name + (state.answers.agency ? " · " + state.answers.agency : "");
-  if (!isMobile) try { navigator.clipboard.writeText(bizName).then(() => coach(gen, "copied", tr("Ya tienes tu nombre copiado («{nombre}»). Si Meta te lo pide, pégalo con Ctrl+V (⌘V en Mac).", { nombre: bizName }))).catch(() => {}); } catch (e) {}  // inside the click: browsers allow it
   if (FAKE) { el.disabled = true; signup = { waba_id:"fake-waba", phone_number_id:"fake-phone-" + TOKEN.slice(0,6) }; return finishSignup("fake-code"); }
   if (!fbReady) { err(tr("Cargando Meta… pulsa de nuevo en un segundo.")); loadFB(); return; }
   el.disabled = true; setOrb("meta", 10); startMetaCoaching();
@@ -1120,7 +1118,8 @@ function launchSignup(el) {
     response_type: "code",
     override_default_response_type: true,
     extras: {
-      setup: { business: { name: a.agent_name + (a.agency ? " · " + a.agency : ""), email: a.email || undefined, website: store.get("web") || undefined,
+      setup: { business: { email: a.email || undefined,  // no business name: Meta takes it from the agent's own account (a name we passed arrived wrong)
+               website: store.get("web") || undefined,
                phone: digits ? { code: +state.cc, number: digits.replace(new RegExp("^" + state.cc), "") } : undefined } },
       featureType: "whatsapp_business_app_onboarding",
       sessionInfoVersion: "3",
