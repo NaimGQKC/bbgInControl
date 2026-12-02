@@ -368,6 +368,7 @@ const FAQ = () => ({
   meta: [
     [tr("¿Por qué piden una tarjeta?"), tr("Meta cobra céntimos por mensaje y se los pagas a ellos, no a Sparrow. Sin una tarjeta de débito o crédito no pueden entregar mis mensajes.")],
     [tr("¿Cómo escaneo el QR?"), tr("Meta muestra un cuadrado con puntos en la pantalla. Con el móvil, en WhatsApp Business: Dispositivos vinculados → Vincular un dispositivo, y apunta la cámara."), null, () => qrGuide()],
+    [tr("¿Tengo que compartir mis chats?"), tr("No. Si el móvil te pregunta por el historial de chats, puedes elegir no compartirlo. Solo atiendo a los leads nuevos. Mantén WhatsApp Business abierto y actualizado.")],
     [tr("No tengo Facebook"), tr("Meta pide una cuenta de Facebook. Puedes crearla gratis con tu email, sin teléfono.")],
   ],
   pc: [
@@ -1096,7 +1097,7 @@ function metaCoach(data) {  // Meta tells us which screen the user is on: speak 
   if (ring) setOrb("meta", ring);
   if (/qr|scan|link|device/.test(step)) {
     if (isMobile) { coach(my, "m-qr", tr("{hi}Meta muestra un código QR y desde este mismo móvil no se puede escanear. Ábrelo en un ordenador.", { hi })); buttons([{ label: tr("📩 Enviarme el enlace"), onClick: sendLink }], true); }
-    else { coach(my, "m-qr", tr("{hi}ahora coge tu móvil: abre **WhatsApp Business** → Ajustes → Dispositivos vinculados → Vincular un dispositivo, y **escanea el código QR** de la pantalla.", { hi })); setTimeout(qrGuide, 600); setTimeout(() => coach(my, "m-wait", tr("Cuando escanees, WhatsApp tarda en pasar tus chats: normalmente de 1 a 5 minutos. Es normal. No cierres nada hasta que lo diga.")), 1800); }
+    else { coach(my, "m-qr", tr("{hi}ahora coge tu móvil: abre **WhatsApp Business** → Ajustes → Dispositivos vinculados → Vincular un dispositivo, y **escanea el código QR** de la pantalla.", { hi })); setTimeout(qrGuide, 600); setTimeout(() => coach(my, "m-wait", tr("Tras escanear, el móvil puede preguntarte si compartes el historial de tus chats: no hace falta, puedes decir que no. Espera unos minutos y no cierres nada hasta que lo diga.")), 1800); }
   }
   else if (/phone|number/.test(step)) coach(my, "m-phone", tr("{hi}Meta te pide tu número: elige **«Ingresar un nuevo número de teléfono»** y escribe el de tu **WhatsApp Business**. Es lo normal, aunque ya lo uses.", { hi }));
   else if (/pay|billing|card/.test(step)) coach(my, "m-pay", tr("{hi}Meta pide una tarjeta de débito o crédito: es para que WhatsApp te cobre sus céntimos por conversación. Nosotros no la vemos. **Sin ella no podré escribir a tus propietarios.**", { hi }));
