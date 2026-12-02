@@ -564,7 +564,7 @@ function connectGoogle(my) {
   }
   if (!w) { store.set("popup", "0"); location.href = url; return; }  // phone or blocked: same tab, nothing else to coordinate
   setOrb("google"); waiting(tr("Esperando a Google… mírala en la ventana de al lado"), () => connectGoogle(my));
-  if (!document.querySelector(".gmocks")) googleGuide();
+  if (!document.querySelector(".gmocks:not(.qrg)")) googleGuide();
   const timers = [
     setTimeout(() => coach(my, "g1", tr("Elige tu cuenta de Google: la del calendario donde quieres tus citas.")), 3500),
     setTimeout(() => coach(my, "g3", tr("Deja **todas las casillas marcadas** y pulsa Continuar.")), 9000),
@@ -1089,7 +1089,7 @@ function editField(f, label, q) {
 document.getElementById("mydata").onclick = () => myData();
 document.getElementById("askbtn").onclick = () => helpChat("general");
 // ---- Meta Embedded Signup (WhatsApp Business app onboarding = Coexistence) ----
-let signup = {}, metaTimers = [], signupPending = false;
+let signup = {}, metaTimers = [], signupPending = false, finishing = false;
 function metaCoach(data) {  // Meta tells us which screen the user is on: speak up at that moment
   const step = String((data.data && data.data.current_step) || data.event || "").toLowerCase(), n = firstName(state.answers.agent_name), my = gen;
   const hi = n ? `${n}, ` : "";
@@ -1115,9 +1115,10 @@ function qrGuide() {  // drawing of the three things to do on the phone (not the
   k(3, "h4").textContent = tr("Apunta la cámara al código"); q(".c3").textContent = tr("👆 El código es el cuadrado con puntos que Meta muestra en la pantalla del ordenador");
   $msgs.appendChild(d); scroll();
 }
-function lostButtons() {  // "I'm lost": the screens people get stuck on, one tap each, answered at once
-  const item = (label, answer, run) => ({ label, onClick: () => { add(label, "me"); add(answer, "bot"); if (run) run(); lostButtons(); } });
-  add(tr("Tranquilo, vamos paso a paso. ¿Qué te pide Meta ahora?"), "bot");
+function lostButtons(again = false) {  // "I'm lost": the screens people get stuck on, one tap each, answered at once
+  document.querySelectorAll(".opts.side").forEach((e) => e.remove());
+  const item = (label, answer, run) => ({ label, onClick: () => { add(label, "me"); add(answer, "bot"); if (run) run(); lostButtons(true); } });
+  add(again ? tr("¿Algo más que te pida Meta?") : tr("Tranquilo, vamos paso a paso. ¿Qué te pide Meta ahora?"), "bot");
   buttons([
     item(tr("Me pide crear una cuenta"), tr("Créala con tu email y sigue los pasos de Meta. Cuando termines, la ventana continúa sola.")),
     item(tr("Me pide un porfolio empresarial"), tr("Deja marcado «Crear un porfolio empresarial» y pulsa **Siguiente**. No hace falta CIF.")),
@@ -1130,7 +1131,7 @@ function lostButtons() {  // "I'm lost": the screens people get stuck on, one ta
 function askLost(my, key) {  // proactive: do not wait for them to find the help
   if (sayOnce.has(key)) return;
   coach(my, key, tr("¿Vas bien con Meta? Si te has perdido, dímelo y te guío."));
-  buttons([{ label: tr("Estoy perdido, ayúdame"), onClick: lostButtons }, { label: tr("Voy bien"), secondary: true, onClick: (el) => el.closest(".opts").remove() }], true);
+  buttons([{ label: tr("Estoy perdido, ayúdame"), onClick: () => lostButtons() }, { label: tr("Voy bien"), secondary: true, onClick: (el) => el.closest(".opts").remove() }], true);
 }
 function startMetaCoaching() {  // short tips that cover most cases; Meta's own step signals take over when they arrive; the help chat is the safety net
   const my = gen, n = firstName(state.answers.agent_name), hi = n ? `${n}, ` : "";
@@ -1150,7 +1151,7 @@ window.addEventListener("message", (event) => {
     if (data.event && data.event.startsWith("FINISH")) {
       signup = { waba_id: data.data.waba_id, phone_number_id: data.data.phone_number_id };
       if (signupPending) waiting(tr("Meta está terminando… puede tardar unos minutos. No cierres ninguna ventana."));
-      if (!signupPending && !busy && state.step === "whatsapp") {  // Meta finished after its login callback had already ended (e.g. after creating an account): ask for one more tap
+      if (!signupPending && !finishing && !busy && state.step === "whatsapp") {  // Meta finished after its login callback had already ended (e.g. after creating an account): ask for one more tap
         add(tr("Meta ha terminado, pero me falta una confirmación. Pulsa el botón y se completa."), "bot");
         buttons([{ label: tr("Conectar WhatsApp otra vez"), onClick: (el) => launchSignup(el) }]); scroll();
       }
@@ -1169,9 +1170,10 @@ function loadFB() {
   });
 }
 async function finishSignup(code) {
+  finishing = true;
   waiting(tr("Conectando tu WhatsApp… puede tardar unos minutos. No cierres esta página."));  // show that something is happening and that waiting is normal
   const r = await api("/meta", { code, waba_id: signup.waba_id, phone_number_id: signup.phone_number_id });
-  $status.innerHTML = ""; syncDock();
+  finishing = false; $status.innerHTML = ""; syncDock();
   if (r.ok === false) { add((tr(r.error) || tr("Algo falló.")) + " " + tr("Puedes reintentarlo; si se repite, toca «Me ha salido otra cosa» y te ayudamos."), "bot"); buttons([{ label: tr("Reintentar"), onClick: (el) => launchSignup(el) }, { label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]); return scroll(); }
   render();
 }
@@ -1179,6 +1181,12 @@ let fbPromise = null, fbReady = false;
 function launchSignup(el) {
   if (FAKE) { el.disabled = true; signup = { waba_id:"fake-waba", phone_number_id:"fake-phone-" + TOKEN.slice(0,6) }; return finishSignup("fake-code"); }
   if (!fbReady) { err(tr("Cargando Meta… pulsa de nuevo en un segundo.")); loadFB(); return; }
+  let tries = []; try { tries = JSON.parse(store.get("metaTries") || "[]").filter((x) => Date.now() - x < 30 * 60 * 1000); } catch (e) {}
+  if (tries.length >= 3) {  // Meta blocks people who open its login again and again (it takes them for a bot)
+    add(tr("Has probado varias veces seguidas. Espera unos 30 minutos antes de intentarlo otra vez: si insistes, Meta puede bloquearte unas horas."), "bot");
+    buttons([{ label: tr("Estoy perdido, ayúdame"), onClick: () => lostButtons() }]); scroll(); return;
+  }
+  store.set("metaTries", JSON.stringify(tries.concat(Date.now())));
   el.disabled = true; setOrb("meta", 10); startMetaCoaching();
   const a = state.answers;
   const digits = (a.personal_whatsapp || "").replace(/\D/g, "");
@@ -1206,8 +1214,8 @@ function launchSignup(el) {
       const wait = (n) => signup.waba_id ? finishSignup(code) : (n > 0 ? setTimeout(() => wait(n-1), 300) : finishSignup(code));
       wait(20);
     } else {
-      add(tr("No he recibido la confirmación de Meta. Si sigues viendo su ventana, continúa ahí. Si no, vuelve a intentarlo."), "bot");
-      buttons([{ label: tr("Estoy perdido, ayúdame"), onClick: lostButtons }, { label: tr("Conectar WhatsApp otra vez"), secondary: true, onClick: (el) => launchSignup(el) }]); scroll();
+      add(tr("No he recibido la confirmación de Meta. Si sigues viendo su ventana, continúa ahí. Si no, espera un minuto y vuelve a intentarlo (no lo repitas muchas veces seguidas: Meta puede bloquearte unas horas)."), "bot");
+      buttons([{ label: tr("Estoy perdido, ayúdame"), onClick: () => lostButtons() }, { label: tr("Conectar WhatsApp otra vez"), secondary: true, onClick: (el) => launchSignup(el) }]); scroll();
     }
   }, {
     config_id: META.configId,

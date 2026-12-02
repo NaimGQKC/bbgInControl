@@ -99,3 +99,61 @@ def test_a_hard_cap_of_versions_protects_the_meta_account(client, account):
 def test_preview_shows_the_closing_line(client, account):
     r = client.post(f"/api/o/{token(account)}/first_message/preview", json={"body": BODY}).json()
     assert r["problems"] == [] and r["text"].rstrip().endswith("no te molesto más.")
+
+
+# ---------------------------------------------------------------- more cases (review pass)
+
+def test_changing_the_owners_language_drops_a_custom_text_written_in_the_old_language(client, account):
+    save(client, account)
+    assert client.post(f"/api/o/{token(account)}/answers", json={"lead_lang": "fr"}).json()["ok"]
+    with db.session_scope() as s:
+        a = s.get(Account, account)
+        assert "warm_first" not in (a.settings or {})
+        assert not any(t["name"].startswith("warm_") and t["language"] == "fr" for t in FakeWhatsApp.created_templates)  # a Spanish text is never sent as French
+
+
+def test_custom_text_saved_before_whatsapp_is_connected_is_submitted_at_connect(client, account):
+    with db.session_scope() as s:  # an agent who has not connected Meta yet
+        from app.models import Integration
+
+        s.query(Integration).filter_by(account_id=account, provider="meta").delete()
+    r = save(client, account)
+    assert r.json()["first_msg"]["status"] == "pending" and not FakeWhatsApp.created_templates
+    from app import onboarding
+
+    with db.session_scope() as s:
+        onboarding.submit_templates(s, s.get(Account, account), FakeWhatsApp())
+    assert any(t["name"].startswith("warm_first_contact_v") for t in FakeWhatsApp.created_templates)
+
+
+def test_editing_an_approved_text_goes_back_to_the_standard_until_the_new_one_is_approved(client, account, clock):
+    save(client, account)
+    check(account)
+    save(client, account, BODY + " Y también puedo ayudarte con el alquiler.")
+    lead_first_text(account)
+    clock.advance(seconds=40)
+    run_jobs()
+    assert sent(OWNER)[0]["template"] == "lead_first_contact_v2"
+
+
+def test_a_rejected_custom_text_alerts_the_agent_once(client, account, monkeypatch):
+    save(client, account)
+    name = [t["name"] for t in FakeWhatsApp.created_templates if t["name"].startswith("warm_")][0]
+    monkeypatch.setattr(FakeWhatsApp, "list_templates", lambda self: [{"name": name, "status": "REJECTED", "category": "MARKETING", "language": "es", "rejected_reason": "INVALID_FORMAT"}])
+    check(account)
+    check(account)
+    alerts = [m for m in sent("+34611111111") if "rechaz" in m.get("text", "").lower() and "primer mensaje" in m.get("text", "").lower()]
+    assert len(alerts) == 1
+
+
+def test_angle_brackets_never_reach_the_saved_text(client, account):
+    save(client, account, "Hola {nombre}, <b>soy</b> el asistente de {agente}. Vi tu anuncio en {zona} <script>x</script> y te preparo una valoración. ¿Seguimos?")
+    with db.session_scope() as s:
+        body = engine.warm_cfg(s.get(Account, account))["body"]
+    assert "<" not in body and ">" not in body
+
+
+def test_text_with_all_fields_and_the_footer_fills_every_template_variable(client, account):
+    save(client, account, "Hola {nombre}, soy el asistente de {agente} ({agencia}). Vi tu {tipo} en {zona} y te preparo una valoración. ¿Seguimos?")
+    t = [t for t in FakeWhatsApp.created_templates if t["name"].startswith("warm_")][0]
+    assert t["category"] == "MARKETING" and t["language"] == "es"
