@@ -24,7 +24,18 @@ from .whatsapp import (
 
 log = logging.getLogger("sparrow.onboarding")
 
-REQUIRED_ANSWERS = ["agent_name", "agency", "zones"]  # the mobile for alerts comes from Meta (or one extra question after it)
+REQUIRED_ANSWERS = ["agent_name", "agency", "zones"]
+INDEPENDENT_WORDS = {"independiente", "independent", "indépendant", "independant", "autónomo", "autonomo", "autónoma", "autonoma", "freelance", "particular",
+                     "por mi cuenta", "ninguna", "ninguno", "no tengo", "sin inmobiliaria", "sin agencia", "-", "no", "none", "aucune", "agent indépendant", "agente independiente"}
+
+
+def is_independent_word(v: str) -> bool:
+    return " ".join(str(v).lower().strip(" .!").split()) in INDEPENDENT_WORDS
+
+
+def answers_complete(account: Account) -> bool:
+    """Name and zones, and an agency OR the independent choice (an independent has no agency to show)."""
+    return bool(account.agent_name and account.zones and (account.agency or (account.settings or {}).get("independent")))  # the mobile for alerts comes from Meta (or one extra question after it)
 STEPS = ["google", "questions", "payment", "wa_check", "whatsapp", "waiting_templates", "done"]
 
 
@@ -63,7 +74,7 @@ def normalize_step(s, account: Account) -> None:
     step = "payment" if account.onboarding_step == "lystos" else account.onboarding_step
     if step in ("questions", "payment") and not _connected(integ, "google"):
         step = "google"
-    if step == "questions" and all(getattr(account, f) for f in REQUIRED_ANSWERS):
+    if step == "questions" and answers_complete(account):
         step = after_questions(s, account)
     if step == "payment" and not (payment_required() and not _connected(integ, "stripe")):
         step = "wa_check"
@@ -134,7 +145,80 @@ def submit_templates(s, account: Account, wa: WhatsAppClient) -> list[dict]:
     cold = submit_cold_template(s, account, wa, schedule_check=False)  # the caller schedules the check; go-live never waits for it
     if cold:
         results.append(cold)
+    warm = submit_warm_template(s, account, wa, schedule_check=False)
+    if warm:
+        results.append(warm)
     return results
+
+
+def submit_warm_template(s, account: Account, wa: WhatsAppClient | None = None, *, schedule_check: bool = True) -> dict | None:
+    """The agent's own text for owners who asked (settings["warm_first"]["body"] + the fixed closing line), submitted to Meta as
+    its own template. Until Meta approves it the standard first message is used (engine.warm_first_message). A changed text gets a
+    new version; the same text in a new language keeps its name."""
+    from .engine import agent_wa, set_warm, warm_cfg
+
+    cfg = warm_cfg(account)
+    body = (cfg.get("body") or "").strip()
+    if not body:
+        return None
+    lang = L.lead_lang(account)
+    problems, _ = coldmsg.validate(body)
+    if problems:
+        log_event(s, "warm_template_invalid", account.id, problems=problems)
+        return {"name": "warm", "language": lang, "ok": False, "error": "invalid:" + ",".join(problems)}
+    if wa is None:
+        integ = s.execute(select(Integration).where(Integration.account_id == account.id, Integration.provider == "meta")).scalar_one_or_none()
+        if not (integ and integ.status == "active"):
+            return None  # submitted at connect
+        try:
+            wa = agent_wa(s, account)
+        except WhatsAppError:
+            return None
+        wa.waba_id = wa.waba_id or (integ.external or {}).get("waba_id", "")
+    sub = cfg.get("submitted") or {}
+    version, last = int(cfg.get("version") or 0), int(sub.get("version") or 0)
+    if body != sub.get("body") or not last:
+        version = version if version > last else last + 1
+    elif sub.get("lang") == lang and cfg.get("status") in ("pending", "approved"):
+        return {"name": T.warm_name(last), "language": lang, "ok": True, "status": "unchanged"}
+    else:
+        version = last
+    tpl = T.warm_first_contact(version, lang, body)
+    try:
+        r = wa.create_template(tpl, language=lang)
+        row = {"name": tpl.name, "language": lang, "ok": True, "status": r.get("status", "")}
+    except WhatsAppError as e:
+        row = {"name": tpl.name, "language": lang, "ok": False, "error": str(e)}
+    set_warm(account, version=version, status="pending", reason="", submitted={"version": version, "lang": lang, "body": body})
+    log_event(s, "warm_template_submitted", account.id, result=row)
+    if schedule_check:
+        jobs.schedule(s, "check_templates", utcnow() + timedelta(minutes=1), account_id=account.id,
+                      dedupe_key=f"check_templates:{account.id}", reuse=True, payload={"since": utcnow().isoformat()})
+    return row
+
+
+def refresh_warm_status(s, account: Account, status: dict, reasons: dict) -> str | None:
+    """check_templates saw Meta's list: store the state of the agent's own first message. Rejected: the agent is told and the standard one stays."""
+    from .engine import set_warm, warm_cfg
+
+    cfg = warm_cfg(account)
+    sub = cfg.get("submitted") or {}
+    if not sub.get("version"):
+        return None
+    key = (T.warm_name(sub["version"]), sub.get("lang") or "es")
+    if key not in status:
+        return cfg.get("status")
+    new = _COLD_STATUS.get(str(status[key] or "").upper(), "pending")
+    old = cfg.get("status")
+    if new == old:
+        return new
+    reason = str(reasons.get(key) or "")
+    set_warm(account, status=new, reason=reason if new == "rejected" else "")
+    log_event(s, f"warm_template_{new}", account.id, template=key[0], reason=reason)
+    if new == "rejected":
+        why = reason or str(status[key] or "").lower() or "?"
+        alert_agent(s, account, T.AGENT_ACTION_REQUIRED, [L.agent_hi(account), L.text("alert_warm_template_rejected", L.lead_lang(account), reason=why)])
+    return new
 
 
 def submit_cold_template(s, account: Account, wa: WhatsAppClient | None = None, *, schedule_check: bool = True) -> dict | None:
@@ -344,6 +428,7 @@ def job_check_templates(s, job):
     if integ_row is not None and status:  # remembered so the first message can use the newest approved text (engine.first_contact_template)
         integ_row.external = {**(integ_row.external or {}), "tpl_status": {f"{n}:{lg}": st for (n, lg), st in status.items() if n.startswith("lead_first_contact")}}
     cold = refresh_cold_status(s, account, status, reasons)
+    warm = refresh_warm_status(s, account, status, reasons)
     since = job.created_at
     try:
         since = max(since, datetime.fromisoformat((job.payload or {}).get("since", "")))
@@ -365,7 +450,7 @@ def job_check_templates(s, job):
             from .engine import rearm_queued_leads
             prospecting.activate_if_requested(s, account)
             rearm_queued_leads(s, account)
-        again = cold == "pending" or v3_waiting  # only the newer first message or the agent's cold template is still waiting for Meta
+        again = cold == "pending" or warm == "pending" or v3_waiting  # only the newer first message or the agent's cold template is still waiting for Meta
     elif first == "REJECTED":
         log_event(s, "template_rejected", account.id, template=T.LEAD_FIRST_CONTACT.name)
         alert_agent(s, account, T.AGENT_ACTION_REQUIRED, [L.agent_hi(account), L.text("alert_template_rejected", L.lead_lang(account))])

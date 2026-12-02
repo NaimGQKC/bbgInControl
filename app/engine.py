@@ -279,12 +279,39 @@ def first_contact_template(s, account: Account) -> T.Template:
     return T.LEAD_FIRST_CONTACT
 
 
+def warm_cfg(account: Account) -> dict:
+    return dict((account.settings or {}).get("warm_first") or {})
+
+
+def set_warm(account: Account, **kw) -> None:
+    account.settings = {**(account.settings or {}), "warm_first": {**warm_cfg(account), **kw}}
+
+
+def warm_first_message(s, account: Account, lead: Lead) -> tuple[T.Template, list[str]]:
+    """The agent's own first message when Meta has approved it (in the current lead language), else the standard one.
+    A custom text that is pending or rejected is never sent."""
+    cfg = warm_cfg(account)
+    sub = cfg.get("submitted") or {}
+    lang = L.lead_lang(account)
+    if cfg.get("status") == "approved" and sub.get("body") and sub.get("lang") == lang and int(sub.get("version") or 0) == int(cfg.get("version") or 0):
+        vals = {
+            "nombre": first_name(tidy_name(lead.name)) or L.text("greeting_fallback", lang),
+            "tipo": L.property_word(lead.property_type, lang),
+            "zona": lead.zone or (account.zones.split(",")[0].strip() if account.zones else L.text("your_zone", lang)),
+            "agente": first_name(tidy_name(account.agent_name)) or L.text("your_agent", lang),
+            "agencia": L.agency_label(account),
+        }
+        tpl = T.warm_first_contact(int(sub["version"]), lang, sub["body"])
+        return tpl, [vals[f] for f in coldmsg.used_fields(sub["body"], "warm")]
+    return first_contact_template(s, account), first_contact_values(account, lead.name, lead.zone)
+
+
 def first_contact_values(account: Account, lead_name: str, zone: str) -> list[str]:
     lang = L.lead_lang(account)
     return [
         first_name(tidy_name(lead_name)) or L.text("greeting_fallback", lang),
         first_name(tidy_name(account.agent_name)) or L.text("your_agent", lang),
-        account.agency or L.text("your_agency", lang),
+        L.agency_label(account),
         zone or (account.zones.split(",")[0].strip() if account.zones else L.text("your_zone", lang)),
     ]
 
@@ -323,7 +350,7 @@ def cold_values(account: Account, lead: Lead, body: str) -> list[str]:
         "tipo": L.property_word(lead.property_type, lang),
         "zona": lead.zone or (account.zones.split(",")[0].strip() if account.zones else L.text("your_zone", lang)),
         "agente": first_name(tidy_name(account.agent_name)) or L.text("your_agent", lang),
-        "agencia": account.agency or L.text("your_agency", lang),
+        "agencia": L.agency_label(account),
     }
     return [vals[f] for f in coldmsg.used_fields(body)]
 
@@ -349,8 +376,8 @@ def preview_cold_message(account: Account, body: str | None = None) -> str:
     vals = dict(coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"]))
     if first_name(tidy_name(account.agent_name)):
         vals["agente"] = first_name(tidy_name(account.agent_name))
-    if account.agency:
-        vals["agencia"] = account.agency
+    if account.agency or (account.settings or {}).get("independent"):
+        vals["agencia"] = L.agency_label(account)
     return coldmsg.render(text, lang, cold_privacy_url(), vals)
 
 
@@ -405,8 +432,7 @@ def job_first_contact(s, job):
     if is_cold(lead):
         _cold_first_contact(s, account, lead)
         return
-    tpl = first_contact_template(s, account)
-    values = first_contact_values(account, lead.name, lead.zone)
+    tpl, values = warm_first_message(s, account, lead)
     if send_to_lead(s, account, lead, kind="first", template=tpl, values=values):
         lead.status = "contacted"
         lead.introduced = L.has_intro(tpl.render(values, L.lead_lang(account)), L.lead_lang(account))  # v3 does not say it: the AI's first reply does (G13)

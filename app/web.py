@@ -18,7 +18,7 @@ from . import casafari, coldmsg, gcal, i18n, i18n_onb, lang as L, onboarding, te
 from .gcal import CalendarError
 from .config import get_settings
 from .db import session_scope, utcnow
-from .engine import compute_free_slots, first_contact_values, ingest_lead, log_event
+from .engine import compute_free_slots, first_contact_values, first_name, ingest_lead, log_event, set_warm, warm_cfg
 from .guards import normalize_phone, tidy_name
 from .intake import from_lystos, normalize
 from .models import Account, Integration, Job
@@ -63,18 +63,20 @@ def _state(s, acc: Account) -> dict:
         "assistant": st.assistant_name,
         "answers": {
             "agent_name": acc.agent_name,
-            "agency": acc.agency,
+            "agency": acc.agency or (L.text("independent_label", L.lead_lang(acc)) if (acc.settings or {}).get("independent") else ""),
             "zones": acc.zones,
             "email": acc.email,
             "personal_whatsapp": acc.personal_whatsapp,
             "extra_context": acc.extra_context,
         },
+        "independent": bool((acc.settings or {}).get("independent")),
         "agency_hint": _agency_hint(acc.email),
         "lead_lang": L.lead_lang(acc),  # the language the agent's owners (leads) are spoken to in
         "lead_lang_set": "lang" in (acc.settings or {}),
         "cc": L.cc_for(acc),
         # what a new owner will receive from their number, with a made-up lead name
-        "first_message": (engine_first_template(s, acc) if acc.status == "live" else T.LEAD_FIRST_CONTACT_V3).render(first_contact_values(acc, {"es": "Marta", "fr": "Marie", "en": "Emma"}[L.lead_lang(acc)], ""), L.lead_lang(acc)) if acc.agent_name else "",
+        "first_message": _first_message_preview(s, acc) if acc.agent_name else "",
+        "first_msg": _first_msg_state(acc),
         "prospecting": _prospecting_state(acc) if _prospecting_offered(acc) else None,  # hidden until the feature is switched on (Spain only)
         "integrations": integrations,
         "meta_payment": (integrations.get("meta") or {}).get("payment_state", ""),  # ok | missing | unknown | "" (not checked yet)
@@ -85,7 +87,45 @@ def _state(s, acc: Account) -> dict:
 
 # ---------------------------------------------------------------- pages
 
-@router.get("/", response_class=HTMLResponse)
+_BOT_UA = re.compile(r"bot|crawl|spider|preview|facebookexternalhit|whatsapp|slack|curl|python|monitor|headless|lighthouse|^$", re.I)
+_auto_starts: dict[str, list[float]] = {}
+AUTO_STARTS_PER_HOUR = 20  # per IP: the home page starts an onboarding for a person, never for a script
+
+
+@router.get("/")
+def home(request: Request):
+    """The chat is the first thing a person sees: no landing page in between. Crawlers and link previews still get the static page;
+    a returning browser goes back to its own onboarding (cookie), so reloading never creates a second account."""
+    import time
+
+    if _BOT_UA.search(request.headers.get("user-agent", "")):
+        return landing(request)
+    lang = request.query_params.get("lang", "")
+    suffix = f"?lang={lang}" if lang in i18n.LANGS else ""
+    tok = request.cookies.get("sp_onb")
+    with session_scope() as s:
+        if tok and s.execute(select(Account.id).where(Account.public_token == tok)).first():
+            return RedirectResponse(f"/o/{tok}{suffix}", status_code=303)
+        ip = (request.headers.get("x-forwarded-for", "") or (request.client.host if request.client else "")).split(",")[0].strip()
+        now = time.time()
+        hits = [t for t in _auto_starts.get(ip, []) if now - t < 3600]
+        if len(hits) >= AUTO_STARTS_PER_HOUR:
+            return landing(request)
+        _auto_starts[ip] = hits + [now]
+        acc = Account()
+        s.add(acc)
+        s.flush()
+        if lang in L.LANGS:
+            L.set_lead_lang(acc, lang)
+            acc.settings = {**(acc.settings or {}), "lang": lang}
+        log_event(s, "onboarding_started", acc.id, prefilled=False, via="home")
+        tok = acc.public_token
+    r = RedirectResponse(f"/o/{tok}{suffix}", status_code=303)
+    r.set_cookie("sp_onb", tok, max_age=90 * 86400, httponly=True, samesite="lax")
+    return r
+
+
+@router.get("/info", response_class=HTMLResponse)
 def landing(request: Request):
     lang = i18n.pick_lang(request)
     r = templates.TemplateResponse(request, "landing.html", {"lang": lang, "L": i18n.LANDING[lang]})
@@ -169,6 +209,10 @@ async def api_answers(token: str, request: Request):
                 v = _nobrackets(str(data[f]).strip()[:500])
                 if f != "extra_context":  # these go into WhatsApp template parameters: Meta rejects newlines and tabs there
                     v = " ".join(v.split())[: 120 if f == "agency" else 500]
+                if f == "agency":  # "Independiente" must never be printed next to the name: remember the choice, keep the agency empty
+                    ind = onboarding.is_independent_word(v)
+                    acc.settings = {**(acc.settings or {}), "independent": ind}
+                    v = "" if ind else v
                 setattr(acc, f, tidy_name(v) if f == "agent_name" else v)
         if data.get("lead_lang") in L.LANGS and data["lead_lang"] != L.lead_lang(acc):
             onboarding.change_lead_lang(s, acc, data["lead_lang"])
@@ -179,7 +223,7 @@ async def api_answers(token: str, request: Request):
             if not p:
                 return JSONResponse({"ok": False, "error": "Ese número no parece válido. Prueba con el formato 600 000 000."}, 400)
             acc.personal_whatsapp = p
-        if acc.onboarding_step == "questions" and all(getattr(acc, f) for f in onboarding.REQUIRED_ANSWERS):
+        if acc.onboarding_step == "questions" and onboarding.answers_complete(acc):
             onboarding.advance(acc, onboarding.after_questions(s, acc))
         return {"ok": True, **_state(s, acc)}
 
@@ -270,6 +314,71 @@ def api_places(token: str, q: str = ""):
             seen = dict(list(seen.items())[-PLACES_SEEN_MAX:])
             acc.settings = {**(acc.settings or {}), "places_seen": seen}
         return {"places": places}
+
+
+def _first_msg_state(acc: Account) -> dict:
+    cfg = warm_cfg(acc)
+    lang = L.lead_lang(acc)
+    return {"custom": bool(cfg.get("body")), "body": cfg.get("body") or "", "default_body": coldmsg.default_body(lang, "warm"),
+            "status": cfg.get("status") or "", "reason": cfg.get("reason") or ""}
+
+
+def _first_message_preview(s, acc: Account) -> str:
+    """What an owner will read: the agent's own text when they wrote one, else the standard first message."""
+    lang = L.lead_lang(acc)
+    sample = {"es": "Marta", "fr": "Marie", "en": "Emma"}[lang]
+    cfg = warm_cfg(acc)
+    if cfg.get("body"):
+        vals = {"nombre": sample, "tipo": coldmsg.SAMPLE[lang]["tipo"], "zona": (acc.zones.split(",")[0].strip() if acc.zones else L.text("your_zone", lang)),
+                "agente": first_name(tidy_name(acc.agent_name)) or L.text("your_agent", lang), "agencia": L.agency_label(acc)}
+        return coldmsg.render(cfg["body"], lang, "", vals, "warm")
+    return (engine_first_template(s, acc) if acc.status == "live" else T.LEAD_FIRST_CONTACT_V3).render(first_contact_values(acc, sample, ""), lang)
+
+
+MAX_WARM_VERSIONS = 10  # every saved change is a template sent to Meta: a hard cap per agent
+
+
+@router.post("/api/o/{token}/first_message/preview")
+async def api_first_message_preview(token: str, request: Request):
+    """The agent's text for owners who asked, as an owner would read it (made-up owner), plus problems and warnings."""
+    data = await request.json()
+    body = str(data.get("body") or "").strip()[:2000]
+    with session_scope() as s:
+        acc = _account_by_token(s, token)
+        lang = L.lead_lang(acc)
+        problems, warnings = coldmsg.validate(body)
+        text = coldmsg.render(body or coldmsg.default_body(lang, "warm"), lang, "", coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"]), "warm")
+        return {"text": text, "problems": problems, "warnings": warnings}
+
+
+@router.post("/api/o/{token}/first_message")
+async def api_first_message(token: str, request: Request):
+    """Save the agent's own first message. The standard one keeps being used until Meta approves the new text."""
+    data = await request.json()
+    if not isinstance(data, dict):
+        return _bad("body", "Datos no válidos.")
+    with session_scope() as s:
+        acc = _account_by_token(s, token)
+        lang = L.lead_lang(acc)
+        body = _nobrackets(str(data.get("body") or "").strip())[:2000]
+        old = warm_cfg(acc)
+        if not body or body == coldmsg.default_body(lang, "warm"):  # back to the standard text: nothing to send to Meta
+            settings = dict(acc.settings or {})
+            settings.pop("warm_first", None)
+            acc.settings = settings
+            return {"ok": True, "saved": True, "custom": False, **_state(s, acc)}
+        problems, warnings = coldmsg.validate(body)
+        if problems:
+            return _bad("body", "El primer mensaje no es válido.", problems=problems, warnings=warnings)
+        if body != old.get("body"):
+            version = int(old.get("version") or 0) + 1
+            if version > MAX_WARM_VERSIONS:
+                return _bad("body", "Has cambiado el texto demasiadas veces. Escríbenos y lo vemos.")
+            set_warm(acc, body=body, version=version, status="pending", reason="")
+            s.flush()
+            onboarding.submit_warm_template(s, acc)  # no-op until WhatsApp is connected; connect submits it then
+            log_event(s, "warm_saved", acc.id, version=version)
+        return {"ok": True, "saved": True, "custom": True, "warnings": warnings, **_state(s, acc)}
 
 
 def _privacy_url() -> str:

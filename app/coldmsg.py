@@ -26,6 +26,18 @@ FOOTER = {
     "en": "This is the virtual assistant of {agente}. I saw your listing published on a property portal. If you don't want me to write again, reply STOP. More information: {privacy}",
 }
 
+# Owners who ASKED for a valuation (leads): the agent may rewrite the text; this closing line stays (assistant disclosure + opt-out).
+WARM_FOOTER = {
+    "es": "Soy IA. Respeto tu tiempo: si prefieres que no te escriba, respóndeme STOP y no te molesto más.",
+    "fr": "Je suis une IA. Je respecte votre temps : si vous préférez que je ne vous écrive pas, répondez STOP et je ne vous dérangerai plus.",
+    "en": "I'm an AI. I respect your time: if you'd rather I didn't write, reply STOP and I won't bother you again.",
+}
+DEFAULT_WARM_BODY = {  # the same words as the standard template lead_first_contact_v3, so "no change" means no new template
+    "es": "Hola {nombre}, te escribo de parte de {agente} ({agencia}), que te ofrece, sin coste ni compromiso, un estudio de mercado con los precios a los que se han vendido viviendas parecidas a la tuya en {zona}. ¿Sigues pensando en venderla?",
+    "fr": "Bonjour {nombre}, je vous écris de la part de {agente} ({agencia}), qui vous propose, sans frais ni engagement, une étude de marché avec les prix auxquels des biens similaires au vôtre se sont vendus à {zona}. Envisagez-vous toujours de vendre ?",
+    "en": "Hi {nombre}, I'm writing on behalf of {agente} ({agencia}), who offers you, at no cost and with no commitment, a market study with the prices similar homes to yours have sold for in {zona}. Are you still thinking of selling?",
+}
+
 SAMPLE = {
     "es": {"nombre": "Marta", "tipo": "piso", "zona": "Zaragoza", "agente": "Laura", "agencia": "Inmobiliaria Sur"},
     "fr": {"nombre": "Marie", "tipo": "appartement", "zona": "Lyon", "agente": "Laura", "agencia": "Agence Sud"},
@@ -59,15 +71,18 @@ _URL_RE = re.compile(r"(https?://|www\.)", re.I)
 _PROMISE_RE = re.compile(r"\b(garantiz\w+|100\s?%|gratis|sin compromiso y sin coste|garanti\w+|gratuit\w*|guarantee\w*|free)\b", re.I)
 
 
-def default_body(lang: str = "es") -> str:
-    return DEFAULT_BODY.get(lang, DEFAULT_BODY["es"])
+def default_body(lang: str = "es", kind: str = "cold") -> str:
+    table = DEFAULT_WARM_BODY if kind == "warm" else DEFAULT_BODY
+    return table.get(lang, table["es"])
 
 
 # Section of the privacy policy written for owners (GDPR art. 14 notice): the footer link lands right there.
 OWNERS_ANCHOR = {"es": "#propietarios", "fr": "#proprietaires", "en": "#owners"}
 
 
-def footer(lang: str, privacy_url: str) -> str:
+def footer(lang: str, privacy_url: str, kind: str = "cold") -> str:
+    if kind == "warm":
+        return WARM_FOOTER.get(lang, WARM_FOOTER["es"])
     url = privacy_url if "#" in privacy_url else privacy_url + OWNERS_ANCHOR.get(lang, OWNERS_ANCHOR["es"])
     return FOOTER.get(lang, FOOTER["es"]).replace("{privacy}", url)  # {agente} is filled in later, with the other fields
 
@@ -96,33 +111,33 @@ def validate(body: str) -> tuple[list[str], list[str]]:
     return problems, warnings
 
 
-def full_text(body: str, lang: str, privacy_url: str) -> str:
+def full_text(body: str, lang: str, privacy_url: str, kind: str = "cold") -> str:
     """Agent text + the mandatory footer (still with {fields})."""
-    return f"{body.strip()}\n\n{footer(lang, privacy_url)}"
+    return f"{body.strip()}\n\n{footer(lang, privacy_url, kind)}"
 
 
-def to_template_body(body: str, lang: str, privacy_url: str) -> tuple[str, list[str]]:
+def to_template_body(body: str, lang: str, privacy_url: str, kind: str = "cold") -> tuple[str, list[str]]:
     """Turn the agent text + footer into a Meta template body with {{1}}.. in FIELD_ORDER, plus the example values.
     Only fields actually used get a number (Meta needs every variable to have an example)."""
-    text = full_text(body, lang, privacy_url)
+    text = full_text(body, lang, privacy_url, kind)
     used = [f for f in FIELD_ORDER if "{%s}" % f in text]
     for i, f in enumerate(used, start=1):
         text = text.replace("{%s}" % f, "{{%d}}" % i)
     return text, [SAMPLE.get(lang, SAMPLE["es"])[f] for f in used]
 
 
-def used_fields(body: str) -> list[str]:
+def used_fields(body: str, kind: str = "cold") -> list[str]:
     """Fields of the agent's text plus those of the footer ({agente}), in template order: the order of {{1}}, {{2}}..."""
-    text = body + " " + FOOTER["es"]
+    text = body + " " + (WARM_FOOTER["es"] if kind == "warm" else FOOTER["es"])
     return [f for f in FIELD_ORDER if "{%s}" % f in text]
 
 
-def render(body: str, lang: str, privacy_url: str, values: dict) -> str:
+def render(body: str, lang: str, privacy_url: str, values: dict, kind: str = "cold") -> str:
     """What the owner actually reads: agent text + footer with the real values (missing nombre -> neutral greeting)."""
     vals = dict(values)
     if not vals.get("nombre"):
         vals["nombre"] = {"es": "buenas", "fr": "bonjour", "en": "there"}.get(lang, "buenas")
-    text = full_text(body, lang, privacy_url)
+    text = full_text(body, lang, privacy_url, kind)
     for k, v in vals.items():
         text = text.replace("{%s}" % k, str(v))
     return text

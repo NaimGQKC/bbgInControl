@@ -93,7 +93,17 @@
   @keyframes nudge { 0%,100% { box-shadow:0 0 0 0 rgba(180,85,58,0); } 50% { box-shadow:0 0 0 7px rgba(180,85,58,.22); } }
   .opts.main .btn:not(.secondary):not(.g) { animation:nudge 2.2s ease-in-out 2.5s infinite; }
   @media (prefers-reduced-motion:reduce) { .opts.main .btn { animation:none !important; } }
-  .opts.help { gap:6px; margin-top:0; }
+  .opts.main.choices { flex-direction:column; align-items:stretch; gap:10px; }
+  .opts.main.choices .btn { width:100%; min-height:54px; font-size:17px; text-align:center; }
+  .opts.main.choices .btn.secondary { background:#fffdf8; border-color:#b9ad96; }
+  .opts .btn.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .opts.help { gap:6px; margin-top:4px; }
+  .opts.help .helphd { flex:1 0 100%; font-size:13px; color:var(--muted); margin:8px 0 0; letter-spacing:.02em; }
+  @keyframes flashhl { 0%,100% { box-shadow:0 0 0 0 rgba(180,85,58,0); background:transparent; } 50% { box-shadow:0 0 0 6px rgba(180,85,58,.35); background:#fff1e6; } }
+  .hl { animation:flashhl 1s ease-in-out 4; border-color:var(--accent) !important; }
+  .shotprev { display:flex; gap:10px; align-items:center; padding:8px 12px; background:#fffdf8; border:1px solid var(--line); border-radius:12px; margin:0 0 6px; font-size:14px; }
+  .shotprev[hidden] { display:none; } .shotprev img { height:48px; border-radius:6px; }
+  .shotprev button { margin-left:auto; background:none; border:1px solid var(--line); border-radius:99px; padding:8px 14px; font:inherit; cursor:pointer; }
   .opts.help .btn { background:transparent; color:var(--ink); border:1px dashed #cbbfa9; border-radius:18px; text-align:left; line-height:1.3; padding:9px 14px; font-size:15px; }
   .opts.help .btn::before { content:"?"; display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--line); margin-right:8px; font-weight:700; font-size:13px; vertical-align:middle; }
   .opts.help .btn.free::before { content:"✍"; background:none; }
@@ -213,7 +223,7 @@ function syncDock() {  // ONE input area: the box to type in exists only when a 
   else $label.hidden = true;
   $actions.hidden = !show && !$status.children.length && !document.getElementById("err").textContent;
 }
-function exitAsk() { askMode = false; chatOnce = false; $ci.value = ""; $ci.placeholder = expect ? (expect.ph || DEFAULT_PH) : DEFAULT_PH; resize(); syncDock(); scroll(); }
+function exitAsk() { setShot(null); askMode = false; chatOnce = false; $ci.value = ""; $ci.placeholder = expect ? (expect.ph || DEFAULT_PH) : DEFAULT_PH; resize(); syncDock(); scroll(); }
 $lblbtn.onclick = exitAsk;
 const helpHistory = [];
 function resize() { $ci.style.height = "auto"; $ci.style.height = Math.min($ci.scrollHeight, 150) + "px"; }
@@ -247,7 +257,20 @@ async function shrink(file) {  // screenshots are resized in the browser: small,
   return c.toDataURL("image/jpeg", 0.8);
 }
 $att.onclick = () => $cf.click();
-$cf.onchange = async () => { try { shot = await shrink($cf.files[0]); $att.textContent = "✅"; err(""); } catch (e) { shot = null; err(tr("No he podido leer esa imagen.")); } };
+const $shotprev = document.createElement("div"); $shotprev.className = "shotprev"; $shotprev.hidden = true;
+$shotprev.innerHTML = '<img alt=""><span></span><button type="button"></button>';
+$label.parentNode.insertBefore($shotprev, $label);
+function setShot(dataUrl) {  // a visible thumbnail, so nobody wonders whether the paste worked
+  shot = dataUrl; $shotprev.hidden = !dataUrl; $att.textContent = dataUrl ? "✅" : "📎";
+  if (dataUrl) { $shotprev.querySelector("img").src = dataUrl; $shotprev.querySelector("span").textContent = tr("Captura lista para enviar"); $shotprev.querySelector("button").textContent = tr("Quitar"); }
+}
+$shotprev.querySelector("button").onclick = () => { setShot(null); $cf.value = ""; };
+async function takeImage(file) { try { const data = await shrink(file); if (!askMode) helpChat("general"); setShot(data); err(""); } catch (e) { setShot(null); err(tr("No he podido leer esa imagen.")); } }
+document.addEventListener("paste", (e) => {  // Ctrl+V (⌘V) of a screenshot works anywhere on the page
+  const f = [...((e.clipboardData && e.clipboardData.files) || [])].find((x) => /^image\//.test(x.type));
+  if (f) { e.preventDefault(); takeImage(f); }
+});
+$cf.onchange = () => { if ($cf.files[0]) takeImage($cf.files[0]); };
 $comp.onsubmit = async (e) => {
   e.preventDefault();
   const text = $ci.value.trim();
@@ -258,7 +281,7 @@ $comp.onsubmit = async (e) => {
   return askLucia(text);  // only when the agent chose "Preguntar algo": never by accident
 };
 async function askLucia(text) {
-  const image = shot; shot = null; $cf.value = ""; $att.textContent = "📎";
+  const image = shot; setShot(null); $cf.value = "";
   $ci.value = ""; resize(); $ci.placeholder = tr("Escribe tu pregunta…");
   add((image ? "📷 " : "") + (text || tr("Captura de pantalla")), "me"); scroll();
   helpHistory.push({ role: "user", text });
@@ -303,12 +326,12 @@ const FAQ = () => ({
     [tr("¿Cuánto cuesta?"), tr("{per} € por cada cita agendada. Sin cuota de alta ni mensual: si no hay citas, no pagas.", { per: (state.payment || {}).per_meeting || 30 })],
   ],
   agency: [
-    [tr("¿Y si trabajo por mi cuenta?"), tr("Pon tu marca o la red a la que perteneces (RE/MAX, Century 21…). Si no tienes, escribe «Independiente».")],
+    [tr("¿Y si trabajo por mi cuenta?"), tr("Pon tu marca o la red a la que perteneces (RE/MAX, Century 21…). Si no tienes, escribe «Independiente»: entonces solo uso tu nombre.")],
     [tr("¿Para qué lo necesitas?"), tr("Para presentarme a tus propietarios: «el asistente virtual de tu nombre (tu inmobiliaria)».")],
   ],
   zones: [
     [tr("¿Qué zonas pongo?"), tr("Los barrios o pueblos donde captas propietarios. Toca los que quieras o escríbelos.")],
-    [tr("¿Puedo cambiarlas luego?"), tr("Sí: en «Mis datos», arriba.")],
+    [tr("¿Puedo cambiarlas luego?"), tr("Sí: en «Mis datos», arriba."), "mydata"],
   ],
   phone: [
     [tr("¿Dónde veo mi número?"), tr("En WhatsApp Business: Ajustes → toca tu nombre arriba. Ahí sale tu número.")],
@@ -350,9 +373,11 @@ function helpChips(topic, free = true) {  // under each question: "?" buttons wi
   const items = FAQ()[topic] || [];
   if (!items.length) return;
   const row = document.createElement("div"); row.className = "opts help";
+  const hd = document.createElement("div"); hd.className = "helphd"; hd.textContent = tr("¿Alguna duda?"); row.appendChild(hd);
   const mk = (label, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + cls; b.textContent = label; b.onclick = () => fn(b); row.appendChild(b); };
-  for (const [q, ans] of items) mk(q, "secondary", (b) => {
+  for (const [q, ans, hl] of items) mk(q, "secondary", (b) => {
     b.remove(); add(q, "me"); add(ans, "bot");
+    if (hl && document.getElementById(hl)) { const el = document.getElementById(hl); el.classList.add("hl"); setTimeout(() => el.classList.remove("hl"), 4500); }
     const main = document.querySelector(".opts.main"); if (main) $msgs.appendChild(main);  // the answer comes first, the choices stay at the bottom
     $msgs.appendChild(row); scroll();
   });
@@ -363,7 +388,7 @@ function helpChips(topic, free = true) {  // under each question: "?" buttons wi
 // ---- options live inside the conversation, right under what Lucía just said
 function buttons(list, side = false) {
   if (!side) document.querySelectorAll(".opts.main, .opts.help").forEach((e) => e.remove());
-  const row = document.createElement("div"); row.className = "opts " + (side ? "side" : "main") + (list.length === 1 && !side ? " solo" : "");
+  const row = document.createElement("div"); row.className = "opts " + (side ? "side" : "main") + (list.length === 1 && !side ? " solo" : "") + (list.length > 1 && !side ? " choices" : "");
   list.forEach((b) => { const el = document.createElement("button"); el.type = "button"; el.className = "btn " + (b.secondary ? "secondary " : "") + (b.cls || ""); el.innerHTML = b.label; el.onclick = () => b.onClick(el); row.appendChild(el); });
   $msgs.appendChild(row); scroll();
 }
@@ -386,7 +411,7 @@ const CITIES_BY = {
   Barcelona: ["Eixample", "Gràcia", "Sarrià", "Les Corts", "Sant Martí", "Poblenou", "Sants", "Horta"],
   Valencia: ["Ruzafa", "El Carmen", "Benimaclet", "Campanar", "Pla del Real", "Algirós", "Patraix"],
   Sevilla: ["Nervión", "Triana", "Los Remedios", "Macarena", "Casco Antiguo", "Heliópolis"],
-  Zaragoza: ["Delicias", "Actur", "Centro", "Universidad", "San José", "Las Fuentes", "Casco Histórico"],
+  Zaragoza: ["Centro", "Casco Histórico", "Delicias", "Actur", "Universidad", "Romareda", "San José", "Las Fuentes", "La Almozara", "Oliver", "Valdefierro", "Torrero"],
   Málaga: ["Centro", "Teatinos", "Limonar", "El Palo", "Pedregalejo", "Huelin"],
   },
   fr: {
@@ -402,10 +427,17 @@ const CITIES_BY = {
 function zonePicker(row, pill) {
   const CITIES = CITIES_BY[LL()] || {};
   if (!Object.keys(CITIES).length) return;
-  const cities = () => { row.innerHTML = ""; for (const c of Object.keys(CITIES)) pill(c, () => hoods(c)); };
+  const other = () => pill(tr("+ Otra zona (escríbela)"), () => $ci.focus());
+  const chosen = () => $ci.value.split(",").map((x) => x.trim()).filter(Boolean);
+  const cities = () => { row.innerHTML = ""; for (const c of Object.keys(CITIES)) pill(c, () => hoods(c)); other(); };
   const hoods = (c) => {
     row.innerHTML = ""; pill("← " + c, cities);
-    for (const h of CITIES[c]) pill(h, (b) => { const cur = $ci.value.split(",").map((x) => x.trim()).filter(Boolean); if (!cur.includes(h)) cur.push(h); $ci.value = cur.join(", "); resize(); b.style.opacity = ".45"; $ci.focus(); });
+    for (const h of CITIES[c]) {
+      const on = (b, yes) => { b.classList.toggle("on", yes); b.textContent = (yes ? "✓ " : "") + h; };
+      const b = pill(h, (b) => { let cur = chosen(); const yes = !cur.includes(h); cur = yes ? cur.concat(h) : cur.filter((x) => x !== h); $ci.value = cur.join(", "); on(b, yes); resize(); });
+      if (chosen().includes(h)) on(b, true);
+    }
+    other();
   };
   cities();
 }
@@ -552,7 +584,14 @@ async function flow(my) {
   setOrb(state.status === "live" ? "done" : "idle");
 
   $msgs.insertAdjacentHTML("beforeend", `<div class="hero"><div class="orb"></div><h1></h1></div>`); $msgs.querySelector(".hero h1").textContent = tr("Hola, soy {name}", { name: state.assistant });
-  await bot(tr("Soy la IA de Sparrow. Escribo a tus propietarios por WhatsApp y agendo las valoraciones en tu calendario. Son unos 10 minutos."));
+  await bot(tr("Soy la IA de Sparrow. Escribo a tus propietarios por WhatsApp y agendo las valoraciones en tu calendario. Son unos 10 minutos y se hace desde un **ordenador**."));
+  if (isMobile && store.get("phoneOk") !== "1" && (!integ.google || integ.google.status !== "active")) {
+    await bot(tr("Estás en el móvil. Hazlo en un ordenador: así es más fácil y Meta pide escanear un código con el móvil."));
+    await bot(tr("Toca «Enviarme el enlace» y ábrelo en el ordenador: sigues justo aquí."));
+    buttons([{ label: tr("📩 Enviarme el enlace"), onClick: sendLink }, { label: tr("Seguir en el móvil"), secondary: true, onClick: () => { store.set("phoneOk", "1"); render(); } }]);
+    helpChips("pc");
+    return;
+  }
 
   // 1. Google: one click, and we learn who they are. Google's screens can't show our words, so we warn first and coach in time.
   await bot(tr("Primero, tu Google Calendar: ahí verás las citas. Toca el botón de abajo para conectarlo."));
@@ -613,13 +652,20 @@ async function flow(my) {
   // 3. The first message an owner receives, shown once and fixed: no phone question (Meta tells us the number) and no "do you like it?" (the agent cannot edit it)
   if (state.first_message && early) {
     const BIZ = { es: "Cuenta de empresa", fr: "Compte professionnel", en: "Business account" }[LL()], LOC = { es: "es-ES", fr: "fr-FR", en: "en-GB" }[LL()];
-    await bot(tr("Así será mi primer mensaje a un propietario. Es fijo: es el que WhatsApp tiene que aprobar. El resto de la conversación lo adapto a ti."));
+    await bot(tr("Así será mi primer mensaje a un propietario. El resto de la conversación lo adapto a ti."));
     const wa = document.createElement("div"); wa.className = "wa2 new";
-    const nm = (firstName(a.agent_name) || tr("Tu nombre")) + (a.agency ? " · " + a.agency : "");
+    const nm = (firstName(a.agent_name) || tr("Tu nombre")) + (a.agency && !state.independent ? " · " + a.agency : "");
     wa.innerHTML = `<div class="wa-head"><div class="wa-av"></div><div><b></b><small></small></div></div><div class="wa-body"><div class="wab in"><span class="tx"></span><span class="t"></span></div></div>`;
     wa.querySelector(".wa-head small").textContent = BIZ; wa.querySelector(".wa-av").textContent = (a.agent_name || "T").charAt(0); wa.querySelector("b").textContent = nm;
     wa.querySelector(".tx").textContent = state.first_message; wa.querySelector(".t").textContent = new Date().toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit" });
     $msgs.appendChild(wa); scroll();
+    const F = state.first_msg || {};
+    if (F.custom) await bot(F.status === "approved" ? tr("Este es tu texto, ya aprobado por WhatsApp.") : F.status === "rejected" ? tr("WhatsApp no aceptó tu texto: uso el estándar. Puedes cambiarlo en «Mis datos».") : tr("Este es tu texto. WhatsApp tiene que aprobarlo (horas o un día); mientras, uso el estándar."));
+    else if (store.get("msgOk") !== "1") {
+      await bot(tr("¿Quieres cambiar el texto? Si lo cambias, WhatsApp tiene que aprobarlo (horas o un día) y mientras uso este. Después puedes cambiarlo en «Mis datos»."));
+      buttons([{ label: tr("Dejarlo así"), onClick: () => { store.set("msgOk", "1"); render(); } }, { label: tr("Cambiar el texto"), secondary: true, onClick: () => editFirstMessage() }]);
+      return;
+    }
   }
 
   // 3c. Prospecting (optional, never blocks): the agent sets up automatic searches of private owners and writes the message
@@ -780,7 +826,7 @@ async function skipProspecting() {  // "not now" never blocks anything; the serv
   try { await api("/prospecting", { enabled: false }); } catch (e) {}
   render();
 }
-function bodyEditor(initial, P, onUse) {  // simple inline editor: the exact message is shown underneath and re-checked as they type
+function bodyEditor(initial, P, onUse, pv = { path: "/prospecting/preview", key: "cold_body" }) {  // simple inline editor: the exact message is shown underneath and re-checked as they type
   document.querySelectorAll(".opts.main").forEach((e) => e.remove());
   const card = document.createElement("div"); card.className = "coach pedit new";
   card.innerHTML = `<textarea class="ed" rows="5" maxlength="1500"></textarea><div class="fchips"></div><div class="small muted cnt"></div>
@@ -798,7 +844,7 @@ function bodyEditor(initial, P, onUse) {  // simple inline editor: the exact mes
   let seq = 0, timer = null;
   const li = (el, t) => { const x = document.createElement("li"); x.textContent = t; el.appendChild(x); };
   const run = async (mine) => {
-    const body = ta.value, r = await api("/prospecting/preview", { cold_body: body });
+    const body = ta.value, r = await api(pv.path, { [pv.key]: body });
     if (mine !== seq || !card.isConnected) return;
     probs.innerHTML = ""; warns.innerHTML = "";
     if (!r || typeof r.text !== "string" || !Array.isArray(r.problems)) { li(probs, tr("No puedo comprobar el texto ahora mismo. Inténtalo de nuevo en un momento.")); return; }
@@ -962,6 +1008,12 @@ function myData() {
     row.querySelector("button").onclick = () => editField(f, label, q);
     card.appendChild(row);
   }
+  const mrow = document.createElement("div"); mrow.className = "row-edit", F = state.first_msg || {};
+  mrow.innerHTML = `<span class="small muted k"></span><span class="v"></span><button class="btn secondary" type="button"></button>`;
+  mrow.querySelector(".k").textContent = tr("Primer mensaje");
+  mrow.querySelector(".v").textContent = F.custom ? (F.status === "approved" ? tr("Tu texto (aprobado)") : tr("Tu texto (pendiente)")) : tr("Estándar");
+  mrow.querySelector("button").textContent = tr("Cambiar"); mrow.querySelector("button").onclick = () => editFirstMessage();
+  card.appendChild(mrow);
   const lrow = document.createElement("div"); lrow.className = "row-edit";
   lrow.innerHTML = `<span class="small muted k"></span><span class="v"></span><button class="btn secondary" type="button"></button>`;
   lrow.querySelector(".k").textContent = tr("Idioma de tus propietarios"); lrow.querySelector(".v").textContent = NATIVE[LL()];
@@ -977,6 +1029,18 @@ function myData() {
   }
   $msgs.appendChild(card); scroll();
   buttons([{ label: tr("Seguir donde estaba"), onClick: () => render() }]);
+}
+function editFirstMessage() {  // the agent's own text for owners who asked; Sparrow always adds the closing line (AI + STOP)
+  askMode = false; clearExpect(); document.querySelectorAll(".opts, .helpbox").forEach((e) => e.remove());
+  const F = state.first_msg || {};
+  add(tr("Cambia el texto como quieras. La última línea (que soy una IA y cómo darse de baja) se añade siempre."), "bot");
+  bodyEditor(F.body || F.default_body, { cold_body: F.default_body }, async (body) => {
+    const r = await api("/first_message", { body });
+    if (r.ok === false) { add(tr(r.error) || tr("No he podido guardarlo."), "bot"); return; }
+    store.set("msgOk", "1");
+    await api(""); await render();
+    add(r.custom ? tr("Guardado. WhatsApp tiene que aprobarlo (de unas horas a un día). Mientras, uso el mensaje estándar.") : tr("Hecho: vuelvo al mensaje estándar."), "bot"); scroll();
+  }, { path: "/first_message/preview", key: "body" });
 }
 function editField(f, label, q) {
   add(q, "bot");
