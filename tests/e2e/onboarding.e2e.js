@@ -85,22 +85,22 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
 
     await btn(p, 'Uso WhatsApp Business').click(); await p.waitForSelector('.coach ol li', { timeout: 20000 }); await p.waitForTimeout(3500);
     const lis = await texts(p, '.coach ol li'); const body = await pageText(p);
-    rec('Meta steps: 7, the first one is the button', lis.length === 7 && /Conectar WhatsApp/.test(lis[0]) && /porfolio/.test(lis[3]) && /tarjeta de débito o crédito/.test(lis[6]), JSON.stringify(lis).slice(0, 300));
+    rec('Meta steps: 8, the first one is the button, "No compartir" before the card', lis.length === 8 && /Conectar WhatsApp/.test(lis[0]) && /porfolio/.test(lis[3]) && /No compartir/.test(lis[6]) && /tarjeta de débito o crédito/.test(lis[7]), JSON.stringify(lis).slice(0, 300));
     rec('no copy-helper box, no "cópialo de aquí"', (await p.$$eval('.chip', (e) => e.length)) === 0 && !/cópialo de aquí/i.test(body));
     const bold2 = await p.$$eval('.b.bot .hl', (els) => els.map((e) => getComputedStyle(e).opacity));
     rec('bold words visible at the Meta step ("copia de seguridad")', bold2.length > 0 && bold2.every((o) => o === '1') && /copia de seguridad/.test(body));
     rec('Meta button + the three help chips', (await texts(p, '.opts .btn')).includes('Conectar WhatsApp') && ['¿Cómo escaneo el QR?', '¿Tengo que compartir mis chats?', 'No tengo Facebook'].every((x) => body.includes(x)));
     await btn(p, '¿Cómo escaneo el QR?', '.opts.help').click(); await p.waitForTimeout(600);
-    rec('QR chip draws the 3 steps', (await p.$$eval('.qrg .gmock', (e) => e.length)) === 3);
+    rec('QR chip draws the 4 steps (the last one: do not share the history)', (await p.$$eval('.qrg .gmock', (e) => e.length)) === 4 && /No compartir/.test(await p.$eval('.qrg', (e) => e.innerText)));
 
     await p.evaluate(() => askLost(gen, 'p1')); await p.waitForTimeout(1200);
     rec('proactive "are you lost?" appears', (await texts(p, '.opts .btn')).includes('Estoy perdido, ayúdame'));
     await btn(p, 'Estoy perdido').click(); await p.waitForTimeout(600);
     const menu = await texts(p, '.opts.main .btn');
-    rec('lost menu: 5 screens + other', menu.length === 6 && menu.includes('Me pide un porfolio empresarial'), JSON.stringify(menu));
+    rec('lost menu: 6 screens + other', menu.length === 7 && menu.includes('Me pide un porfolio empresarial') && menu.includes('Me pregunta por el historial de chats'), JSON.stringify(menu));
     await btn(p, 'Me pide un porfolio empresarial', '.opts.main').click(); await p.waitForTimeout(600);
     const after = await texts(p, '.b.bot');
-    rec('lost menu answers, comes back, does not repeat its intro', after.some((x) => /porfolio/.test(x) && /Siguiente/.test(x)) && after.filter((x) => /Tranquilo/.test(x)).length === 1 && after.slice(-1)[0] === '¿Algo más que te pida Meta?' && (await texts(p, '.opts.main .btn')).length === 6);
+    rec('lost menu answers, comes back, does not repeat its intro', after.some((x) => /porfolio/.test(x) && /Siguiente/.test(x)) && after.filter((x) => /Tranquilo/.test(x)).length === 1 && after.slice(-1)[0] === '¿Algo más que te pida Meta?' && (await texts(p, '.opts.main .btn')).length === 7);
 
     await p.click('#askbtn'); await p.waitForTimeout(500);
     rec('help mode: the way to a person sits next to "Volver"', await p.$eval('#lblhuman', (e) => !e.hidden && /persona/.test(e.textContent)));
@@ -208,7 +208,7 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
       await p.evaluate(fbEvent('PHONE_NUMBER_SETUP', { current_step: 'phone' })); await p.waitForTimeout(500);
       await p.evaluate(fbEvent('QR_CODE', { current_step: 'qr_code' })); await p.waitForTimeout(2500);
       const t = await pageText(p);
-      rec('QR step reported by Meta: tip, the 3 drawings, the wait and history advice', (await p.$$eval('.qrg .gmock', (e) => e.length)) === 3 && /1 a 5 minutos|compartes el historial/.test(t) && /Dispositivos vinculados/.test(t));
+      rec('QR step reported by Meta: tip, the drawings, and "No compartir" for the history', (await p.$$eval('.qrg .gmock', (e) => e.length)) === 4 && /elige No compartir/.test(t) && /Dispositivos vinculados/.test(t));
       await p.evaluate(fbEvent('FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', { waba_id: 'w9', phone_number_id: 'p9' })); await p.waitForTimeout(400);
       rec('Meta finished: waiting notice with the time', /puede tardar unos minutos/.test(await p.$eval('#status', (e) => e.innerText)));
       await p.evaluate(() => window.__cb({ authResponse: { code: 'CODE123' } })); await p.waitForTimeout(500);
