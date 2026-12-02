@@ -47,3 +47,14 @@ def test_every_step_offers_proactive_help_buttons():
     for topic in ("google", "zones", "wacheck", "meta", "pc", "waiting"):
         assert f'helpChips("{topic}")' in html or f"helpChips(q.f" in html, topic
     assert "Otra duda" in html and "const FAQ" in html
+
+
+def test_bold_words_stay_visible_and_the_orb_and_header_help_button_are_gone():
+    """A second ".hl" rule once replaced the word-by-word fade of **bold** text and left those words invisible."""
+    import re
+    from pathlib import Path
+
+    html = (Path(__file__).parent.parent / "app" / "web_templates" / "onboarding.html").read_text()
+    assert len(re.findall(r"^\s*\.hl \{", html, re.M)) == 1  # the bold highlight; the button flash uses its own class
+    assert 'class="avatar"' not in html and 'class="orb"' not in html
+    assert 'id="helpbtn" type="button" hidden' in html
