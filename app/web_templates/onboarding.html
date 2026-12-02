@@ -313,6 +313,7 @@ const FAQ = () => ({
     [tr("No tengo WhatsApp Business"), tr("No pasa nada: más adelante te explico cómo instalarlo (2 minutos). Pon el número que usas con tus clientes.")],
   ],
   preview: [
+    [tr("¿Puedo cambiar este mensaje?"), tr("Este primer mensaje es fijo y siempre dice que soy una IA. El resto de la conversación lo adapto a ti. Si quieres cambiar algo, díselo a una persona del equipo.")],
     [tr("¿Se mete en mis otros chats?"), tr("No. Solo escribo a leads nuevos. Nunca leo ni contesto el resto de tus chats.")],
     [tr("¿Y si escribo yo?"), tr("Me aparto: en cuanto tú escribes a un lead, dejo de contestarle.")],
   ],
@@ -631,7 +632,7 @@ async function flow(my) {
     wa.querySelector(".wa-head small").textContent = DEMO.biz; wa.querySelector(".wa-av").textContent = (a.agent_name || "T").charAt(0); wa.querySelector("b").textContent = nm;
     wa.querySelector(".tx").textContent = state.first_message; wa.querySelector(".t").textContent = hhmm(new Date());
     $msgs.appendChild(wa); scroll();
-    if (!showDemo) { await me(tr("Me gusta, seguimos")); }
+    if (!showDemo) { await me(tr("Entendido, seguir")); }
     else {
       let label = slot, shown = ((JSON.parse(store.get("peek") || "null") || {}).first_ids || []).length ? fmtSlot(JSON.parse(store.get("peek")).first_ids[0]) : slot, real = false;  // label: Spanish, inside the owner's chat; shown: the agent's language
       if (slot) {
@@ -656,9 +657,9 @@ async function flow(my) {
         seen.add("demo"); store.set("seen", JSON.stringify([...seen]));
         await bot(real ? tr("Mira tu **Google Calendar**: he creado una cita de prueba de verdad.") : tr("Así de simple. Esto lo hago yo por ti, con tus huecos reales."));
       }
-      await bot(tr("El primer mensaje es siempre este. El resto de la conversación lo adapto a ti."));
+      await bot(tr("Este primer mensaje es fijo: es el que WhatsApp tiene que aprobar. El resto de la conversación lo adapto a ti."));
       const go = async () => { try { await api("/test_event/delete", {}); } catch (e) {} store.set("previewOk", "1"); render(); };  // idempotent: a reload must not leave the test event in the calendar
-      buttons([{ label: tr("Me gusta, seguimos"), onClick: go }]); helpChips("preview");  // the test event is deleted on this tap
+      buttons([{ label: tr("Entendido, seguir"), onClick: go }, { label: tr("Quiero cambiar algo"), secondary: true, onClick: () => document.getElementById("helpbtn").click() }]); helpChips("preview");  // the test event is deleted on this tap
       return;
     }
   }

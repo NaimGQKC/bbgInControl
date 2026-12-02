@@ -356,6 +356,11 @@ EN_FR: dict[str, tuple[str, str]] = {
     'Tarjeta (céntimos por mensaje, se los pagas a Meta) → <b>Finalizar</b>': ('Card (cents per message, you pay Meta) → <b>Finish</b>', 'Carte (quelques centimes par message, payés à Meta) → <b>Terminer</b>'),
     '¿Por qué una copia?': ('Why a backup?', 'Pourquoi une sauvegarde ?'),
     'Por seguridad: es una red de protección, normalmente no hace falta usarla.': ('For safety: it is a safety net, you will normally not need it.', "Par sécurité : c'est un filet de protection, normalement vous n'en aurez pas besoin."),
+    'Entendido, seguir': ('Got it, continue', 'Compris, continuer'),
+    'Quiero cambiar algo': ('I want to change something', 'Je veux changer quelque chose'),
+    '¿Puedo cambiar este mensaje?': ('Can I change this message?', 'Puis-je modifier ce message ?'),
+    'Este primer mensaje es fijo y siempre dice que soy una IA. El resto de la conversación lo adapto a ti. Si quieres cambiar algo, díselo a una persona del equipo.': ("This first message is fixed and always says I'm an AI. I adapt the rest of the conversation to you. If you want to change something, tell a person on the team.", "Ce premier message est fixe et dit toujours que je suis une IA. J'adapte le reste de la conversation à vous. Pour changer quelque chose, dites-le à une personne de l'équipe."),
+    'Este primer mensaje es fijo: es el que WhatsApp tiene que aprobar. El resto de la conversación lo adapto a ti.': ('This first message is fixed: it's the one WhatsApp has to approve. I adapt the rest of the conversation to you.', "Ce premier message est fixe : c'est celui que WhatsApp doit approuver. J'adapte le reste de la conversation à vous."),
 }
 
 
