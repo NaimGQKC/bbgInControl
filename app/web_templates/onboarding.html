@@ -411,7 +411,7 @@ const CITIES_BY = {
   Barcelona: ["Eixample", "Gràcia", "Sarrià", "Les Corts", "Sant Martí", "Poblenou", "Sants", "Horta"],
   Valencia: ["Ruzafa", "El Carmen", "Benimaclet", "Campanar", "Pla del Real", "Algirós", "Patraix"],
   Sevilla: ["Nervión", "Triana", "Los Remedios", "Macarena", "Casco Antiguo", "Heliópolis"],
-  Zaragoza: ["Centro", "Casco Histórico", "Delicias", "Actur", "Universidad", "Romareda", "San José", "Las Fuentes", "La Almozara", "Oliver", "Valdefierro", "Torrero", "Arrabal", "San Pablo", "Santa Isabel", "Parque Goya", "Valdespartera", "Arcosur", "Montecanal", "Miralbueno", "Casetas"],
+  Zaragoza: ["Centro", "Casco Histórico", "Delicias", "Actur", "Universidad", "Romareda", "San José", "Las Fuentes", "La Almozara", "Oliver", "Valdefierro", "Torrero"],
   Málaga: ["Centro", "Teatinos", "Limonar", "El Palo", "Pedregalejo", "Huelin"],
   },
   fr: {
@@ -652,13 +652,20 @@ async function flow(my) {
   // 3. The first message an owner receives, shown once and fixed: no phone question (Meta tells us the number) and no "do you like it?" (the agent cannot edit it)
   if (state.first_message && early) {
     const BIZ = { es: "Cuenta de empresa", fr: "Compte professionnel", en: "Business account" }[LL()], LOC = { es: "es-ES", fr: "fr-FR", en: "en-GB" }[LL()];
-    await bot(tr("Así será mi primer mensaje a un propietario. Es fijo: es el que WhatsApp tiene que aprobar. El resto de la conversación lo adapto a ti."));
+    await bot(tr("Así será mi primer mensaje a un propietario. El resto de la conversación lo adapto a ti."));
     const wa = document.createElement("div"); wa.className = "wa2 new";
     const nm = (firstName(a.agent_name) || tr("Tu nombre")) + (a.agency && !state.independent ? " · " + a.agency : "");
     wa.innerHTML = `<div class="wa-head"><div class="wa-av"></div><div><b></b><small></small></div></div><div class="wa-body"><div class="wab in"><span class="tx"></span><span class="t"></span></div></div>`;
     wa.querySelector(".wa-head small").textContent = BIZ; wa.querySelector(".wa-av").textContent = (a.agent_name || "T").charAt(0); wa.querySelector("b").textContent = nm;
     wa.querySelector(".tx").textContent = state.first_message; wa.querySelector(".t").textContent = new Date().toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit" });
     $msgs.appendChild(wa); scroll();
+    const F = state.first_msg || {};
+    if (F.custom) await bot(F.status === "approved" ? tr("Este es tu texto, ya aprobado por WhatsApp.") : F.status === "rejected" ? tr("WhatsApp no aceptó tu texto: uso el estándar. Puedes cambiarlo en «Mis datos».") : tr("Este es tu texto. WhatsApp tiene que aprobarlo (horas o un día); mientras, uso el estándar."));
+    else if (store.get("msgOk") !== "1") {
+      await bot(tr("¿Quieres cambiar el texto? Si lo cambias, WhatsApp tiene que aprobarlo (horas o un día) y mientras uso este. Después puedes cambiarlo en «Mis datos»."));
+      buttons([{ label: tr("Dejarlo así"), onClick: () => { store.set("msgOk", "1"); render(); } }, { label: tr("Cambiar el texto"), secondary: true, onClick: () => editFirstMessage() }]);
+      return;
+    }
   }
 
   // 3c. Prospecting (optional, never blocks): the agent sets up automatic searches of private owners and writes the message
@@ -819,7 +826,7 @@ async function skipProspecting() {  // "not now" never blocks anything; the serv
   try { await api("/prospecting", { enabled: false }); } catch (e) {}
   render();
 }
-function bodyEditor(initial, P, onUse) {  // simple inline editor: the exact message is shown underneath and re-checked as they type
+function bodyEditor(initial, P, onUse, pv = { path: "/prospecting/preview", key: "cold_body" }) {  // simple inline editor: the exact message is shown underneath and re-checked as they type
   document.querySelectorAll(".opts.main").forEach((e) => e.remove());
   const card = document.createElement("div"); card.className = "coach pedit new";
   card.innerHTML = `<textarea class="ed" rows="5" maxlength="1500"></textarea><div class="fchips"></div><div class="small muted cnt"></div>
@@ -837,7 +844,7 @@ function bodyEditor(initial, P, onUse) {  // simple inline editor: the exact mes
   let seq = 0, timer = null;
   const li = (el, t) => { const x = document.createElement("li"); x.textContent = t; el.appendChild(x); };
   const run = async (mine) => {
-    const body = ta.value, r = await api("/prospecting/preview", { cold_body: body });
+    const body = ta.value, r = await api(pv.path, { [pv.key]: body });
     if (mine !== seq || !card.isConnected) return;
     probs.innerHTML = ""; warns.innerHTML = "";
     if (!r || typeof r.text !== "string" || !Array.isArray(r.problems)) { li(probs, tr("No puedo comprobar el texto ahora mismo. Inténtalo de nuevo en un momento.")); return; }
@@ -1001,6 +1008,12 @@ function myData() {
     row.querySelector("button").onclick = () => editField(f, label, q);
     card.appendChild(row);
   }
+  const mrow = document.createElement("div"); mrow.className = "row-edit", F = state.first_msg || {};
+  mrow.innerHTML = `<span class="small muted k"></span><span class="v"></span><button class="btn secondary" type="button"></button>`;
+  mrow.querySelector(".k").textContent = tr("Primer mensaje");
+  mrow.querySelector(".v").textContent = F.custom ? (F.status === "approved" ? tr("Tu texto (aprobado)") : tr("Tu texto (pendiente)")) : tr("Estándar");
+  mrow.querySelector("button").textContent = tr("Cambiar"); mrow.querySelector("button").onclick = () => editFirstMessage();
+  card.appendChild(mrow);
   const lrow = document.createElement("div"); lrow.className = "row-edit";
   lrow.innerHTML = `<span class="small muted k"></span><span class="v"></span><button class="btn secondary" type="button"></button>`;
   lrow.querySelector(".k").textContent = tr("Idioma de tus propietarios"); lrow.querySelector(".v").textContent = NATIVE[LL()];
@@ -1016,6 +1029,18 @@ function myData() {
   }
   $msgs.appendChild(card); scroll();
   buttons([{ label: tr("Seguir donde estaba"), onClick: () => render() }]);
+}
+function editFirstMessage() {  // the agent's own text for owners who asked; Sparrow always adds the closing line (AI + STOP)
+  askMode = false; clearExpect(); document.querySelectorAll(".opts, .helpbox").forEach((e) => e.remove());
+  const F = state.first_msg || {};
+  add(tr("Cambia el texto como quieras. La última línea (que soy una IA y cómo darse de baja) se añade siempre."), "bot");
+  bodyEditor(F.body || F.default_body, { cold_body: F.default_body }, async (body) => {
+    const r = await api("/first_message", { body });
+    if (r.ok === false) { add(tr(r.error) || tr("No he podido guardarlo."), "bot"); return; }
+    store.set("msgOk", "1");
+    await api(""); await render();
+    add(r.custom ? tr("Guardado. WhatsApp tiene que aprobarlo (de unas horas a un día). Mientras, uso el mensaje estándar.") : tr("Hecho: vuelvo al mensaje estándar."), "bot"); scroll();
+  }, { path: "/first_message/preview", key: "body" });
 }
 function editField(f, label, q) {
   add(q, "bot");

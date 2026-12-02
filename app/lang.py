@@ -135,6 +135,9 @@ TEXTS: dict[str, dict[str, str]] = {
     "alert_cold_template_rejected": {"es": "WhatsApp rechazó tu primer mensaje a propietarios ({reason}); cámbialo desde tu enlace de Sparrow",
                                      "fr": "WhatsApp a refusé votre premier message aux propriétaires ({reason}) ; modifiez-le depuis votre lien Sparrow",
                                      "en": "WhatsApp rejected your first message to owners ({reason}); change it from your Sparrow link"},
+    "alert_warm_template_rejected": {"es": "WhatsApp rechazó tu texto del primer mensaje ({reason}); sigo usando el estándar. Puedes cambiarlo en «Mis datos»",
+                                     "fr": "WhatsApp a refusé le texte de votre premier message ({reason}) ; j'utilise toujours le standard. Modifiez-le dans « Mes données »",
+                                     "en": "WhatsApp rejected your first-message text ({reason}); I keep using the standard one. You can change it in “My details”"},
     # handoff reasons shown to the agent
     "why_tech_error": {"es": "error técnico del asistente", "fr": "erreur technique de l'assistant", "en": "technical error in the assistant"},
     "why_ai_unavailable": {"es": "el asistente no pudo responder (fallo técnico): escríbele tú", "fr": "l'assistant n'a pas pu répondre (panne) : écrivez-lui", "en": "the assistant could not reply (technical issue): write to them"},

@@ -18,7 +18,7 @@ from . import casafari, coldmsg, gcal, i18n, i18n_onb, lang as L, onboarding, te
 from .gcal import CalendarError
 from .config import get_settings
 from .db import session_scope, utcnow
-from .engine import compute_free_slots, first_contact_values, ingest_lead, log_event
+from .engine import compute_free_slots, first_contact_values, first_name, ingest_lead, log_event, set_warm, warm_cfg
 from .guards import normalize_phone, tidy_name
 from .intake import from_lystos, normalize
 from .models import Account, Integration, Job
@@ -75,7 +75,8 @@ def _state(s, acc: Account) -> dict:
         "lead_lang_set": "lang" in (acc.settings or {}),
         "cc": L.cc_for(acc),
         # what a new owner will receive from their number, with a made-up lead name
-        "first_message": (engine_first_template(s, acc) if acc.status == "live" else T.LEAD_FIRST_CONTACT_V3).render(first_contact_values(acc, {"es": "Marta", "fr": "Marie", "en": "Emma"}[L.lead_lang(acc)], ""), L.lead_lang(acc)) if acc.agent_name else "",
+        "first_message": _first_message_preview(s, acc) if acc.agent_name else "",
+        "first_msg": _first_msg_state(acc),
         "prospecting": _prospecting_state(acc) if _prospecting_offered(acc) else None,  # hidden until the feature is switched on (Spain only)
         "integrations": integrations,
         "meta_payment": (integrations.get("meta") or {}).get("payment_state", ""),  # ok | missing | unknown | "" (not checked yet)
@@ -313,6 +314,71 @@ def api_places(token: str, q: str = ""):
             seen = dict(list(seen.items())[-PLACES_SEEN_MAX:])
             acc.settings = {**(acc.settings or {}), "places_seen": seen}
         return {"places": places}
+
+
+def _first_msg_state(acc: Account) -> dict:
+    cfg = warm_cfg(acc)
+    lang = L.lead_lang(acc)
+    return {"custom": bool(cfg.get("body")), "body": cfg.get("body") or "", "default_body": coldmsg.default_body(lang, "warm"),
+            "status": cfg.get("status") or "", "reason": cfg.get("reason") or ""}
+
+
+def _first_message_preview(s, acc: Account) -> str:
+    """What an owner will read: the agent's own text when they wrote one, else the standard first message."""
+    lang = L.lead_lang(acc)
+    sample = {"es": "Marta", "fr": "Marie", "en": "Emma"}[lang]
+    cfg = warm_cfg(acc)
+    if cfg.get("body"):
+        vals = {"nombre": sample, "tipo": coldmsg.SAMPLE[lang]["tipo"], "zona": (acc.zones.split(",")[0].strip() if acc.zones else L.text("your_zone", lang)),
+                "agente": first_name(tidy_name(acc.agent_name)) or L.text("your_agent", lang), "agencia": L.agency_label(acc)}
+        return coldmsg.render(cfg["body"], lang, "", vals, "warm")
+    return (engine_first_template(s, acc) if acc.status == "live" else T.LEAD_FIRST_CONTACT_V3).render(first_contact_values(acc, sample, ""), lang)
+
+
+MAX_WARM_VERSIONS = 10  # every saved change is a template sent to Meta: a hard cap per agent
+
+
+@router.post("/api/o/{token}/first_message/preview")
+async def api_first_message_preview(token: str, request: Request):
+    """The agent's text for owners who asked, as an owner would read it (made-up owner), plus problems and warnings."""
+    data = await request.json()
+    body = str(data.get("body") or "").strip()[:2000]
+    with session_scope() as s:
+        acc = _account_by_token(s, token)
+        lang = L.lead_lang(acc)
+        problems, warnings = coldmsg.validate(body)
+        text = coldmsg.render(body or coldmsg.default_body(lang, "warm"), lang, "", coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"]), "warm")
+        return {"text": text, "problems": problems, "warnings": warnings}
+
+
+@router.post("/api/o/{token}/first_message")
+async def api_first_message(token: str, request: Request):
+    """Save the agent's own first message. The standard one keeps being used until Meta approves the new text."""
+    data = await request.json()
+    if not isinstance(data, dict):
+        return _bad("body", "Datos no válidos.")
+    with session_scope() as s:
+        acc = _account_by_token(s, token)
+        lang = L.lead_lang(acc)
+        body = _nobrackets(str(data.get("body") or "").strip())[:2000]
+        old = warm_cfg(acc)
+        if not body or body == coldmsg.default_body(lang, "warm"):  # back to the standard text: nothing to send to Meta
+            settings = dict(acc.settings or {})
+            settings.pop("warm_first", None)
+            acc.settings = settings
+            return {"ok": True, "saved": True, "custom": False, **_state(s, acc)}
+        problems, warnings = coldmsg.validate(body)
+        if problems:
+            return _bad("body", "El primer mensaje no es válido.", problems=problems, warnings=warnings)
+        if body != old.get("body"):
+            version = int(old.get("version") or 0) + 1
+            if version > MAX_WARM_VERSIONS:
+                return _bad("body", "Has cambiado el texto demasiadas veces. Escríbenos y lo vemos.")
+            set_warm(acc, body=body, version=version, status="pending", reason="")
+            s.flush()
+            onboarding.submit_warm_template(s, acc)  # no-op until WhatsApp is connected; connect submits it then
+            log_event(s, "warm_saved", acc.id, version=version)
+        return {"ok": True, "saved": True, "custom": True, "warnings": warnings, **_state(s, acc)}
 
 
 def _privacy_url() -> str:

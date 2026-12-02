@@ -241,6 +241,20 @@ def cold_first_contact(version: int, lang: str, body: str, privacy_url: str) -> 
     )
 
 
+WARM_PREFIX = "warm_first_contact_v"
+
+
+def warm_name(version: int) -> str:
+    return f"{WARM_PREFIX}{int(version)}"
+
+
+def warm_first_contact(version: int, lang: str, body: str) -> Template:
+    """The agent's own text for owners who asked (+ the fixed closing line), in their lead language. {{n}} follow coldmsg.used_fields(body, "warm")."""
+    text, example = coldmsg.to_template_body(body, lang, "", "warm")
+    return Template(name=warm_name(version), category="MARKETING", body=text, params=tuple(coldmsg.used_fields(body, "warm")),
+                    example=tuple(example), texts={lang: (text, tuple(example))})
+
+
 AGENT_TEMPLATES = [
     LEAD_FIRST_CONTACT_V3,
     LEAD_FOLLOWUP_1,

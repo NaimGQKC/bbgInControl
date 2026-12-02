@@ -387,6 +387,22 @@ EN_FR: dict[str, tuple[str, str]] = {
     'Captura lista para enviar': ('Screenshot ready to send', 'Capture prête à envoyer'),
     'Quitar': ('Remove', 'Retirer'),
     'Pon tu marca o la red a la que perteneces (RE/MAX, Century 21…). Si no tienes, escribe «Independiente»: entonces solo uso tu nombre.': ('Put your brand or the network you belong to (RE/MAX, Century 21…). If you have none, write “Independent”: then I only use your name.', "Indiquez votre marque ou votre réseau (RE/MAX, Century 21…). Sinon, écrivez « Indépendant » : j'utiliserai alors seulement votre nom."),
+    'Así será mi primer mensaje a un propietario. El resto de la conversación lo adapto a ti.': ('This is what my first message to an owner will look like. I adapt the rest of the conversation to you.', "Voici à quoi ressemblera mon premier message à un propriétaire. J'adapte le reste de la conversation à vous."),
+    'Este es tu texto, ya aprobado por WhatsApp.': ('This is your text, already approved by WhatsApp.', 'Voici votre texte, déjà approuvé par WhatsApp.'),
+    'WhatsApp no aceptó tu texto: uso el estándar. Puedes cambiarlo en «Mis datos».': ('WhatsApp did not accept your text: I use the standard one. You can change it in “My details”.', "WhatsApp n'a pas accepté votre texte : j'utilise le standard. Vous pouvez le modifier dans « Mes données »."),
+    'Este es tu texto. WhatsApp tiene que aprobarlo (horas o un día); mientras, uso el estándar.': ('This is your text. WhatsApp has to approve it (hours or a day); meanwhile I use the standard one.', "Voici votre texte. WhatsApp doit l'approuver (quelques heures ou un jour) ; en attendant, j'utilise le standard."),
+    '¿Quieres cambiar el texto? Si lo cambias, WhatsApp tiene que aprobarlo (horas o un día) y mientras uso este. Después puedes cambiarlo en «Mis datos».': ('Do you want to change the text? If you do, WhatsApp has to approve it (hours or a day) and I use this one meanwhile. You can change it later in “My details”.', "Voulez-vous modifier le texte ? Si oui, WhatsApp doit l'approuver (quelques heures ou un jour) et j'utilise celui-ci en attendant. Vous pourrez le modifier plus tard dans « Mes données »."),
+    'Dejarlo así': ('Keep it', 'Le garder'),
+    'Cambiar el texto': ('Change the text', 'Modifier le texte'),
+    'Cambia el texto como quieras. La última línea (que soy una IA y cómo darse de baja) se añade siempre.': ("Change the text however you like. The last line (that I'm an AI and how to opt out) is always added.", 'Modifiez le texte comme vous voulez. La dernière ligne (que je suis une IA et comment se désinscrire) est toujours ajoutée.'),
+    'No he podido guardarlo.': ("I couldn't save it.", "Je n'ai pas pu l'enregistrer."),
+    'Guardado. WhatsApp tiene que aprobarlo (de unas horas a un día). Mientras, uso el mensaje estándar.': ('Saved. WhatsApp has to approve it (a few hours to a day). Meanwhile I use the standard message.', "Enregistré. WhatsApp doit l'approuver (de quelques heures à un jour). En attendant, j'utilise le message standard."),
+    'Hecho: vuelvo al mensaje estándar.': ('Done: back to the standard message.', "C'est fait : retour au message standard."),
+    'Primer mensaje': ('First message', 'Premier message'),
+    'Tu texto (aprobado)': ('Your text (approved)', 'Votre texte (approuvé)'),
+    'Tu texto (pendiente)': ('Your text (pending)', 'Votre texte (en attente)'),
+    'Estándar': ('Standard', 'Standard'),
+    'Has cambiado el texto demasiadas veces. Escríbenos y lo vemos.': ("You have changed the text too many times. Write to us and we'll sort it out.", 'Vous avez modifié le texte trop de fois. Écrivez-nous et nous verrons.'),
 }
 
 
