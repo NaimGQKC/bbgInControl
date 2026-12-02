@@ -367,7 +367,7 @@ const FAQ = () => ({
   meta: [
     [tr("¿Por qué piden una tarjeta?"), tr("Meta cobra céntimos por mensaje y se los pagas a ellos, no a Sparrow. Sin una tarjeta de débito o crédito no pueden entregar mis mensajes.")],
     [tr("¿Qué es el código QR?"), tr("Meta quiere vincular tu WhatsApp Business: en el móvil, Ajustes → Dispositivos vinculados → Vincular, y escaneas el QR que sale en otra pantalla.")],
-    [tr("No tengo Facebook"), tr("Meta pide una cuenta de Facebook. Puedes crearla gratis en facebook.com con tu email.")],
+    [tr("No tengo Facebook"), tr("Meta pide una cuenta de Facebook. Puedes crearla gratis con tu email, sin teléfono.")],
   ],
   pc: [
     [tr("¿Por qué en ordenador?"), tr("Meta pide escanear un código QR con tu móvil. Eso solo se puede si el QR sale en otra pantalla, como un ordenador.")],
@@ -1104,7 +1104,7 @@ function startMetaCoaching() {  // short tips that cover most cases; Meta's own 
   const my = gen, n = firstName(state.answers.agent_name), hi = n ? `${n}, ` : "";
   metaTimers.forEach(clearTimeout);
   metaTimers = [
-    setTimeout(() => coach(my, "m1", tr("{hi}Meta te va a pedir iniciar sesión en Facebook. Si no tienes cuenta, puedes crearla ahí mismo.", { hi })), 4000),
+    setTimeout(() => coach(my, "m1", tr("{hi}Meta te va a pedir iniciar sesión en Facebook. Si no tienes cuenta, créala ahí mismo con tu email: no hace falta el teléfono.", { hi })), 4000),
     setTimeout(() => coach(my, "m2", tr("Cuando te pida el número, elige **«Ingresar un nuevo número de teléfono»** y escribe el de tu **WhatsApp Business**. Es lo normal, aunque ya lo uses.")), 20000),
     setTimeout(() => coach(my, "m3", tr("¿Algo no sale como esperabas? Pulsa «Me ha salido otra cosa» y te ayudo.")), 60000),
   ];
