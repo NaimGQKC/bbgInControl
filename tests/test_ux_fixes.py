@@ -44,6 +44,6 @@ def test_every_step_offers_proactive_help_buttons():
     from pathlib import Path
 
     html = (Path(__file__).parent.parent / "app" / "web_templates" / "onboarding.html").read_text()
-    for topic in ("google", "zones", "phone", "preview", "wacheck", "meta", "waiting"):
+    for topic in ("google", "zones", "wacheck", "meta", "pc", "waiting"):
         assert f'helpChips("{topic}")' in html or f"helpChips(q.f" in html, topic
     assert "Otra duda" in html and "const FAQ" in html

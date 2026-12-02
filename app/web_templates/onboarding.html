@@ -90,6 +90,9 @@
   .chip { display:flex; align-items:center; gap:8px; margin:6px 0; } .chip code { flex:1; }
   .chip button { padding:5px 10px; font-size:13px; }
   .opts .btn.long { border-radius:18px; text-align:left; line-height:1.3; }
+  @keyframes nudge { 0%,100% { box-shadow:0 0 0 0 rgba(180,85,58,0); } 50% { box-shadow:0 0 0 7px rgba(180,85,58,.22); } }
+  .opts.main .btn:not(.secondary):not(.g) { animation:nudge 2.2s ease-in-out 2.5s infinite; }
+  @media (prefers-reduced-motion:reduce) { .opts.main .btn { animation:none !important; } }
   .opts.help { gap:6px; margin-top:0; }
   .opts.help .btn { background:transparent; color:var(--ink); border:1px dashed #cbbfa9; border-radius:18px; text-align:left; line-height:1.3; padding:9px 14px; font-size:15px; }
   .opts.help .btn::before { content:"?"; display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--line); margin-right:8px; font-weight:700; font-size:13px; vertical-align:middle; }
@@ -326,6 +329,10 @@ const FAQ = () => ({
     [tr("¿Qué es el código QR?"), tr("Meta quiere vincular tu WhatsApp Business: en el móvil, Ajustes → Dispositivos vinculados → Vincular, y escaneas el QR que sale en otra pantalla.")],
     [tr("No tengo Facebook"), tr("Meta pide una cuenta de Facebook. Puedes crearla gratis en facebook.com con tu email.")],
   ],
+  pc: [
+    [tr("¿Por qué en ordenador?"), tr("Meta pide escanear un código QR con tu móvil. Eso solo se puede si el QR sale en otra pantalla, como un ordenador.")],
+    [tr("No tengo ordenador"), tr("Vale cualquiera: el de un familiar, un amigo o la oficina. Solo necesitas tu móvil con WhatsApp Business al lado. Si no puedes, pulsa «Hablar con una persona».")],
+  ],
   backup: [
     [tr("¿Perderé mis chats?"), tr("No. Tu WhatsApp Business sigue igual. Por eso conviene la copia de seguridad antes.")],
     [tr("¿Por qué una copia?"), tr("Por seguridad: es una red de protección, normalmente no hace falta usarla.")],
@@ -521,8 +528,8 @@ const questions = () => {
   const fr = LL() === "fr";
   return [
     { f: "agent_name", q: tr("¿Cómo te llamas? (nombre y apellido)"), ph: fr ? "Laura Martin" : "Laura García" },
-    { f: "agency", q: tr("¿En qué inmobiliaria trabajas?"), ph: fr ? "Agence Soleil" : "RE/MAX Confort" },
-    { f: "zones", q: tr("¿En qué zonas o barrios captas? Sepáralos con comas."), ph: fr ? "Lyon 3e, Lyon 6e" : "Delicias, Actur, Centro" },
+    { f: "agency", q: tr("¿En qué inmobiliaria trabajas? Escríbelo abajo y pulsa la flecha."), ph: fr ? "Agence Soleil" : "RE/MAX Confort" },
+    { f: "zones", q: tr("¿En qué zonas o barrios captas? Elígelos abajo o escríbelos, y pulsa la flecha."), ph: fr ? "Lyon 3e, Lyon 6e" : "Delicias, Actur, Centro" },
   ];
 };
 async function render() {
@@ -548,7 +555,7 @@ async function flow(my) {
   await bot(tr("Soy la IA de Sparrow. Escribo a tus propietarios por WhatsApp y agendo las valoraciones en tu calendario. Son unos 10 minutos."));
 
   // 1. Google: one click, and we learn who they are. Google's screens can't show our words, so we warn first and coach in time.
-  await bot(tr("Primero, tu Google Calendar: ahí verás las citas."));
+  await bot(tr("Primero, tu Google Calendar: ahí verás las citas. Toca el botón de abajo para conectarlo."));
   if (!integ.google || integ.google.status !== "active") {
     if (params.get("google") === "denied") await bot(tr("Parece que no se completó el permiso. Sin calendario no puedo agendar: vuelve a intentarlo cuando quieras."));
     buttons([{ ...GOOGLE_BTN, onClick: () => connectGoogle(my) }]); helpChips("google");
@@ -591,7 +598,7 @@ async function flow(my) {
     if (v) { await bot(q.q); await me(v); continue; }
     if (step !== "questions") continue;
     await bot(q.q);
-    inputRow({ ph: q.ph, label: q.f === "agency" ? tr("Tu inmobiliaria") : tr("Tus zonas"), zones: q.f === "zones", joiner: ", ", suggestions: q.f === "agency" && state.agency_hint ? [state.agency_hint] : [], onSubmit: async (val) => {
+    inputRow({ ph: q.ph, label: q.f === "agency" ? tr("Escribe tu inmobiliaria") : tr("Elige o escribe tus zonas"), zones: q.f === "zones", joiner: ", ", suggestions: q.f === "agency" && state.agency_hint ? [state.agency_hint] : [], onSubmit: async (val) => {
       if (!val) return;
       const r = await api("/answers", { [q.f]: val });
       if (r.ok === false) return err(tr(r.error));
@@ -603,65 +610,16 @@ async function flow(my) {
   }
   if (step === "questions") { await api("/answers", {}); return render(); }
 
-  // 3a. Their mobile: the number I write from and where I alert them
-  const PHONE_Q = tr("¿Cuál es tu número de WhatsApp Business? Desde él escribiré a tus propietarios y a él te avisaré.");
-  const savePhone = async (val) => { if (!val) return; const r = await api("/answers", { personal_whatsapp: val }); if (r.ok === false) return err(tr(r.error)); store.set("ask:phone", "1"); store.set("alertOk", "1"); render(); };
-  if (store.get("ask:phone") === "1") { await bot(PHONE_Q); await me(pretty(a.personal_whatsapp)); }
-  else if (early && a.personal_whatsapp) {  // came with the website demo
-    await bot(tr("Te escribiré y avisaré desde el **{tel}**. ¿Es tu móvil de WhatsApp?", { tel: pretty(a.personal_whatsapp) }));
-    buttons([{ label: tr("Sí, es ese"), onClick: () => { store.set("ask:phone", "1"); store.set("alertOk", "1"); render(); } },
-             { label: tr("Es otro número"), secondary: true, onClick: () => inputRow({ ph: PHONE_PH(), type: "tel", onSubmit: savePhone }) }]);
-    helpChips("phone");
-    return;
-  } else if (early) { await bot(PHONE_Q); inputRow({ ph: PHONE_PH(), type: "tel", label: tr("Tu móvil"), onSubmit: savePhone }); helpChips("phone"); return; }
-
-  // 3b. Show exactly what an owner receives, as it looks on their phone, and what success looks like
+  // 3. The first message an owner receives, shown once and fixed: no phone question (Meta tells us the number) and no "do you like it?" (the agent cannot edit it)
   if (state.first_message && early) {
-    const DEMO = {  // what the owner sees: always in the owners' language
-      es: { name: "Marta", biz: "Cuenta de empresa", loc: "es-ES", cond: "En buen estado, lo reformamos hace unos años.", offer2: (a, b) => `Genial, gracias. ¿Te va mejor el ${a} o el ${b}?`, offer1: (a) => `Genial, gracias. ¿Te va bien el ${a}?`, pick: (a) => `El ${a}, perfecto.`, done: (n, a) => `Hecho: ${n} pasará el ${a}. Te envío un recordatorio.`, agent: "tu agente" },
-      fr: { name: "Marie", biz: "Compte professionnel", loc: "fr-FR", cond: "En bon état, nous l'avons rénové il y a quelques années.", offer2: (a, b) => `Parfait, merci. Quel créneau vous convient le mieux : le ${a} ou le ${b} ?`, offer1: (a) => `Parfait, merci. Le ${a} vous conviendrait-il ?`, pick: (a) => `Le ${a}, c'est parfait.`, done: (n, a) => `C'est noté : ${n} passera le ${a}. Je vous enverrai un rappel.`, agent: "votre agent" },
-      en: { name: "Emma", biz: "Business account", loc: "en-GB", cond: "In good condition, we renovated it a few years ago.", offer2: (a, b) => `Great, thanks. Does ${a} or ${b} suit you better?`, offer1: (a) => `Great, thanks. Does ${a} suit you?`, pick: (a) => `${a} works, perfect.`, done: (n, a) => `Done: ${n} will come on ${a}. I'll send you a reminder.`, agent: "your agent" },
-    }[LL()];
-    const hhmm = (d) => d.toLocaleTimeString(DEMO.loc, { hour: "2-digit", minute: "2-digit" });
-    const slot = ((JSON.parse(store.get("peek") || "null") || {}).first || [])[0];
-    const showDemo = store.get("previewOk") !== "1";
-    await bot(showDemo ? tr("Así vería {nombre} mi primer mensaje. Es una demostración: aún no he escrito a nadie.", { nombre: DEMO.name }) : tr("Así ve un propietario mi primer mensaje:"));
+    const BIZ = { es: "Cuenta de empresa", fr: "Compte professionnel", en: "Business account" }[LL()], LOC = { es: "es-ES", fr: "fr-FR", en: "en-GB" }[LL()];
+    await bot(tr("Así será mi primer mensaje a un propietario. Es fijo: es el que WhatsApp tiene que aprobar. El resto de la conversación lo adapto a ti."));
     const wa = document.createElement("div"); wa.className = "wa2 new";
     const nm = (firstName(a.agent_name) || tr("Tu nombre")) + (a.agency ? " · " + a.agency : "");
     wa.innerHTML = `<div class="wa-head"><div class="wa-av"></div><div><b></b><small></small></div></div><div class="wa-body"><div class="wab in"><span class="tx"></span><span class="t"></span></div></div>`;
-    wa.querySelector(".wa-head small").textContent = DEMO.biz; wa.querySelector(".wa-av").textContent = (a.agent_name || "T").charAt(0); wa.querySelector("b").textContent = nm;
-    wa.querySelector(".tx").textContent = state.first_message; wa.querySelector(".t").textContent = hhmm(new Date());
+    wa.querySelector(".wa-head small").textContent = BIZ; wa.querySelector(".wa-av").textContent = (a.agent_name || "T").charAt(0); wa.querySelector("b").textContent = nm;
+    wa.querySelector(".tx").textContent = state.first_message; wa.querySelector(".t").textContent = new Date().toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit" });
     $msgs.appendChild(wa); scroll();
-    if (!showDemo) { await me(tr("Entendido, seguir")); }
-    else {
-      let label = slot, shown = ((JSON.parse(store.get("peek") || "null") || {}).first_ids || []).length ? fmtSlot(JSON.parse(store.get("peek")).first_ids[0]) : slot, real = false;  // label: Spanish, inside the owner's chat; shown: the agent's language
-      if (slot) {
-        if (!seen.has("demo")) {
-          await sleep(1400);
-          const te = await api("/test_event", {});  // a real test event in their calendar: their phone buzzes
-          if (te.ok) { label = te.label; shown = te.slot_id ? fmtSlot(te.slot_id) : te.label; real = true; }
-        }
-        const body = wa.querySelector(".wa-body"), tm = () => hhmm(new Date());
-        const bubble = async (kind, text, wait = 900) => {  // a short, believable exchange: answer, offer, pick, confirm
-          const d = document.createElement("div"); d.className = "wab " + kind;
-          d.innerHTML = '<span class="tx"></span><span class="t"></span>'; d.querySelector(".tx").textContent = text;
-          d.querySelector(".t").innerHTML = tm() + (kind === "out" ? ' <span class="tick">✓✓</span>' : ""); body.appendChild(d); scroll();
-          if (!seen.has("demo")) await sleep(wait);
-        };
-        const other = ((JSON.parse(store.get("peek") || "null") || {}).first || []).find((x) => x !== label);
-        await bubble("out", DEMO.cond, 1100);
-        await bubble("in", other ? DEMO.offer2(label, other) : DEMO.offer1(label), 1100);
-        await bubble("out", DEMO.pick(label), 1000);
-        await bubble("in", DEMO.done(firstName(a.agent_name) || DEMO.agent, label), 700);
-        const ok = document.createElement("div"); ok.className = "coach warn new"; ok.textContent = tr("✅ Valoración agendada en tu Google Calendar: {fecha}", { fecha: shown }); $msgs.appendChild(ok); scroll();
-        seen.add("demo"); store.set("seen", JSON.stringify([...seen]));
-        await bot(real ? tr("Mira tu **Google Calendar**: he creado una cita de prueba de verdad.") : tr("Así de simple. Esto lo hago yo por ti, con tus huecos reales."));
-      }
-      await bot(tr("Este primer mensaje es fijo: es el que WhatsApp tiene que aprobar. El resto de la conversación lo adapto a ti."));
-      const go = async () => { try { await api("/test_event/delete", {}); } catch (e) {} store.set("previewOk", "1"); render(); };  // idempotent: a reload must not leave the test event in the calendar
-      buttons([{ label: tr("Entendido, seguir"), onClick: go }, { label: tr("Quiero cambiar algo"), secondary: true, onClick: () => document.getElementById("helpbtn").click() }]); helpChips("preview");  // the test event is deleted on this tap
-      return;
-    }
   }
 
   // 3c. Prospecting (optional, never blocks): the agent sets up automatic searches of private owners and writes the message
@@ -681,14 +639,14 @@ async function flow(my) {
     }
   }
 
-  // 5. WhatsApp Business check
+  // 5. WhatsApp Business check: the backup advice lives here, at the moment they may switch
   await bot(tr("Escribiré desde tu número, solo a tus leads. Si escribes tú, me aparto; quien pida {stop} no recibe nada más.", { stop: "STOP" }));
-  await bot(tr("¿Usas WhatsApp Business (el icono con una B)? Tiene que serlo: con el WhatsApp normal, Meta lo bloquea."));
+  await bot(tr("¿Usas WhatsApp Business (el icono con una B)? Tiene que serlo: con el WhatsApp normal, Meta lo bloquea. Toca tu respuesta."));
   if (at(step) > at("wa_check")) await me(tr(store.get("waAnswer") || "Uso WhatsApp Business"));
   else {
     const proceed = async (label) => { await me(tr(label)); store.set("waAnswer", label); await api("/step", { done: "wa_check" }); render(); };
     const downloadGuide = async () => {
-      await bot(tr("Sin problema, son 2 minutos:\n1. Descarga «WhatsApp Business» (es gratis).\n2. Ábrelo con tu mismo número: tus chats se pasan solos.\n3. Vuelve aquí."));
+      await bot(tr("Sin problema, son 3 minutos:\n1. Haz una copia de seguridad de tus chats (WhatsApp → Ajustes → Chats → Copia de seguridad).\n2. Descarga «WhatsApp Business» (es gratis).\n3. Ábrelo con tu mismo número: tus chats se pasan solos.\n4. Vuelve aquí."));
       buttons([{ label: tr("Ya lo tengo instalado"), onClick: () => proceed("Ya tengo WhatsApp Business") }]);
     };
     buttons([
@@ -707,29 +665,30 @@ async function flow(my) {
     return;
   }
 
-  // 6. Meta signup
+  // 6. Meta signup: on a COMPUTER only (the QR cannot be scanned from the same phone, and Meta's screens are the hardest part)
   if (at(step) > at("whatsapp")) { await bot(tr("Paso final: conectar tu WhatsApp.")); await me(tr("✅ WhatsApp conectado")); }
+  else if (isMobile && store.get("desktopOk") !== "1") {
+    await bot(tr("Paso final: conectar tu WhatsApp. Hay que hacerlo en un **ordenador**: Meta muestra un código QR y desde el mismo móvil no se puede escanear."));
+    await bot(tr("Toca «Enviarme el enlace» y ábrelo en el ordenador: sigues justo aquí."));
+    buttons([{ label: tr("📩 Enviarme el enlace"), onClick: sendLink }]
+      .concat(a.email ? [{ label: tr("✉️ Por email"), secondary: true, onClick: () => { location.href = "mailto:" + a.email + "?subject=" + encodeURIComponent(tr("Continuar la configuración de Sparrow")) + "&body=" + encodeURIComponent(location.href.split("?")[0]); } }] : [])
+      .concat([{ label: tr("Ya estoy en un ordenador"), secondary: true, onClick: () => { store.set("desktopOk", "1"); render(); } }]));
+    helpChips("pc");
+    return;
+  }
   else {
     await bot(tr("Paso final: conectar tu WhatsApp. Se abre una ventana de Meta: ten a mano tu móvil y una tarjeta."));
-    if (isMobile) await bot(tr("Si Meta te pide escanear un código QR, hazlo desde un ordenador: te envío el enlace."));
     await bot(tr("Antes, haz una **copia de seguridad** de tus chats (WhatsApp → Ajustes → Chats → Copia de seguridad)."));
-    if (store.get("backupOk") !== "1") {  // two short screens instead of one wall of text
-      buttons([{ label: tr("Ya la he hecho, seguir"), onClick: () => { store.set("backupOk", "1"); render(); } }]);
-      helpChips("backup");
-      return;
-    }
-    await me(tr("Ya la he hecho, seguir"));
     $msgs.insertAdjacentHTML("beforeend", `<div class="coach new"><ol>
       <li>${tr("Facebook → <b>Continuar</b>")}</li>
       <li>${tr("Revisa tus datos → <b>Siguiente</b>")}</li>
       <li>${tr("Elige <b>«Ingresar un nuevo número de teléfono»</b> y escribe el de tu <b>WhatsApp Business</b> (aunque ya lo uses)")}</li>
       <li>${tr("Escanea el <b>código QR</b> con WhatsApp Business")}</li>
       <li>${tr("Tarjeta (céntimos por mensaje, se los pagas a Meta) → <b>Finalizar</b>")}</li></ol></div>`);
-    chips([["Email", a.email], [tr("Móvil"), (a.personal_whatsapp || "").replace(/^\+34/, "")]]);
+    chips([["Email", a.email]]);
     if (!FAKE) loadFB();  // load the SDK now so the popup opens straight from the click (no popup blocker)
-    buttons([{ label: tr("Conectar WhatsApp"), onClick: (el) => launchSignup(el) }]
-      .concat(isMobile ? [{ label: tr("📩 Enviarme el enlace"), secondary: true, onClick: sendLink }] : [])
-      .concat([{ label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]));
+    await bot(tr("Cuando estés listo, toca **Conectar WhatsApp**."));
+    buttons([{ label: tr("Conectar WhatsApp"), onClick: (el) => launchSignup(el) }, { label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]);
     helpChips("meta", false);
     return;
   }
@@ -761,7 +720,7 @@ async function flow(my) {
   // 8. Waiting for Meta / done
   const tune = () => buttons([{ label: tr("Afinar cómo trabajo (opcional)"), secondary: true, onClick: () => editField("extra_context", tr("Cómo trabajo"), tr("Cuéntame cómo quieres que trabaje. Horarios, tono, lo que NO debo hacer…")) }]);
   if (state.status !== "live") {
-    await bot(tr("Por tu parte, ya está. WhatsApp tiene que aprobar mis mensajes: unas horas, a veces un día. Te escribo en cuanto esté lista."));
+    await bot(tr("Por tu parte, ya está. WhatsApp tiene que aprobar mis mensajes: unas horas, a veces un día. Te escribo en cuanto esté lista. Puedes cerrar esta página."));
     summaryCard(false); tune(); helpChips("waiting");
     pollTimer = setInterval(async () => { await api(""); if (state.status === "live") render(); }, 20000);
     return;
