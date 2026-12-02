@@ -310,7 +310,10 @@ def change_lead_lang(s, account: Account, lang: str) -> None:
     if lang not in L.LANGS:
         return
     L.set_lead_lang(account, lang)
-    account.settings = {**(account.settings or {}), "lang": lang}
+    settings = {**(account.settings or {}), "lang": lang}
+    if settings.pop("warm_first", None):  # the agent's own first-message text is written in the old language: back to the standard text
+        log_event(s, "warm_first_dropped", account.id, lang=lang)
+    account.settings = settings
     log_event(s, "lead_lang_changed", account.id, lang=lang)
     integ = s.execute(select(Integration).where(Integration.account_id == account.id, Integration.provider == "meta")).scalar_one_or_none()
     if integ and integ.status == "active" and integ.token_enc:

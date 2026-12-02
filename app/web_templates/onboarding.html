@@ -12,7 +12,7 @@
   body.split { padding-right:var(--side,500px); } body.split .dock, body.split .top { right:var(--side,500px); }
   .chat { max-width:560px; margin:0 auto; min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; }
   .top { position:fixed; top:0; left:0; right:0; z-index:5; background:var(--glass); -webkit-backdrop-filter:saturate(180%) blur(18px); backdrop-filter:saturate(180%) blur(18px); padding-top:env(safe-area-inset-top); }
-  .top-in { max-width:560px; margin:0 auto; padding:10px 16px; display:flex; gap:10px; align-items:center; }
+  .top-in { max-width:560px; margin:0 auto; padding:8px 16px; display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; }
   .avatar, .orb { border-radius:50%; flex:none; background:conic-gradient(from 0deg,#B4553A,#E9A07C,#F6F2EA,#1C2433,#B4553A); animation:spin 9s linear infinite; position:relative; }
   .avatar { width:28px; height:28px; font-size:0; } .avatar::after, .orb::after { content:""; position:absolute; inset:22%; border-radius:50%; background:var(--bg); filter:blur(1px); opacity:.88; }
   .orb { width:56px; height:56px; filter:blur(.3px); box-shadow:0 0 50px rgba(180,85,58,.25); }
@@ -21,19 +21,21 @@
   [data-orb=google] .orb, [data-orb=google] .avatar { background:conic-gradient(#EA4335,#FBBC05,#34A853,#4285F4,#EA4335); animation-duration:2.2s; }
   [data-orb=ok] .orb, [data-orb=ok] .avatar, [data-orb=done] .orb, [data-orb=done] .avatar { background:conic-gradient(#1FAF6B,#7EE2B0,#1FAF6B); animation:breathe 2.4s ease-in-out infinite; }
   [data-orb=meta] .orb, [data-orb=meta] .avatar { background:conic-gradient(#25D366 calc(var(--p,10) * 1%), rgba(150,150,150,.35) 0); animation:none; transition:background .6s; }
-  .hero { margin:6px 0 18px; } .hero h1 { font-size:34px; line-height:1.15; margin:18px 0 0; font-weight:600; letter-spacing:-.02em; font-family:"Instrument Serif", Georgia, serif; font-weight:400; font-size:44px; letter-spacing:-.01em; color:var(--ink); }
+  .hero { margin:0 0 12px; } .hero h1 { font-size:34px; line-height:1.15; margin:6px 0 0; font-weight:600; letter-spacing:-.02em; font-family:"Instrument Serif", Georgia, serif; font-weight:400; font-size:40px; letter-spacing:-.01em; color:var(--ink); }
   .hl { font-weight:600; background:linear-gradient(transparent 52%, rgba(180,85,58,.32) 52%); border-radius:2px; padding:0 1px; }
   .w { opacity:0; animation:wd .55s var(--ease) forwards; } @keyframes wd { from { opacity:0; filter:blur(4px); transform:translateY(4px); } to { opacity:1; filter:none; transform:none; } }
-  .who { flex:1; line-height:1.2; min-width:0; } .who b { display:block; font-size:15px; } .who span { font-family:"IBM Plex Mono", monospace; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
-  .tools { max-width:560px; margin:0 auto; padding:0 16px 8px; display:flex; gap:8px; }
+  .who { flex:1 1 150px; line-height:1.2; min-width:0; } .who b { display:block; font-size:15px; } .who span { font-family:"IBM Plex Mono", monospace; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  .tools { display:contents; }
   .langs { margin-left:auto; display:flex; gap:2px; } .langs button { border:0 !important; background:none !important; padding:12px 10px !important; min-height:44px; color:var(--muted) !important; font-family:"IBM Plex Mono", monospace !important; font-size:11.5px !important; letter-spacing:.06em; }
   .langs button.on { color:var(--ink) !important; font-weight:600; text-decoration:underline; }
   .tools button { background:var(--card); border:1px solid var(--line); border-radius:99px; padding:10px 14px; min-height:40px; font:inherit; font-size:13.5px; color:var(--ink); cursor:pointer; }
   .tools button:hover { border-color:var(--accent); }
   .row-edit { display:flex; align-items:center; gap:10px; margin:8px 0; } .row-edit .k { min-width:92px; } .row-edit .v { flex:1; min-width:0; word-break:break-word; } .row-edit button { padding:4px 10px; font-size:13px; }
+  .helpbtn[hidden] { display:none !important; }
+  @media (max-width:520px) { .who { flex-basis:100%; } .top-in { padding:6px 16px; gap:2px 8px; } .tools button { padding:8px 12px; min-height:38px; } .langs { margin-left:auto; } .langs button { padding:10px 7px !important; } }
   .helpbtn { background:none; border:0; color:var(--accent); font:inherit; font-size:14px; cursor:pointer; padding:12px 6px; min-height:44px; white-space:nowrap; }
   .bar { height:2px; background:transparent; } .bar i { display:block; height:2px; width:0; background:var(--accent); transition:width .8s var(--ease); }
-  .msgs { flex:1; gap:14px; padding:calc(112px + env(safe-area-inset-top)) 16px calc(var(--dock) + 24px); display:flex; flex-direction:column; gap:10px; }
+  .msgs { flex:1; gap:14px; padding:calc(var(--top, 100px) + 14px) 16px calc(var(--dock) + 24px); display:flex; flex-direction:column; gap:10px; }
   .msgs > .new, .msgs > .opts { animation:rise .45s var(--ease) both; } .msgs.quiet > * { animation:none !important; }
   @keyframes rise { from { opacity:0; transform:translateY(10px) scale(.98); } to { opacity:1; transform:none; } }
   .b { max-width:100%; white-space:pre-line; line-height:1.5; overflow-wrap:anywhere; word-break:break-word; min-width:0; }
@@ -46,6 +48,20 @@
   .actions[hidden], .comp[hidden], .complabel[hidden] { display:none !important; }
   .complabel { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:2px 8px 6px; font-size:13px; color:var(--muted); }
   .complabel b { color:var(--ink); font-weight:600; }
+  @keyframes nudgebox { 0%,100% { box-shadow:0 10px 40px rgba(28,36,51,.14), 0 0 0 0 rgba(180,85,58,0); } 50% { box-shadow:0 10px 40px rgba(28,36,51,.14), 0 0 0 7px rgba(180,85,58,.28); } }
+  .actions.await { border:2px solid var(--accent); animation:nudgebox 2s ease-in-out infinite; }
+  .actions.await .complabel b, .actions.await .complabel span:first-child { color:var(--accent); font-weight:600; font-size:15px; }
+  .gmocks { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:2px 0; } .gmocks.col1 { grid-template-columns:1fr; gap:14px; }
+  .qrbox { width:72px; height:72px; margin:8px 0; background:repeating-conic-gradient(#202124 0% 25%, #fff 0% 50%) 0 0/12px 12px; border:4px solid #202124; border-radius:4px; }
+  @media (max-width:520px) { .gmocks { grid-template-columns:1fr; } }
+  .gmock { background:#fff; border:1px solid #dadce0; border-radius:12px; padding:12px; font-family:Arial, sans-serif; font-size:13px; color:#202124; position:relative; }
+  .gmock .gn { position:absolute; top:-10px; left:10px; background:var(--accent); color:#fff; border-radius:99px; font:600 12px system-ui; padding:2px 9px; }
+  .gmock h4 { margin:6px 0 8px; font:400 15px Arial, sans-serif; } .gmock .row { display:flex; align-items:center; gap:8px; padding:7px 6px; border-radius:8px; }
+  .gmock .av { width:24px; height:24px; border-radius:50%; background:#c9d4f5; flex:none; } .gmock .gtick { width:15px; height:15px; border-radius:3px; background:#1a73e8; color:#fff; font-size:11px; display:grid; place-items:center; flex:none; }
+  .gmock .pick { outline:3px solid var(--accent); outline-offset:1px; background:#fff6f1; }
+  .gmock .gbtn { display:inline-block; padding:7px 16px; border-radius:6px; font-weight:600; font-size:13px; } .gmock .gb1 { background:#1a73e8; color:#fff; outline:3px solid var(--accent); outline-offset:2px; } .gmock .gb2 { color:#1a73e8; }
+  .gmock .gcap { margin-top:8px; font:600 13px system-ui; color:var(--accent); }
+  .lblbtns { display:flex; gap:4px; }
   .complabel button { background:none; border:0; color:var(--accent); font:inherit; font-size:14px; padding:8px; cursor:pointer; min-height:40px; }
   .comp textarea { flex:1; min-width:0; resize:none; border:0; background:transparent; outline:none; font:inherit; font-size:17px; line-height:1.4; padding:11px 8px; max-height:150px; color:var(--ink); border-radius:0; }
   .send { flex:none; width:42px; height:42px; border-radius:50%; border:0; background:var(--ink); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; margin-bottom:1px; }
@@ -100,7 +116,7 @@
   .opts.help { gap:6px; margin-top:4px; }
   .opts.help .helphd { flex:1 0 100%; font-size:13px; color:var(--muted); margin:8px 0 0; letter-spacing:.02em; }
   @keyframes flashhl { 0%,100% { box-shadow:0 0 0 0 rgba(180,85,58,0); background:transparent; } 50% { box-shadow:0 0 0 6px rgba(180,85,58,.35); background:#fff1e6; } }
-  .hl { animation:flashhl 1s ease-in-out 4; border-color:var(--accent) !important; }
+  .nudgehl { animation:flashhl 1s ease-in-out 4; border-color:var(--accent) !important; }
   .shotprev { display:flex; gap:10px; align-items:center; padding:8px 12px; background:#fffdf8; border:1px solid var(--line); border-radius:12px; margin:0 0 6px; font-size:14px; }
   .shotprev[hidden] { display:none; } .shotprev img { height:48px; border-radius:6px; }
   .shotprev button { margin-left:auto; background:none; border:1px solid var(--line); border-radius:99px; padding:8px 14px; font:inherit; cursor:pointer; }
@@ -121,17 +137,16 @@
 <div class="chat">
   <div class="top">
     <div class="top-in">
-      <div class="avatar" id="avatar"></div>
       <div class="who"><b><span id="aname"></span> <span class="progress" id="progress"></span></b><span id="subtitle"></span></div>
-      <button class="helpbtn" id="helpbtn" type="button"></button>
+      <button class="helpbtn" id="helpbtn" type="button" hidden></button>
+      <div class="tools"><button type="button" id="mydata"></button><button type="button" id="askbtn"></button><span class="langs" id="langs"></span></div>
     </div>
     <div class="bar"><i id="barfill"></i></div>
-    <div class="tools"><button type="button" id="mydata"></button><button type="button" id="askbtn"></button><span class="langs" id="langs"></span></div>
   </div>
   <div class="msgs" id="msgs" aria-live="polite"></div>
   <div class="dock"><div class="actions" id="actions">
     <div id="status"></div>
-    <div class="complabel" id="complabel" hidden><span id="lbltxt"></span><button type="button" id="lblbtn"></button></div>
+    <div class="complabel" id="complabel" hidden><span id="lbltxt"></span><span class="lblbtns"><button type="button" id="lblhuman" hidden></button><button type="button" id="lblbtn"></button></span></div>
     <form class="comp" id="comp" hidden><button class="att" id="att" type="button" aria-label="Subir captura">📎</button><textarea id="ci" rows="1" placeholder="" autocomplete="off"></textarea><button class="send" id="send" type="submit" aria-label="Enviar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button><input id="cf" type="file" accept="image/*" hidden></form>
     <div class="err" id="err"></div>
   </div></div>
@@ -191,6 +206,7 @@ function add(text, who, fresh = true) {
 }
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 function scroll() { requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: calm || $msgs.classList.contains("quiet") ? "auto" : "smooth" })); }
+new ResizeObserver((e) => document.documentElement.style.setProperty("--top", Math.ceil(e[0].target.getBoundingClientRect().height) + "px")).observe(document.querySelector(".top"));
 // the floating dock changes height: keep the last message always visible above it
 new ResizeObserver(() => { document.documentElement.style.setProperty("--dock", ($actions.offsetHeight || 0) + 12 + "px"); scroll(); }).observe($actions);
 async function say(text, who, my) {
@@ -213,14 +229,16 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const CAN_TALK = !!SR && !/iPhone|iPad|iPod/i.test(navigator.userAgent) && !/Firefox/i.test(navigator.userAgent);  // patchy there: hide the button
 const DEFAULT_PH = tr("Escribe aquí…");
 let expect = null, chatOnce = false, shot = null, busy = false, askMode = false;
-const $label = document.getElementById("complabel"), $lbltxt = document.getElementById("lbltxt"), $lblbtn = document.getElementById("lblbtn");
+const $label = document.getElementById("complabel"), $lbltxt = document.getElementById("lbltxt"), $lblbtn = document.getElementById("lblbtn"), $lblhuman = document.getElementById("lblhuman");
+$lblhuman.onclick = () => document.getElementById("helpbtn").click();
 function syncDock() {  // ONE input area: the box to type in exists only when a typed answer is expected or the agent is asking Lucía something
   const show = !!(expect || askMode);
   $comp.hidden = !show;
   $att.hidden = !askMode; const mic = document.getElementById("mic"); if (mic) mic.hidden = !show;
-  if (askMode) { $label.hidden = false; $lbltxt.textContent = tr("Escribe tu duda"); $lblbtn.textContent = tr("Volver"); $lblbtn.hidden = false; }
-  else if (expect && expect.label) { $label.hidden = false; $lbltxt.textContent = expect.label; $lblbtn.hidden = true; }
+  if (askMode) { $label.hidden = false; $lbltxt.textContent = tr("Escribe tu duda"); $lblbtn.textContent = tr("Volver"); $lblbtn.hidden = false; $lblhuman.textContent = tr("Hablar con una persona"); $lblhuman.hidden = false; }
+  else if (expect && expect.label) { $label.hidden = false; $lbltxt.textContent = "✍️ " + expect.label + " ↓"; $lblbtn.hidden = true; $lblhuman.hidden = true; }
   else $label.hidden = true;
+  $actions.classList.toggle("await", !!expect && !askMode && !shot);  // a typed answer is expected: the box glows
   $actions.hidden = !show && !$status.children.length && !document.getElementById("err").textContent;
 }
 function exitAsk() { setShot(null); askMode = false; chatOnce = false; $ci.value = ""; $ci.placeholder = expect ? (expect.ph || DEFAULT_PH) : DEFAULT_PH; resize(); syncDock(); scroll(); }
@@ -348,20 +366,21 @@ const FAQ = () => ({
     [tr("¿Pierdo mis chats?"), tr("No. Al pasarte a Business, tus chats y tu número se mantienen.")],
   ],
   meta: [
-    [tr("¿Por qué piden una tarjeta?"), tr("Meta cobra céntimos por mensaje y se los pagas a ellos, no a Sparrow. Sin tarjeta no pueden entregar mis mensajes.")],
-    [tr("¿Qué es el código QR?"), tr("Meta quiere vincular tu WhatsApp Business: en el móvil, Ajustes → Dispositivos vinculados → Vincular, y escaneas el QR que sale en otra pantalla.")],
-    [tr("No tengo Facebook"), tr("Meta pide una cuenta de Facebook. Puedes crearla gratis en facebook.com con tu email.")],
+    [tr("¿Por qué piden una tarjeta?"), tr("Meta cobra céntimos por mensaje y se los pagas a ellos, no a Sparrow. Sin una tarjeta de débito o crédito no pueden entregar mis mensajes.")],
+    [tr("¿Cómo escaneo el QR?"), tr("Meta muestra un cuadrado con puntos en la pantalla. Con el móvil, en WhatsApp Business: Dispositivos vinculados → Vincular un dispositivo, y apunta la cámara."), null, () => qrGuide()],
+    [tr("¿Tengo que compartir mis chats?"), tr("No. Si el móvil te pregunta por el historial de chats, puedes elegir no compartirlo. Solo atiendo a los leads nuevos. Mantén WhatsApp Business abierto y actualizado.")],
+    [tr("No tengo Facebook"), tr("Meta pide una cuenta de Facebook. Puedes crearla gratis con tu email, sin teléfono.")],
   ],
   pc: [
     [tr("¿Por qué en ordenador?"), tr("Meta pide escanear un código QR con tu móvil. Eso solo se puede si el QR sale en otra pantalla, como un ordenador.")],
-    [tr("No tengo ordenador"), tr("Vale cualquiera: el de un familiar, un amigo o la oficina. Solo necesitas tu móvil con WhatsApp Business al lado. Si no puedes, pulsa «Hablar con una persona».")],
+    [tr("No tengo ordenador"), tr("Vale cualquiera: el de un familiar, un amigo o la oficina. Solo necesitas tu móvil con WhatsApp Business al lado. Si no puedes, toca «Otra duda» y pide hablar con una persona.")],
   ],
   backup: [
     [tr("¿Perderé mis chats?"), tr("No. Tu WhatsApp Business sigue igual. Por eso conviene la copia de seguridad antes.")],
     [tr("¿Por qué una copia?"), tr("Por seguridad: es una red de protección, normalmente no hace falta usarla.")],
   ],
   metapay: [
-    [tr("¿Por qué lo pide Meta?"), tr("Meta cobra céntimos por mensaje y se los pagas a ellos, no a Sparrow. Sin tarjeta no pueden entregar mis mensajes.")],
+    [tr("¿Por qué lo pide Meta?"), tr("Meta cobra céntimos por mensaje y se los pagas a ellos, no a Sparrow. Sin una tarjeta de débito o crédito no pueden entregar mis mensajes.")],
   ],
   waiting: [
     [tr("¿Cuánto tarda?"), tr("WhatsApp suele aprobar mis mensajes en unas horas, a veces un día. Te escribo en cuanto esté lista.")],
@@ -375,9 +394,9 @@ function helpChips(topic, free = true) {  // under each question: "?" buttons wi
   const row = document.createElement("div"); row.className = "opts help";
   const hd = document.createElement("div"); hd.className = "helphd"; hd.textContent = tr("¿Alguna duda?"); row.appendChild(hd);
   const mk = (label, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + cls; b.textContent = label; b.onclick = () => fn(b); row.appendChild(b); };
-  for (const [q, ans, hl] of items) mk(q, "secondary", (b) => {
-    b.remove(); add(q, "me"); add(ans, "bot");
-    if (hl && document.getElementById(hl)) { const el = document.getElementById(hl); el.classList.add("hl"); setTimeout(() => el.classList.remove("hl"), 4500); }
+  for (const [q, ans, hl, run] of items) mk(q, "secondary", (b) => {
+    b.remove(); add(q, "me"); add(ans, "bot"); if (run) run();
+    if (hl && document.getElementById(hl)) { const el = document.getElementById(hl); el.classList.add("nudgehl"); setTimeout(() => el.classList.remove("nudgehl"), 4500); }
     const main = document.querySelector(".opts.main"); if (main) $msgs.appendChild(main);  // the answer comes first, the choices stay at the bottom
     $msgs.appendChild(row); scroll();
   });
@@ -475,7 +494,6 @@ const langName = (c) => ({ es: tr("español"), fr: tr("francés"), en: tr("ingl�
 
 // ---- header: who is talking, progress, help
 document.getElementById("aname").textContent = state.assistant;
-document.getElementById("avatar").textContent = state.assistant.charAt(0);
 function updateProgress() {
   const n = { google: 1, questions: 2, payment: 3, wa_check: 3, whatsapp: 4, waiting_templates: 4, done: 4 }[state.step] || 1;
   document.getElementById("progress").textContent = state.step === "done" ? tr("listo") : `${n}/4`;
@@ -526,6 +544,16 @@ function sideSpot(w) {  // where a side window goes: the right edge of the scree
   return { left: Math.max(0, right - w), top: Math.max(0, (window.screenY || 0) + 40) };
 }
 function splitView(w) { document.documentElement.style.setProperty("--side", (w + 24) + "px"); document.body.classList.add("split"); }
+function googleGuide() {  // an orientation drawing (not Google's real screen): what to look for and what to press
+  const d = document.createElement("div"); d.className = "gmocks new";
+  d.innerHTML = `<div class="gmock"><span class="gn">1</span><h4></h4><div class="row pick"><span class="av"></span><span class="who1"></span></div><div class="row"><span class="av" style="background:#eee"></span><span class="oth"></span></div><div class="gcap c1"></div></div>
+    <div class="gmock"><span class="gn">2</span><h4></h4><div class="row"><span class="gtick">✓</span><span class="p1"></span></div><div class="row"><span class="gtick">✓</span><span class="p2"></span></div><div style="margin-top:8px"><span class="gbtn gb1 b1"></span> <span class="gbtn gb2 b2"></span></div><div class="gcap c2"></div></div>`;
+  const q = (s) => d.querySelector(s);
+  q(".gmock:nth-child(1) h4").textContent = tr("Elige una cuenta"); q(".who1").textContent = tr("Tu cuenta de Google"); q(".oth").textContent = tr("Usar otra cuenta"); q(".c1").textContent = tr("👆 Toca tu cuenta");
+  q(".gmock:nth-child(2) h4").textContent = tr("Sparrow quiere acceder a tu cuenta"); q(".p1").textContent = tr("Ver cuándo estás libre"); q(".p2").textContent = tr("Crear y editar las citas");
+  q(".b1").textContent = tr("Continuar"); q(".b2").textContent = tr("Cancelar"); q(".c2").textContent = tr("👆 Deja las casillas marcadas y pulsa Continuar");
+  $msgs.appendChild(d); scroll();
+}
 function connectGoogle(my) {
   const url = `/oauth/google/start?t=${TOKEN}`;
   let w = null;
@@ -536,8 +564,9 @@ function connectGoogle(my) {
   }
   if (!w) { store.set("popup", "0"); location.href = url; return; }  // phone or blocked: same tab, nothing else to coordinate
   setOrb("google"); waiting(tr("Esperando a Google… mírala en la ventana de al lado"), () => connectGoogle(my));
+  if (!document.querySelector(".gmocks:not(.qrg)")) googleGuide();
   const timers = [
-    setTimeout(() => coach(my, "g1", tr("Elige tu cuenta de Google Calendar.")), 3500),
+    setTimeout(() => coach(my, "g1", tr("Elige tu cuenta de Google: la del calendario donde quieres tus citas.")), 3500),
     setTimeout(() => coach(my, "g3", tr("Deja **todas las casillas marcadas** y pulsa Continuar.")), 9000),
   ];
   const done = setInterval(async () => {
@@ -583,7 +612,7 @@ async function flow(my) {
   updateProgress();
   setOrb(state.status === "live" ? "done" : "idle");
 
-  $msgs.insertAdjacentHTML("beforeend", `<div class="hero"><div class="orb"></div><h1></h1></div>`); $msgs.querySelector(".hero h1").textContent = tr("Hola, soy {name}", { name: state.assistant });
+  $msgs.insertAdjacentHTML("beforeend", `<div class="hero"><h1></h1></div>`); $msgs.querySelector(".hero h1").textContent = tr("Hola, soy {name}", { name: state.assistant });
   await bot(tr("Soy la IA de Sparrow. Escribo a tus propietarios por WhatsApp y agendo las valoraciones en tu calendario. Son unos 10 minutos y se hace desde un **ordenador**."));
   if (isMobile && store.get("phoneOk") !== "1" && (!integ.google || integ.google.status !== "active")) {
     await bot(tr("Estás en el móvil. Hazlo en un ordenador: así es más fácil y Meta pide escanear un código con el móvil."));
@@ -616,7 +645,7 @@ async function flow(my) {
   if (a.agent_name) store.set("nameOk", "1");
   else if (step === "questions") {
     await bot(QUESTIONS[0].q);
-    inputRow({ ph: QUESTIONS[0].ph, label: tr("Tu nombre"), onSubmit: async (val) => { if (!val) return; const r = await api("/answers", { agent_name: val }); if (r.ok === false) return err(tr(r.error)); store.set("nameOk", "1"); render(); } });
+    inputRow({ ph: QUESTIONS[0].ph, label: tr("Escribe aquí tu nombre"), onSubmit: async (val) => { if (!val) return; const r = await api("/answers", { agent_name: val }); if (r.ok === false) return err(tr(r.error)); store.set("nameOk", "1"); render(); } });
     return;
   }
   // 2b. The owners' language defaults to the screen language (changeable in "Mis datos"): no question
@@ -637,7 +666,7 @@ async function flow(my) {
     if (v) { await bot(q.q); await me(v); continue; }
     if (step !== "questions") continue;
     await bot(q.q);
-    inputRow({ ph: q.ph, label: q.f === "agency" ? tr("Escribe tu inmobiliaria") : tr("Elige o escribe tus zonas"), zones: q.f === "zones", joiner: ", ", suggestions: q.f === "agency" && state.agency_hint ? [state.agency_hint] : [], onSubmit: async (val) => {
+    inputRow({ ph: q.ph, label: q.f === "agency" ? tr("Escribe aquí tu inmobiliaria") : tr("Elige arriba o escribe aquí tus zonas"), zones: q.f === "zones", joiner: ", ", suggestions: q.f === "agency" && state.agency_hint ? [state.agency_hint] : [], onSubmit: async (val) => {
       if (!val) return;
       const r = await api("/answers", { [q.f]: val });
       if (r.ok === false) return err(tr(r.error));
@@ -723,15 +752,16 @@ async function flow(my) {
     return;
   }
   else {
-    await bot(tr("Paso final: conectar tu WhatsApp. Se abre una ventana de Meta: ten a mano tu móvil y una tarjeta."));
+    await bot(tr("Paso final: conectar tu WhatsApp. Ten a mano tu móvil con WhatsApp Business y una tarjeta de débito o crédito."));
     await bot(tr("Antes, haz una **copia de seguridad** de tus chats (WhatsApp → Ajustes → Chats → Copia de seguridad)."));
     $msgs.insertAdjacentHTML("beforeend", `<div class="coach new"><ol>
-      <li>${tr("Facebook → <b>Continuar</b>")}</li>
-      <li>${tr("Revisa tus datos → <b>Siguiente</b>")}</li>
+      <li>${tr("Toca el botón <b>Conectar WhatsApp</b> de aquí abajo: se abre una ventana de Meta")}</li>
+      <li>${tr("Inicia sesión en Facebook y pulsa <b>Continuar</b>")}</li>
+      <li>${tr("Revisa tus datos y pulsa <b>Siguiente</b>")}</li>
+      <li>${tr("Si te pide un <b>porfolio empresarial</b>, deja «Crear un porfolio empresarial» y pulsa <b>Siguiente</b>")}</li>
       <li>${tr("Elige <b>«Ingresar un nuevo número de teléfono»</b> y escribe el de tu <b>WhatsApp Business</b> (aunque ya lo uses)")}</li>
-      <li>${tr("Escanea el <b>código QR</b> con WhatsApp Business")}</li>
-      <li>${tr("Tarjeta (céntimos por mensaje, se los pagas a Meta) → <b>Finalizar</b>")}</li></ol></div>`);
-    chips([["Email", a.email]]);
+      <li>${tr("En tu móvil: WhatsApp Business → Ajustes → Dispositivos vinculados → <b>Vincular un dispositivo</b>, y escanea el <b>código QR</b> de esta pantalla")}</li>
+      <li>${tr("Añade tu <b>tarjeta de débito o crédito</b> (céntimos por mensaje, se los pagas a Meta) y pulsa <b>Finalizar</b>")}</li></ol></div>`);
     if (!FAKE) loadFB();  // load the SDK now so the popup opens straight from the click (no popup blocker)
     await bot(tr("Cuando estés listo, toca **Conectar WhatsApp**."));
     buttons([{ label: tr("Conectar WhatsApp"), onClick: (el) => launchSignup(el) }, { label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]);
@@ -805,9 +835,9 @@ const probText = (c) => {  // the checks of the message, in plain words
 };
 const warnText = (c) => c === "promise_words" ? tr("Consejo: palabras como «garantizado» o «gratis» hacen que Meta rechace el mensaje o que el propietario desconfíe. Puedes dejarlas, pero yo las quitaría.")
   : c === "shouting" ? tr("Consejo: hay muchas mayúsculas y suena a grito. Mejor en minúsculas normales. Tú decides.") : c;
-const outcomeText = (kind) => kind === "on" ? tr("Antes de empezar, Meta tiene que aprobar tu mensaje (normalmente tarda de minutos a unas horas). En cuanto lo apruebe, empiezo sola. Si quieres cambiar algo más adelante, pulsa «Hablar con una persona».")
-  : kind === "not_live" ? tr("Empezaré sola en cuanto tu WhatsApp esté conectado. Y antes, Meta tiene que aprobar tu mensaje (normalmente tarda de minutos a unas horas). Si quieres cambiar algo más adelante, pulsa «Hablar con una persona».")
-  : tr("Lo he guardado, pero de momento no está en marcha. Pulsa «Hablar con una persona» y lo revisamos juntos.");
+const outcomeText = (kind) => kind === "on" ? tr("Antes de empezar, Meta tiene que aprobar tu mensaje (normalmente tarda de minutos a unas horas). En cuanto lo apruebe, empiezo sola. Si quieres cambiar algo más adelante, usa «Mis datos».")
+  : kind === "not_live" ? tr("Empezaré sola en cuanto tu WhatsApp esté conectado. Y antes, Meta tiene que aprobar tu mensaje (normalmente tarda de minutos a unas horas). Si quieres cambiar algo más adelante, usa «Mis datos».")
+  : tr("Lo he guardado, pero de momento no está en marcha. Toca «Preguntar algo» y lo revisamos juntos.");
 
 function waBubble(text) {  // the message as the owner reads it (same look as the first-message demo)
   const wa = document.createElement("div"); wa.className = "wa2";
@@ -897,7 +927,7 @@ async function prospecting(my, early) {
       const thinking = add("…", "bot", false); thinking.classList.add("think"); scroll();
       const r = await api("/places?q=" + encodeURIComponent(val)); thinking.remove();
       const list = r && Array.isArray(r.places) ? r.places.slice(0, 5) : null;
-      if (r && r.error === "rate_limited") { add(tr("Has hecho muchas búsquedas seguidas. Espera un poco y vuelve a probar, o pulsa «Hablar con una persona» arriba."), "bot"); return ask(); }
+      if (r && r.error === "rate_limited") { add(tr("Has hecho muchas búsquedas seguidas. Espera un poco y vuelve a probar, o toca «Preguntar algo»."), "bot"); return ask(); }
       if (!list || r.error) { add(tr("No he podido buscar ahora mismo. Inténtalo otra vez en un momento."), "bot"); return ask(); }
       if (!list.length) { add(tr("No encuentro esa zona. Prueba con otro nombre: el municipio o el distrito, como lo escribirías en un portal."), "bot"); return ask(); }
       add(tr("Toca tu zona, o escribe otra:"), "bot");
@@ -974,7 +1004,7 @@ async function prospecting(my, early) {
     if (!r || r.saved !== true) {
       el.disabled = false;
       const why = r && Array.isArray(r.problems) && r.problems.length ? r.problems.map(probText).join(" ") : r && r.error ? tr(r.error) : "";
-      add((why ? why + " " : "") + tr("No he podido guardarlo ahora mismo. Inténtalo otra vez; si se repite, pulsa «Hablar con una persona» arriba."), "bot"); return scroll();
+      add((why ? why + " " : "") + tr("No he podido guardarlo ahora mismo. Inténtalo otra vez; si se repite, toca «Preguntar algo»."), "bot"); return scroll();
     }
     store.set("pres", r.enabled ? "on" : r.reason === "not_live" ? "not_live" : "other"); store.set("prosp", "done"); store.set("prosp:edit", "0"); pdraft.clear();
     await api(""); render();
@@ -1059,7 +1089,7 @@ function editField(f, label, q) {
 document.getElementById("mydata").onclick = () => myData();
 document.getElementById("askbtn").onclick = () => helpChat("general");
 // ---- Meta Embedded Signup (WhatsApp Business app onboarding = Coexistence) ----
-let signup = {}, metaTimers = [];
+let signup = {}, metaTimers = [], signupPending = false, finishing = false;
 function metaCoach(data) {  // Meta tells us which screen the user is on: speak up at that moment
   const step = String((data.data && data.data.current_step) || data.event || "").toLowerCase(), n = firstName(state.answers.agent_name), my = gen;
   const hi = n ? `${n}, ` : "";
@@ -1067,19 +1097,50 @@ function metaCoach(data) {  // Meta tells us which screen the user is on: speak 
   if (ring) setOrb("meta", ring);
   if (/qr|scan|link|device/.test(step)) {
     if (isMobile) { coach(my, "m-qr", tr("{hi}Meta muestra un código QR y desde este mismo móvil no se puede escanear. Ábrelo en un ordenador.", { hi })); buttons([{ label: tr("📩 Enviarme el enlace"), onClick: sendLink }], true); }
-    else coach(my, "m-qr", tr("{hi}ahora coge tu móvil: abre **WhatsApp Business** → Ajustes → Dispositivos vinculados → Vincular un dispositivo, y **escanea el código QR** de la pantalla.", { hi }));
+    else { coach(my, "m-qr", tr("{hi}ahora coge tu móvil: abre **WhatsApp Business** → Ajustes → Dispositivos vinculados → Vincular un dispositivo, y **escanea el código QR** de la pantalla.", { hi })); setTimeout(qrGuide, 600); setTimeout(() => coach(my, "m-wait", tr("Tras escanear, el móvil puede preguntarte si compartes el historial de tus chats: no hace falta, puedes decir que no. Espera unos minutos y no cierres nada hasta que lo diga.")), 1800); }
   }
   else if (/phone|number/.test(step)) coach(my, "m-phone", tr("{hi}Meta te pide tu número: elige **«Ingresar un nuevo número de teléfono»** y escribe el de tu **WhatsApp Business**. Es lo normal, aunque ya lo uses.", { hi }));
-  else if (/pay|billing|card/.test(step)) coach(my, "m-pay", tr("{hi}Meta pide una tarjeta: es para que WhatsApp te cobre sus céntimos por conversación. Nosotros no la vemos. **Sin ella no podré escribir a tus propietarios.**", { hi }));
+  else if (/pay|billing|card/.test(step)) coach(my, "m-pay", tr("{hi}Meta pide una tarjeta de débito o crédito: es para que WhatsApp te cobre sus céntimos por conversación. Nosotros no la vemos. **Sin ella no podré escribir a tus propietarios.**", { hi }));
   else if (/business|portfolio|info/.test(step)) coach(my, "m-biz", tr("{hi}revisa que tus datos estén bien y pulsa Siguiente. No hace falta CIF.", { hi }));
+}
+function qrGuide() {  // drawing of the three things to do on the phone (not the real screens)
+  if (document.querySelector(".qrg")) return;
+  const d = document.createElement("div"); d.className = "gmocks col1 qrg new";
+  d.innerHTML = `<div class="gmock"><span class="gn">1</span><h4></h4><div class="row"><span class="av"></span><span class="m1"></span></div><div class="row pick"><span class="av" style="background:#bfe8cf"></span><span class="m2"></span></div><div class="gcap c1"></div></div>
+    <div class="gmock"><span class="gn">2</span><h4></h4><div style="margin:8px 0"><span class="gbtn gb1 b1" style="background:#1fa855"></span></div><div class="gcap c2"></div></div>
+    <div class="gmock"><span class="gn">3</span><h4></h4><div class="qrbox"></div><div class="gcap c3"></div></div>`;
+  const q = (s) => d.querySelector(s), k = (n, s) => d.querySelector(`.gmock:nth-child(${n}) ${s}`);
+  k(1, "h4").textContent = tr("Abre WhatsApp Business en tu móvil"); q(".m1").textContent = tr("Ajustes"); q(".m2").textContent = tr("Dispositivos vinculados"); q(".c1").textContent = tr("👆 Android: los 3 puntos de arriba a la derecha. iPhone: «Ajustes», abajo a la derecha");
+  k(2, "h4").textContent = tr("Pulsa el botón verde"); q(".b1").textContent = tr("Vincular un dispositivo"); q(".c2").textContent = tr("👆 Te pedirá abrir la cámara: acepta");
+  k(3, "h4").textContent = tr("Apunta la cámara al código"); q(".c3").textContent = tr("👆 El código es el cuadrado con puntos que Meta muestra en la pantalla del ordenador");
+  $msgs.appendChild(d); scroll();
+}
+function lostButtons(again = false) {  // "I'm lost": the screens people get stuck on, one tap each, answered at once
+  document.querySelectorAll(".opts.side").forEach((e) => e.remove());
+  const item = (label, answer, run) => ({ label, onClick: () => { add(label, "me"); add(answer, "bot"); if (run) run(); lostButtons(true); } });
+  add(again ? tr("¿Algo más que te pida Meta?") : tr("Tranquilo, vamos paso a paso. ¿Qué te pide Meta ahora?"), "bot");
+  buttons([
+    item(tr("Me pide crear una cuenta"), tr("Créala con tu email y sigue los pasos de Meta. Cuando termines, la ventana continúa sola.")),
+    item(tr("Me pide un porfolio empresarial"), tr("Deja marcado «Crear un porfolio empresarial» y pulsa **Siguiente**. No hace falta CIF.")),
+    item(tr("Me pide mi número de teléfono"), tr("Elige **«Ingresar un nuevo número de teléfono»** y escribe el de tu **WhatsApp Business**. Es lo normal, aunque ya lo uses.")),
+    item(tr("Me pide escanear un código QR"), tr("Coge tu móvil con WhatsApp Business y sigue los 3 dibujos de aquí abajo."), qrGuide),
+    item(tr("Me pide una tarjeta"), tr("Pon una tarjeta de débito o crédito: Meta cobra céntimos por mensaje y se los pagas a Meta.")),
+    { label: tr("Otra cosa"), secondary: true, onClick: () => helpChat("meta") },
+  ]);
+}
+function askLost(my, key) {  // proactive: do not wait for them to find the help
+  if (sayOnce.has(key)) return;
+  coach(my, key, tr("¿Vas bien con Meta? Si te has perdido, dímelo y te guío."));
+  buttons([{ label: tr("Estoy perdido, ayúdame"), onClick: () => lostButtons() }, { label: tr("Voy bien"), secondary: true, onClick: (el) => el.closest(".opts").remove() }], true);
 }
 function startMetaCoaching() {  // short tips that cover most cases; Meta's own step signals take over when they arrive; the help chat is the safety net
   const my = gen, n = firstName(state.answers.agent_name), hi = n ? `${n}, ` : "";
   metaTimers.forEach(clearTimeout);
   metaTimers = [
-    setTimeout(() => coach(my, "m1", tr("{hi}Meta te va a pedir iniciar sesión en Facebook. Si no tienes cuenta, puedes crearla ahí mismo.", { hi })), 4000),
+    setTimeout(() => coach(my, "m1", tr("{hi}Meta te va a pedir iniciar sesión en Facebook. Si no tienes cuenta, créala ahí mismo con tu email: no hace falta el teléfono.", { hi })), 4000),
     setTimeout(() => coach(my, "m2", tr("Cuando te pida el número, elige **«Ingresar un nuevo número de teléfono»** y escribe el de tu **WhatsApp Business**. Es lo normal, aunque ya lo uses.")), 20000),
-    setTimeout(() => coach(my, "m3", tr("¿Algo no sale como esperabas? Pulsa «Me ha salido otra cosa» y te ayudo.")), 60000),
+    setTimeout(() => askLost(my, "p1"), 45000),
+    setTimeout(() => askLost(my, "p2"), 150000),
   ];
 }
 window.addEventListener("message", (event) => {
@@ -1087,7 +1148,14 @@ window.addEventListener("message", (event) => {
   try {
     const data = JSON.parse(event.data);
     if (data.type !== "WA_EMBEDDED_SIGNUP") return;
-    if (data.event && data.event.startsWith("FINISH")) signup = { waba_id: data.data.waba_id, phone_number_id: data.data.phone_number_id };
+    if (data.event && data.event.startsWith("FINISH")) {
+      signup = { waba_id: data.data.waba_id, phone_number_id: data.data.phone_number_id };
+      if (signupPending) waiting(tr("Meta está terminando… puede tardar unos minutos. No cierres ninguna ventana."));
+      if (!signupPending && !finishing && !busy && state.step === "whatsapp") {  // Meta finished after its login callback had already ended (e.g. after creating an account): ask for one more tap
+        add(tr("Meta ha terminado, pero me falta una confirmación. Pulsa el botón y se completa."), "bot");
+        buttons([{ label: tr("Conectar WhatsApp otra vez"), onClick: (el) => launchSignup(el) }]); scroll();
+      }
+    }
     else { api("/meta_event", { event: data.event, current_step: data.data && data.data.current_step }); metaCoach(data); }
   } catch (e) {}
 });
@@ -1102,32 +1170,43 @@ function loadFB() {
   });
 }
 async function finishSignup(code) {
-  waiting(tr("Conectando tu WhatsApp… unos segundos."));  // the connection takes a few seconds: show that something is happening
+  finishing = true;
+  waiting(tr("Conectando tu WhatsApp… puede tardar unos minutos. No cierres esta página."));  // show that something is happening and that waiting is normal
   const r = await api("/meta", { code, waba_id: signup.waba_id, phone_number_id: signup.phone_number_id });
-  $status.innerHTML = ""; syncDock();
-  if (r.ok === false) { add((tr(r.error) || tr("Algo falló.")) + " " + tr("Puedes reintentarlo; si se repite, pulsa «Hablar con una persona» arriba y te escribimos."), "bot"); buttons([{ label: tr("Reintentar"), onClick: (el) => launchSignup(el) }, { label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]); return scroll(); }
+  finishing = false; $status.innerHTML = ""; syncDock();
+  if (r.ok === false) { add((tr(r.error) || tr("Algo falló.")) + " " + tr("Puedes reintentarlo; si se repite, toca «Me ha salido otra cosa» y te ayudamos."), "bot"); buttons([{ label: tr("Reintentar"), onClick: (el) => launchSignup(el) }, { label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]); return scroll(); }
   render();
 }
 let fbPromise = null, fbReady = false;
 function launchSignup(el) {
   if (FAKE) { el.disabled = true; signup = { waba_id:"fake-waba", phone_number_id:"fake-phone-" + TOKEN.slice(0,6) }; return finishSignup("fake-code"); }
   if (!fbReady) { err(tr("Cargando Meta… pulsa de nuevo en un segundo.")); loadFB(); return; }
+  let tries = []; try { tries = JSON.parse(store.get("metaTries") || "[]").filter((x) => Date.now() - x < 30 * 60 * 1000); } catch (e) {}
+  if (tries.length >= 3) {  // Meta blocks people who open its login again and again (it takes them for a bot)
+    add(tr("Has probado varias veces seguidas. Espera unos 30 minutos antes de intentarlo otra vez: si insistes, Meta puede bloquearte unas horas."), "bot");
+    buttons([{ label: tr("Estoy perdido, ayúdame"), onClick: () => lostButtons() }]); scroll(); return;
+  }
+  store.set("metaTries", JSON.stringify(tries.concat(Date.now())));
   el.disabled = true; setOrb("meta", 10); startMetaCoaching();
   const a = state.answers;
   const digits = (a.personal_whatsapp || "").replace(/\D/g, "");
   const realOpen = window.open;  // the SDK opens Meta's window itself; steer it to the right edge, like Google's
   if (window.innerWidth >= 1000) {
+    const half = Math.round(window.innerWidth * 0.5) - 24;  // Meta's window gets the right half, the chat the left half
+    splitView(half);
     window.open = function (u, n, f) {
       try {
         const o = {}; String(f || "").split(",").forEach((kv) => { const [k, v] = kv.split("="); if (k) o[k.trim()] = (v || "").trim(); });
-        const w = Math.min(+o.width || 520, 560), spot = sideSpot(w);
-        o.left = spot.left; o.top = spot.top; splitView(w);
+        const w = Math.max(480, Math.min(+o.width || half, half)), spot = sideSpot(w);
+        o.left = spot.left; o.top = spot.top; o.width = w;
         f = Object.entries(o).map(([k, v]) => k + "=" + v).join(",");
       } catch (e) {}
       return realOpen.call(window, u, n, f);
     };
   }
+  signupPending = true;
   FB.login((response) => {
+    signupPending = false;
     el.disabled = false; metaTimers.forEach(clearTimeout); setOrb("idle"); document.body.classList.remove("split");
     if (response.authResponse && response.authResponse.code) {
       const code = response.authResponse.code;  // expires in ~30s: send it right away
@@ -1135,7 +1214,8 @@ function launchSignup(el) {
       const wait = (n) => signup.waba_id ? finishSignup(code) : (n > 0 ? setTimeout(() => wait(n-1), 300) : finishSignup(code));
       wait(20);
     } else {
-      add(tr("La ventana se cerró antes de terminar. Puedes volver a intentarlo cuando quieras."), "bot"); scroll();
+      add(tr("No he recibido la confirmación de Meta. Si sigues viendo su ventana, continúa ahí. Si no, espera un minuto y vuelve a intentarlo (no lo repitas muchas veces seguidas: Meta puede bloquearte unas horas)."), "bot");
+      buttons([{ label: tr("Estoy perdido, ayúdame"), onClick: () => lostButtons() }, { label: tr("Conectar WhatsApp otra vez"), secondary: true, onClick: (el) => launchSignup(el) }]); scroll();
     }
   }, {
     config_id: META.configId,
