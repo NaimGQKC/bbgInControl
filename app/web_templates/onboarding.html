@@ -1096,7 +1096,7 @@ function metaCoach(data) {  // Meta tells us which screen the user is on: speak 
   if (ring) setOrb("meta", ring);
   if (/qr|scan|link|device/.test(step)) {
     if (isMobile) { coach(my, "m-qr", tr("{hi}Meta muestra un código QR y desde este mismo móvil no se puede escanear. Ábrelo en un ordenador.", { hi })); buttons([{ label: tr("📩 Enviarme el enlace"), onClick: sendLink }], true); }
-    else { coach(my, "m-qr", tr("{hi}ahora coge tu móvil: abre **WhatsApp Business** → Ajustes → Dispositivos vinculados → Vincular un dispositivo, y **escanea el código QR** de la pantalla.", { hi })); setTimeout(qrGuide, 600); }
+    else { coach(my, "m-qr", tr("{hi}ahora coge tu móvil: abre **WhatsApp Business** → Ajustes → Dispositivos vinculados → Vincular un dispositivo, y **escanea el código QR** de la pantalla.", { hi })); setTimeout(qrGuide, 600); setTimeout(() => coach(my, "m-wait", tr("Cuando escanees, WhatsApp tarda en pasar tus chats: normalmente de 1 a 5 minutos. Es normal. No cierres nada hasta que lo diga.")), 1800); }
   }
   else if (/phone|number/.test(step)) coach(my, "m-phone", tr("{hi}Meta te pide tu número: elige **«Ingresar un nuevo número de teléfono»** y escribe el de tu **WhatsApp Business**. Es lo normal, aunque ya lo uses.", { hi }));
   else if (/pay|billing|card/.test(step)) coach(my, "m-pay", tr("{hi}Meta pide una tarjeta de débito o crédito: es para que WhatsApp te cobre sus céntimos por conversación. Nosotros no la vemos. **Sin ella no podré escribir a tus propietarios.**", { hi }));
@@ -1148,6 +1148,7 @@ window.addEventListener("message", (event) => {
     if (data.type !== "WA_EMBEDDED_SIGNUP") return;
     if (data.event && data.event.startsWith("FINISH")) {
       signup = { waba_id: data.data.waba_id, phone_number_id: data.data.phone_number_id };
+      if (signupPending) waiting(tr("Meta está terminando… puede tardar unos minutos. No cierres ninguna ventana."));
       if (!signupPending && !busy && state.step === "whatsapp") {  // Meta finished after its login callback had already ended (e.g. after creating an account): ask for one more tap
         add(tr("Meta ha terminado, pero me falta una confirmación. Pulsa el botón y se completa."), "bot");
         buttons([{ label: tr("Conectar WhatsApp otra vez"), onClick: (el) => launchSignup(el) }]); scroll();
@@ -1167,7 +1168,7 @@ function loadFB() {
   });
 }
 async function finishSignup(code) {
-  waiting(tr("Conectando tu WhatsApp… unos segundos."));  // the connection takes a few seconds: show that something is happening
+  waiting(tr("Conectando tu WhatsApp… puede tardar unos minutos. No cierres esta página."));  // show that something is happening and that waiting is normal
   const r = await api("/meta", { code, waba_id: signup.waba_id, phone_number_id: signup.phone_number_id });
   $status.innerHTML = ""; syncDock();
   if (r.ok === false) { add((tr(r.error) || tr("Algo falló.")) + " " + tr("Puedes reintentarlo; si se repite, toca «Me ha salido otra cosa» y te ayudamos."), "bot"); buttons([{ label: tr("Reintentar"), onClick: (el) => launchSignup(el) }, { label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]); return scroll(); }
@@ -1182,11 +1183,13 @@ function launchSignup(el) {
   const digits = (a.personal_whatsapp || "").replace(/\D/g, "");
   const realOpen = window.open;  // the SDK opens Meta's window itself; steer it to the right edge, like Google's
   if (window.innerWidth >= 1000) {
+    const half = Math.round(window.innerWidth * 0.5) - 24;  // Meta's window gets the right half, the chat the left half
+    splitView(half);
     window.open = function (u, n, f) {
       try {
         const o = {}; String(f || "").split(",").forEach((kv) => { const [k, v] = kv.split("="); if (k) o[k.trim()] = (v || "").trim(); });
-        const w = Math.min(+o.width || 520, 560), spot = sideSpot(w);
-        o.left = spot.left; o.top = spot.top; splitView(w);
+        const w = Math.max(480, Math.min(+o.width || half, half)), spot = sideSpot(w);
+        o.left = spot.left; o.top = spot.top; o.width = w;
         f = Object.entries(o).map(([k, v]) => k + "=" + v).join(",");
       } catch (e) {}
       return realOpen.call(window, u, n, f);
