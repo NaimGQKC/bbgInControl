@@ -209,8 +209,8 @@ def mark_revoked(session, account, integ) -> None:
 
 def calendar_for_account(session, account) -> CalendarClient:
     """Returns a ready client, refreshing the access token when needed."""
-    if get_settings().calendar_mode == "fake":
-        return FakeCalendar()
+    if get_settings().calendar_mode == "fake" or (account.settings or {}).get("sandbox"):
+        return FakeCalendar()  # simulator accounts never touch a real Google Calendar
     integ = session.query(Integration).filter_by(account_id=account.id, provider="google").one_or_none()
     if not integ or integ.status != "active":
         raise CalendarError("Google Calendar not connected")

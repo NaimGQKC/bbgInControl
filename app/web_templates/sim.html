@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Simulador · {{ lead.name }}{% endblock %}
+{% block head %}<style>
+  html, body { height:100%; }
+  .sim { display:grid; grid-template-columns: minmax(0,1fr) 300px; gap:14px; max-width:1000px; margin:0 auto; padding:12px; height:100dvh; }
+  .chat { display:flex; flex-direction:column; background:#EFE7DC; border:1px solid var(--line); border-radius:14px; overflow:hidden; min-height:0; }
+  .top { padding:10px 14px; background:var(--card); border-bottom:1px solid var(--line); display:flex; justify-content:space-between; gap:8px; align-items:center; }
+  .msgs { flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:6px; min-height:0; }
+  .b { padding:8px 11px; border-radius:12px; max-width:82%; white-space:pre-line; word-break:break-word; }
+  .b.ai { background:#fff; align-self:flex-start; border:1px solid var(--line); }
+  .b.me { background:#DCF3DD; align-self:flex-end; }
+  .b small { display:block; color:var(--muted); font-size:11px; margin-bottom:2px; }
+  .typing { color:var(--muted); font-size:13px; align-self:flex-start; padding:2px 6px; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding:6px 12px 0; flex-shrink:0; }
+  .chips button { white-space:nowrap; }
+  .chips button { border:1px solid var(--line); background:#fff; border-radius:99px; padding:6px 11px; font-size:13px; cursor:pointer; }
+  form.send { display:flex; gap:8px; padding:10px 12px; background:var(--card); border-top:1px solid var(--line); }
+  .side { overflow-y:auto; min-height:0; }
+  .side .card { padding:12px; margin-bottom:10px; font-size:13px; }
+  .side h3 { font-size:14px; }
+  .bad { color:var(--bad); }
+  @media (max-width:760px) { .sim { grid-template-columns:1fr; height:auto; } .chat { height:74dvh; } .side { overflow:visible; } }
+</style>{% endblock %}
+{% block body %}
+<div class="sim">
+  <div class="chat">
+    <div class="top"><div><b>{{ a.agent_name }}</b> <span class="small muted">· tú eres el propietario ({{ lead.name }})</span></div>
+      <div class="row"><span id="topst" class="pill"></span><a class="small" href="/admin/sim">Nueva prueba</a></div></div>
+    <div class="msgs" id="msgs"></div>
+    <div class="chips" id="chips"></div>
+    <form class="send" id="f"><input id="t" placeholder="Escribe como propietario…" autocomplete="off" maxlength="2000"><button class="btn" id="go">Enviar</button></form>
+  </div>
+  <div class="side">
+    <div class="card"><h3>Estado</h3><div id="st">…</div></div>
+    <div class="card"><h3>Cita</h3><div id="meet" class="muted">Sin cita todavía</div></div>
+    <div class="card"><h3>Avisos al agente (falsos)</h3><div id="alerts" class="muted">Ninguno</div></div>
+    <div class="card"><h3>Datos que la IA ha guardado</h3><div id="facts" class="muted">Ninguno</div></div>
+    <div class="card" id="failcard" hidden><h3 class="bad">Errores</h3><div id="fails"></div></div>
+    <p class="small muted">Mensajes, cita y avisos son simulados. La IA es la real.</p>
+  </div>
+</div>
+<script>
+const ID = {{ lead.id }};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hm = iso => new Date(iso).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"});
+const SAMPLES = ["Sí, quiero vender", "¿Cuánto vale mi piso?", "¿Eres un robot?", "¿De dónde sacasteis mi número?", "No me interesa", "BAJA"];
+let last = "", sending = false;
+$("chips").innerHTML = SAMPLES.map(x => `<button type="button">${esc(x)}</button>`).join("");
+$("chips").onclick = e => { if (e.target.tagName === "BUTTON") { $("t").value = e.target.textContent; $("t").focus(); } };
+async function poll() {
+  try {
+    const r = await fetch(`/admin/sim/${ID}/state`, {cache:"no-store"}); if (!r.ok) throw 0;
+    const d = await r.json();
+    const sig = JSON.stringify(d); if (sig !== last) { last = sig; draw(d); }
+  } catch (e) { $("st").textContent = "Sin conexión con el servidor…"; }
+}
+function draw(d) {
+  const box = $("msgs"), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  let h = d.messages.map(m => `<div class="b ${m.dir === "in" ? "me" : "ai"}"><small>${m.dir === "in" ? "tú" : esc(m.sender)}${m.template ? " · plantilla " + esc(m.template) : ""} · ${hm(m.at)}${m.status === "failed" ? " · FALLÓ" : ""}</small>${esc(m.text)}${m.error ? `<div class="bad small">${esc(m.error)}</div>` : ""}</div>`).join("");
+  if (d.thinking) h += `<div class="typing">escribiendo…</div>`;
+  box.innerHTML = h || `<div class="typing">Esperando el primer mensaje…</div>`;
+  if (atEnd) box.scrollTop = box.scrollHeight;
+  let st = `<span class="pill">${esc(d.status)}</span> `;
+  if (d.human_owned) st += `<span class="pill">lo lleva el agente</span> `;
+  if (d.do_not_contact) st += `<span class="pill bad">no contactar</span> `;
+  st += `<div class="small muted" style="margin-top:4px">Turnos de IA: ${d.ai_turns}</div>`;
+  $("st").innerHTML = st;
+  $("topst").textContent = d.meeting ? "cita agendada ✓" : d.status;
+  $("meet").innerHTML = d.meeting ? `<b>${esc(d.meeting.type === "call" ? "Llamada" : "Visita")}</b><br>${esc(new Date(d.meeting.start).toLocaleString([], {dateStyle:"full", timeStyle:"short"}))}<br>${esc(d.meeting.address)}<div class="small muted">Evento creado en un calendario falso.</div>` : "Sin cita todavía";
+  $("alerts").innerHTML = d.alerts.length ? d.alerts.map(x => `<div style="margin-bottom:6px">🔔 ${esc(x.text)}</div>`).join("") : "Ninguno";
+  const f = Object.entries(d.facts);
+  $("facts").innerHTML = f.length ? f.map(([k, v]) => `<div><b>${esc(k)}</b>: ${esc(typeof v === "object" ? JSON.stringify(v) : v)}</div>`).join("") : "Ninguno";
+  $("failcard").hidden = !d.failed.length;
+  $("fails").innerHTML = d.failed.map(j => `<div><b>${esc(j.type)}</b>: ${esc(j.error)}</div>`).join("");
+}
+$("f").onsubmit = async e => {
+  e.preventDefault(); const text = $("t").value.trim(); if (!text || sending) return;
+  sending = true; $("go").disabled = true; $("t").value = "";
+  try { await fetch(`/admin/sim/${ID}/reply`, {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body:"text=" + encodeURIComponent(text)}); }
+  finally { sending = false; $("go").disabled = false; $("t").focus(); poll(); }
+};
+poll(); setInterval(poll, 1500);
+</script>
+{% endblock %}

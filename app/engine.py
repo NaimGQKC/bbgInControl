@@ -38,7 +38,7 @@ from .models import Account, Event, Integration, Job, Lead, LlmTurn, Meeting, Me
 from .prompt import build_system_prompt
 from .transcribe import transcribe
 from . import lang as L
-from .whatsapp import AmbiguousSend, FakeWhatsApp, WhatsAppClient, WhatsAppError
+from .whatsapp import AmbiguousSend, FakeWhatsApp, SandboxWhatsApp, WhatsAppClient, WhatsAppError
 
 log = logging.getLogger("sparrow.engine")
 _booking_locks: dict[int, threading.Lock] = {}
@@ -54,8 +54,15 @@ def log_event(s, name: str, account_id=None, lead_id=None, **data):
     s.add(Event(name=name, account_id=account_id, lead_id=lead_id, data=data))
 
 
+def is_sandbox(account: Account) -> bool:
+    """Simulator accounts (admin /admin/sim): the operator plays the owner; nothing is sent to WhatsApp, Google or the agent."""
+    return bool((account.settings or {}).get("sandbox"))
+
+
 def agent_wa(s, account: Account) -> WhatsAppClient:
     """Client that sends from the agent's own number (Coexistence) or, in dev, the test number."""
+    if is_sandbox(account):
+        return SandboxWhatsApp()
     st = get_settings()
     integ = s.execute(select(Integration).where(Integration.account_id == account.id, Integration.provider == "meta")).scalar_one_or_none()
     if st.whatsapp_mode == "fake":
@@ -138,6 +145,9 @@ def send_to_lead(s, account: Account, lead: Lead, *, kind: str, text: str | None
 
 def _sparrow_template(s, account: Account, to: str | None, template: T.Template, values: list[str]) -> None:
     lang = "es" if template is T.OPS_NEEDS_HELP else L.lead_lang(account)  # agents get their alerts in their language; you (the operator) in Spanish
+    if is_sandbox(account):  # the simulator shows the alert on screen; nobody gets a WhatsApp
+        log_event(s, "alert_sandbox", account.id, template=template.name, text=template.render(values, lang))
+        return
     wa = sparrow_wa()
     if not wa or not to:
         log.warning("cannot send %s for account %s (no Sparrow number or no recipient): %s", template.name, account.id, template.render(values, lang))
@@ -235,7 +245,10 @@ def ingest_lead(s, account: Account, data: dict, *, is_test: bool = False, any_h
         return lead, f"skipped:{skip}"
 
     run_at = next_allowed_time(account, utcnow() + timedelta(seconds=get_settings().first_message_delay), cold=is_cold(lead))
-    if is_test and any_hour:  # admin-only rehearsal switch: a TEST lead the operator ticked "any hour" skips the 09-21 window (never a real owner)
+    if is_sandbox(account):
+        lead.facts = {**(lead.facts or {}), "_any_hour": True}
+        run_at = utcnow()
+    elif is_test and any_hour:  # admin-only rehearsal switch: a TEST lead the operator ticked "any hour" skips the 09-21 window (never a real owner)
         lead.facts = {**(lead.facts or {}), "_any_hour": True}
         run_at = utcnow() + timedelta(seconds=get_settings().first_message_delay)
     jobs.schedule(s, "first_contact", run_at, lead_id=lead.id, account_id=account.id, dedupe_key=f"first:{lead.id}")
@@ -720,6 +733,8 @@ def handle_inbound(s, account: Account, from_phone: str, msg: dict) -> str:
         lead.burst_started_at = now
     burst_start = lead.burst_started_at or now
     run_at = min(now + timedelta(seconds=st.reply_delay), burst_start + timedelta(seconds=st.reply_max_delay))
+    if is_sandbox(account):
+        run_at = now  # the simulator does not wait the 30 s that groups a real owner's bursts
     jobs.schedule(s, "ai_turn", run_at, lead_id=lead.id, account_id=account.id, dedupe_key=f"ai_turn:{lead.id}",
                   reuse=True, replace_run_at=True)
     return "scheduled"

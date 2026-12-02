@@ -6,14 +6,14 @@ import secrets
 from collections import Counter
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from sqlalchemy import func, select
 
 from . import jobs as jobmod, onboarding, prospecting, templates as T
 from .config import get_settings
 from .db import session_scope, utcnow
-from .engine import agent_wa, do_handoff, ingest_lead, log_event, sparrow_wa
+from .engine import agent_wa, do_handoff, handle_inbound, ingest_lead, is_sandbox, log_event, sparrow_wa
 from .guards import normalize_phone
 from .models import Account, Event, Integration, Job, Lead, LlmTurn, Meeting, Message
 from .web import templates as jinja
@@ -335,3 +335,87 @@ def prospecting_action(account_id: int, action: str = Form(...)):
             log_event(s, "prospect_resumed", acc.id, by="operator")
             return _back("/admin/prospecting", "Prospecting reanudado (vuelve a empezar con el límite bajo)")
         return _back("/admin/prospecting")
+
+
+# ---------------------------------------------------------------- simulator ("play the owner yourself")
+# A sandbox account: the real AI model and the real engine, but WhatsApp, Google Calendar and agent alerts are fake
+# (engine.is_sandbox). Nothing reaches a real phone, so you can test from any browser, even with your own number.
+
+def _sim_account(s, *, agent_name: str, agency: str, zone: str, lang: str) -> Account:
+    lang = lang if lang in ("es", "fr", "en") else "es"
+    acc = next((a for a in s.execute(select(Account).order_by(Account.id)).scalars().all()
+                if is_sandbox(a) and (a.settings or {}).get("lang") == lang), None)
+    if acc is None:
+        acc = Account(status="onboarding", onboarding_step="done", settings={"sandbox": True, "lang": lang})
+        s.add(acc)
+    acc.agent_name, acc.agency, acc.zones, acc.city = agent_name or "Laura", agency or "Inmobiliaria Demo", zone, zone
+    acc.personal_whatsapp = ""  # never any real alert number
+    s.flush()
+    return acc
+
+
+def _sim_lead(s, lead_id: int) -> tuple[Lead, Account]:
+    lead = s.get(Lead, lead_id)
+    acc = s.get(Account, lead.account_id) if lead else None
+    if not lead or not acc or not is_sandbox(acc):
+        raise HTTPException(404)  # this page can never touch a real lead
+    return lead, acc
+
+
+@router.get("/sim", response_class=HTMLResponse)
+def sim_home(request: Request):
+    with session_scope() as s:
+        rows = [(l, a) for l, a in s.execute(select(Lead, Account).join(Account, Lead.account_id == Account.id).order_by(Lead.id.desc()).limit(40)).all() if is_sandbox(a)]
+        return jinja.TemplateResponse(request, "sim_home.html", {"rows": rows[:10]})
+
+
+@router.post("/sim/start")
+def sim_start(agent_name: str = Form("Laura"), agency: str = Form("Inmobiliaria Demo"), zone: str = Form("Chamberí"), owner_name: str = Form("Marta"),
+              property_type: str = Form("piso"), lang: str = Form("es")):
+    with session_scope() as s:
+        acc = _sim_account(s, agent_name=agent_name.strip()[:60], agency=agency.strip()[:80], zone=zone.strip()[:80], lang=lang)
+        phone = "+34699" + "".join(secrets.choice("0123456789") for _ in range(6))  # fake and unique: it is never messaged
+        lead, result = ingest_lead(s, acc, {"name": owner_name.strip()[:60], "phone": phone, "zone": zone.strip()[:80], "property_type": property_type, "source": "simulador"},
+                                   is_test=True, any_hour=True)
+        if lead is None:
+            return _back("/admin/sim", "No se pudo crear el lead")
+        return RedirectResponse(f"/admin/sim/{lead.id}", status_code=303)
+
+
+@router.get("/sim/{lead_id}", response_class=HTMLResponse)
+def sim_page(request: Request, lead_id: int):
+    with session_scope() as s:
+        lead, acc = _sim_lead(s, lead_id)
+        return jinja.TemplateResponse(request, "sim.html", {"lead": lead, "a": acc})
+
+
+@router.get("/sim/{lead_id}/state")
+def sim_state(lead_id: int):
+    with session_scope() as s:
+        lead, acc = _sim_lead(s, lead_id)
+        msgs = s.execute(select(Message).where(Message.lead_id == lead.id).order_by(Message.id)).scalars().all()
+        meeting = s.execute(select(Meeting).where(Meeting.lead_id == lead.id)).scalar_one_or_none()
+        alerts = s.execute(select(Event).where(Event.account_id == acc.id, Event.name == "alert_sandbox", Event.at >= lead.created_at).order_by(Event.id)).scalars().all()
+        pending = s.execute(select(func.count()).select_from(Job).where(Job.lead_id == lead.id, Job.status.in_(["pending", "running"]), Job.type.in_(["first_contact", "ai_turn"]))).scalar()
+        failed = s.execute(select(Job).where(Job.lead_id == lead.id, Job.status == "failed")).scalars().all()
+        turns = s.execute(select(func.count()).select_from(LlmTurn).where(LlmTurn.lead_id == lead.id)).scalar()
+        return JSONResponse({
+            "messages": [{"id": m.id, "dir": m.direction, "sender": m.sender, "text": m.text, "template": m.template_name, "status": m.status, "error": m.error,
+                          "at": m.created_at.isoformat() + "Z"} for m in msgs],
+            "status": lead.status, "human_owned": lead.human_owned, "do_not_contact": lead.do_not_contact, "thinking": bool(pending),
+            "facts": {k: v for k, v in (lead.facts or {}).items() if not k.startswith("_")},
+            "meeting": {"start": meeting.start.isoformat() + "Z", "type": meeting.type, "address": meeting.address} if meeting else None,
+            "alerts": [{"text": e.data.get("text", ""), "at": e.at.isoformat() + "Z"} for e in alerts],
+            "failed": [{"type": j.type, "error": (j.last_error or "")[:300]} for j in failed], "ai_turns": turns,
+        })
+
+
+@router.post("/sim/{lead_id}/reply")
+def sim_reply(lead_id: int, text: str = Form(...)):
+    text = (text or "").strip()[:2000]
+    if not text:
+        raise HTTPException(400)
+    with session_scope() as s:
+        lead, acc = _sim_lead(s, lead_id)
+        result = handle_inbound(s, acc, lead.phone, {"id": f"sim.{secrets.token_hex(8)}", "type": "text", "text": text})
+        return JSONResponse({"result": result})

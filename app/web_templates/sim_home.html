@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Simulador · Sparrow Ops{% endblock %}
+{% block body %}
+<div class="wrap" style="max-width:720px">
+  <p><a href="/admin">← Ops</a></p>
+  <h1>🧪 Simulador</h1>
+  <p class="muted">Tú haces de propietario y hablas con la IA de verdad. WhatsApp, Google Calendar y los avisos al agente son falsos: no sale nada a ningún móvil real. Sirve desde cualquier navegador, también el del móvil.</p>
+  {% if request.query_params.get('msg') %}<div class="flash">{{ request.query_params.get('msg') }}</div>{% endif %}
+  <div class="card">
+    <form method="post" action="/admin/sim/start" style="display:grid; gap:10px">
+      <label class="small">Nombre del agente <input name="agent_name" value="Laura" maxlength="60"></label>
+      <label class="small">Inmobiliaria <input name="agency" value="Inmobiliaria Demo" maxlength="80"></label>
+      <label class="small">Zona del piso <input name="zone" value="Chamberí" maxlength="80"></label>
+      <label class="small">Tu nombre como propietario <input name="owner_name" value="Marta" maxlength="60"></label>
+      <label class="small">Tipo de inmueble <select name="property_type"><option>piso</option><option>casa</option><option>local</option><option>terreno</option></select></label>
+      <label class="small">Idioma del agente y sus propietarios <select name="lang"><option value="es">Español</option><option value="fr">Français</option><option value="en">English</option></select></label>
+      <button class="btn">Empezar: llega el primer mensaje al momento</button>
+    </form>
+  </div>
+  {% if rows %}
+  <div class="card"><h2>Pruebas recientes</h2>
+    <table>{% for l, a in rows %}<tr><td><a href="/admin/sim/{{ l.id }}">{{ l.name }} · {{ l.zone }}</a></td><td><span class="pill">{{ l.status }}</span></td>
+      <td class="small muted">{{ l.created_at.strftime('%d/%m %H:%M') }} UTC</td></tr>{% endfor %}</table></div>
+  {% endif %}
+  <p class="small muted">Qué no se puede probar aquí: la entrega real de WhatsApp, Meta y Google de verdad, y los recordatorios (tardan 24 h). Mira docs/TEST_YOURSELF.md.</p>
+</div>
+{% endblock %}
