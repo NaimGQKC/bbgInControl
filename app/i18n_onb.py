@@ -410,6 +410,19 @@ EN_FR: dict[str, tuple[str, str]] = {
     'No he podido guardarlo ahora mismo. Inténtalo otra vez; si se repite, toca «Preguntar algo».': ("I couldn't save it right now. Try again; if it keeps happening, tap “Ask something”.", "Je n'ai pas pu l'enregistrer pour le moment. Réessayez ; si cela se reproduit, touchez « Poser une question »."),
     'Has hecho muchas búsquedas seguidas. Espera un poco y vuelve a probar, o toca «Preguntar algo».': ("You've made a lot of searches in a row. Wait a little and try again, or tap “Ask something”.", "Vous avez fait beaucoup de recherches d'affilée. Patientez un peu et réessayez, ou touchez « Poser une question »."),
     'Vale cualquiera: el de un familiar, un amigo o la oficina. Solo necesitas tu móvil con WhatsApp Business al lado. Si no puedes, toca «Otra duda» y pide hablar con una persona.': ("Any computer works: a relative's, a friend's or the office's. You only need your phone with WhatsApp Business next to it. If you can't, tap “Another question” and ask to talk to a person.", "N'importe lequel : celui d'un proche, d'un ami ou du bureau. Il vous faut seulement votre téléphone avec WhatsApp Business à côté. Sinon, touchez « Une autre question » et demandez à parler à une personne."),
+    'Escribe aquí tu inmobiliaria': ('Type your agency here', 'Écrivez votre agence ici'),
+    'Elige arriba o escribe aquí tus zonas': ('Pick above or type your areas here', 'Choisissez au-dessus ou écrivez vos zones ici'),
+    'Escribe aquí tu nombre': ('Type your name here', 'Écrivez votre nom ici'),
+    'Elige una cuenta': ('Choose an account', 'Choisissez un compte'),
+    'Tu cuenta de Google': ('Your Google account', 'Votre compte Google'),
+    'Usar otra cuenta': ('Use another account', 'Utiliser un autre compte'),
+    '👆 Toca tu cuenta': ('👆 Tap your account', '👆 Touchez votre compte'),
+    'Sparrow quiere acceder a tu cuenta': ('Sparrow wants to access your account', 'Sparrow souhaite accéder à votre compte'),
+    'Ver cuándo estás libre': ('See when you are free', 'Voir quand vous êtes libre'),
+    'Crear y editar las citas': ('Create and edit the meetings', 'Créer et modifier les rendez-vous'),
+    'Continuar': ('Continue', 'Continuer'),
+    '👆 Deja las casillas marcadas y pulsa Continuar': ('👆 Leave the boxes ticked and press Continue', '👆 Laissez les cases cochées et appuyez sur Continuer'),
+    'Elige tu cuenta de Google: la del calendario donde quieres tus citas.': ('Choose your Google account: the one of the calendar where you want your meetings.', "Choisissez votre compte Google : celui de l'agenda où vous voulez vos rendez-vous."),
 }
 
 

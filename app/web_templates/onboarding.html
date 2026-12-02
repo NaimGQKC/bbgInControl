@@ -48,6 +48,18 @@
   .actions[hidden], .comp[hidden], .complabel[hidden] { display:none !important; }
   .complabel { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:2px 8px 6px; font-size:13px; color:var(--muted); }
   .complabel b { color:var(--ink); font-weight:600; }
+  @keyframes nudgebox { 0%,100% { box-shadow:0 10px 40px rgba(28,36,51,.14), 0 0 0 0 rgba(180,85,58,0); } 50% { box-shadow:0 10px 40px rgba(28,36,51,.14), 0 0 0 7px rgba(180,85,58,.28); } }
+  .actions.await { border:2px solid var(--accent); animation:nudgebox 2s ease-in-out infinite; }
+  .actions.await .complabel b, .actions.await .complabel span:first-child { color:var(--accent); font-weight:600; font-size:15px; }
+  .gmocks { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:2px 0; }
+  @media (max-width:520px) { .gmocks { grid-template-columns:1fr; } }
+  .gmock { background:#fff; border:1px solid #dadce0; border-radius:12px; padding:12px; font-family:Arial, sans-serif; font-size:13px; color:#202124; position:relative; }
+  .gmock .gn { position:absolute; top:-10px; left:10px; background:var(--accent); color:#fff; border-radius:99px; font:600 12px system-ui; padding:2px 9px; }
+  .gmock h4 { margin:6px 0 8px; font:400 15px Arial, sans-serif; } .gmock .row { display:flex; align-items:center; gap:8px; padding:7px 6px; border-radius:8px; }
+  .gmock .av { width:24px; height:24px; border-radius:50%; background:#c9d4f5; flex:none; } .gmock .gtick { width:15px; height:15px; border-radius:3px; background:#1a73e8; color:#fff; font-size:11px; display:grid; place-items:center; flex:none; }
+  .gmock .pick { outline:3px solid var(--accent); outline-offset:1px; background:#fff6f1; }
+  .gmock .gbtn { display:inline-block; padding:7px 16px; border-radius:6px; font-weight:600; font-size:13px; } .gmock .gb1 { background:#1a73e8; color:#fff; outline:3px solid var(--accent); outline-offset:2px; } .gmock .gb2 { color:#1a73e8; }
+  .gmock .gcap { margin-top:8px; font:600 13px system-ui; color:var(--accent); }
   .lblbtns { display:flex; gap:4px; }
   .complabel button { background:none; border:0; color:var(--accent); font:inherit; font-size:14px; padding:8px; cursor:pointer; min-height:40px; }
   .comp textarea { flex:1; min-width:0; resize:none; border:0; background:transparent; outline:none; font:inherit; font-size:17px; line-height:1.4; padding:11px 8px; max-height:150px; color:var(--ink); border-radius:0; }
@@ -223,8 +235,9 @@ function syncDock() {  // ONE input area: the box to type in exists only when a 
   $comp.hidden = !show;
   $att.hidden = !askMode; const mic = document.getElementById("mic"); if (mic) mic.hidden = !show;
   if (askMode) { $label.hidden = false; $lbltxt.textContent = tr("Escribe tu duda"); $lblbtn.textContent = tr("Volver"); $lblbtn.hidden = false; $lblhuman.textContent = tr("Hablar con una persona"); $lblhuman.hidden = false; }
-  else if (expect && expect.label) { $label.hidden = false; $lbltxt.textContent = expect.label; $lblbtn.hidden = true; $lblhuman.hidden = true; }
+  else if (expect && expect.label) { $label.hidden = false; $lbltxt.textContent = "✍️ " + expect.label + " ↓"; $lblbtn.hidden = true; $lblhuman.hidden = true; }
   else $label.hidden = true;
+  $actions.classList.toggle("await", !!expect && !askMode && !shot);  // a typed answer is expected: the box glows
   $actions.hidden = !show && !$status.children.length && !document.getElementById("err").textContent;
 }
 function exitAsk() { setShot(null); askMode = false; chatOnce = false; $ci.value = ""; $ci.placeholder = expect ? (expect.ph || DEFAULT_PH) : DEFAULT_PH; resize(); syncDock(); scroll(); }
@@ -529,6 +542,16 @@ function sideSpot(w) {  // where a side window goes: the right edge of the scree
   return { left: Math.max(0, right - w), top: Math.max(0, (window.screenY || 0) + 40) };
 }
 function splitView(w) { document.documentElement.style.setProperty("--side", (w + 24) + "px"); document.body.classList.add("split"); }
+function googleGuide() {  // an orientation drawing (not Google's real screen): what to look for and what to press
+  const d = document.createElement("div"); d.className = "gmocks new";
+  d.innerHTML = `<div class="gmock"><span class="gn">1</span><h4></h4><div class="row pick"><span class="av"></span><span class="who1"></span></div><div class="row"><span class="av" style="background:#eee"></span><span class="oth"></span></div><div class="gcap c1"></div></div>
+    <div class="gmock"><span class="gn">2</span><h4></h4><div class="row"><span class="gtick">✓</span><span class="p1"></span></div><div class="row"><span class="gtick">✓</span><span class="p2"></span></div><div style="margin-top:8px"><span class="gbtn gb1 b1"></span> <span class="gbtn gb2 b2"></span></div><div class="gcap c2"></div></div>`;
+  const q = (s) => d.querySelector(s);
+  q(".gmock:nth-child(1) h4").textContent = tr("Elige una cuenta"); q(".who1").textContent = tr("Tu cuenta de Google"); q(".oth").textContent = tr("Usar otra cuenta"); q(".c1").textContent = tr("👆 Toca tu cuenta");
+  q(".gmock:nth-child(2) h4").textContent = tr("Sparrow quiere acceder a tu cuenta"); q(".p1").textContent = tr("Ver cuándo estás libre"); q(".p2").textContent = tr("Crear y editar las citas");
+  q(".b1").textContent = tr("Continuar"); q(".b2").textContent = tr("Cancelar"); q(".c2").textContent = tr("👆 Deja las casillas marcadas y pulsa Continuar");
+  $msgs.appendChild(d); scroll();
+}
 function connectGoogle(my) {
   const url = `/oauth/google/start?t=${TOKEN}`;
   let w = null;
@@ -539,8 +562,9 @@ function connectGoogle(my) {
   }
   if (!w) { store.set("popup", "0"); location.href = url; return; }  // phone or blocked: same tab, nothing else to coordinate
   setOrb("google"); waiting(tr("Esperando a Google… mírala en la ventana de al lado"), () => connectGoogle(my));
+  if (!document.querySelector(".gmocks")) googleGuide();
   const timers = [
-    setTimeout(() => coach(my, "g1", tr("Elige tu cuenta de Google Calendar.")), 3500),
+    setTimeout(() => coach(my, "g1", tr("Elige tu cuenta de Google: la del calendario donde quieres tus citas.")), 3500),
     setTimeout(() => coach(my, "g3", tr("Deja **todas las casillas marcadas** y pulsa Continuar.")), 9000),
   ];
   const done = setInterval(async () => {
@@ -619,7 +643,7 @@ async function flow(my) {
   if (a.agent_name) store.set("nameOk", "1");
   else if (step === "questions") {
     await bot(QUESTIONS[0].q);
-    inputRow({ ph: QUESTIONS[0].ph, label: tr("Tu nombre"), onSubmit: async (val) => { if (!val) return; const r = await api("/answers", { agent_name: val }); if (r.ok === false) return err(tr(r.error)); store.set("nameOk", "1"); render(); } });
+    inputRow({ ph: QUESTIONS[0].ph, label: tr("Escribe aquí tu nombre"), onSubmit: async (val) => { if (!val) return; const r = await api("/answers", { agent_name: val }); if (r.ok === false) return err(tr(r.error)); store.set("nameOk", "1"); render(); } });
     return;
   }
   // 2b. The owners' language defaults to the screen language (changeable in "Mis datos"): no question
@@ -640,7 +664,7 @@ async function flow(my) {
     if (v) { await bot(q.q); await me(v); continue; }
     if (step !== "questions") continue;
     await bot(q.q);
-    inputRow({ ph: q.ph, label: q.f === "agency" ? tr("Escribe tu inmobiliaria") : tr("Elige o escribe tus zonas"), zones: q.f === "zones", joiner: ", ", suggestions: q.f === "agency" && state.agency_hint ? [state.agency_hint] : [], onSubmit: async (val) => {
+    inputRow({ ph: q.ph, label: q.f === "agency" ? tr("Escribe aquí tu inmobiliaria") : tr("Elige arriba o escribe aquí tus zonas"), zones: q.f === "zones", joiner: ", ", suggestions: q.f === "agency" && state.agency_hint ? [state.agency_hint] : [], onSubmit: async (val) => {
       if (!val) return;
       const r = await api("/answers", { [q.f]: val });
       if (r.ok === false) return err(tr(r.error));
