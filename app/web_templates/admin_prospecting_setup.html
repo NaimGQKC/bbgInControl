@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Prospección · {{ a.agent_name }}{% endblock %}
+{% block body %}
+<div class="wrap" style="max-width:820px">
+  <p><a href="/admin/accounts/{{ a.id }}">← {{ a.agent_name }}</a></p>
+  <h1>Prospección de {{ a.agent_name }}</h1>
+  {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+  <div class="card small">
+    <b>Cada día a las {{ run_hour }}:00</b> (hora de la agente) busca todos los particulares (FSBO) de las zonas elegidas, ~{{ budget }} tokens como máximo al día
+    (10 tokens = 0,40 €). Los primeros mensajes salen espaciados. Interruptor general: <b>{{ 'ON' if enabled_global else 'OFF (PROSPECTING_ENABLED en Railway)' }}</b> · CASAFARI: <b>{{ mode }}</b>.
+    {% if chosen %}<br>Zonas ahora: {% for c in chosen %}<code>{{ c.name }} #{{ c.id }}</code> {% endfor %}{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>1 · Buscar las zonas de la agente en CASAFARI</h2>
+    <p class="small muted">Zonas de la agente: <b>{{ zones|join(', ') or '—' }}</b>. La búsqueda de lugares es gratis, pero la cuenta gratuita solo permite 10 lugares distintos al día.</p>
+    <form method="get" class="row">
+      <input name="city" value="{{ city }}" placeholder="Ciudad (ej. Zaragoza)" style="max-width:260px">
+      <button class="btn secondary" name="look" value="1">Buscar</button>
+    </form>
+    {% if error %}<p class="flash">{{ error }}</p>{% endif %}
+  </div>
+
+  {% if found %}
+  <form method="post" class="card" style="display:grid; gap:12px">
+    <h2>2 · Elegir el lugar correcto de cada zona</h2>
+    {% for f in found %}
+      <div><b>{{ f.zone }}</b>
+        {% for p in f.places %}
+          <label style="display:block; font-size:14px"><input type="checkbox" name="place" value="{{ p.id }}|{{ p.name }}" style="width:auto"> {{ p.name }} <span class="muted small">{{ p.detail }} · #{{ p.id }}</span></label>
+        {% else %}<div class="muted small">CASAFARI no encontró nada: prueba otra ciudad o a mano.</div>{% endfor %}
+      </div>
+    {% endfor %}
+    <label class="small">Primer mensaje (déjalo vacío para el sugerido). Siempre lleva el cierre «Soy IA… STOP» y el enlace de privacidad.
+      <textarea name="cold_body" rows="3" placeholder="{{ default_body }}">{{ cfg.cold_body or '' }}</textarea></label>
+    <label style="font-size:14px"><input type="checkbox" name="ack" style="width:auto"> La agente ha entendido y aceptado los riesgos (Meta puede limitar su número, base legal de escribir a propietarios, condiciones de los portales) y es responsable de este mensaje.</label>
+    <button class="btn">Guardar y encender</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -250,14 +250,16 @@ def test_run_waits_for_the_approved_template(account):
 
 def test_ramp_up_after_confirmation(account, clock):
     def cap_after(days):
-        return P.effective_cap({"daily_cap": 10, "confirmed_at": (clock.now - timedelta(days=days, hours=1)).isoformat()}, clock.now)
+        return P.effective_cap({"daily_cap": 10, "ramp": True, "confirmed_at": (clock.now - timedelta(days=days, hours=1)).isoformat()}, clock.now)
     assert [cap_after(d) for d in (0, 2, 3, 6, 7, 30)] == [3, 3, 5, 5, 10, 10]
-    assert P.effective_cap({"daily_cap": 2, "confirmed_at": clock.now.isoformat()}, clock.now) == 2  # the agent's own cap is lower
+    assert P.effective_cap({"daily_cap": 2, "ramp": True, "confirmed_at": clock.now.isoformat()}, clock.now) == 2  # the agent's own cap is lower
     assert P.effective_cap({"daily_cap": 10}, clock.now) == 10  # set by hand: no ramp
+    assert P.effective_cap({"daily_cap": 10, "confirmed_at": clock.now.isoformat()}, clock.now) == 10  # the slow start is opt-in
+    assert P.effective_cap({"daily_cap": None}, clock.now) == P.MAX_DAILY_CAP  # no cap: every seller found
 
 
 def test_ramp_limits_what_a_run_creates(account, clock):
-    configure(account, cold_body=GOOD_BODY, cold_template_status="approved", confirmed_at=(clock.now - timedelta(days=1)).isoformat())
+    configure(account, cold_body=GOOD_BODY, cold_template_status="approved", ramp=True, confirmed_at=(clock.now - timedelta(days=1)).isoformat())
     assert run(account)["created"] == 3
     assert run(account)["created"] == 0  # same day: the cap is used up
     clock.advance(days=3)
@@ -266,21 +268,40 @@ def test_ramp_limits_what_a_run_creates(account, clock):
 
 # ------------------------------------------------------------------ cadence
 
-def test_pulls_every_poll_interval_inside_allowed_hours(account, clock, monkeypatch):
-    configure(account)
+def test_pulls_once_a_day_from_the_run_hour(account, clock):
+    configure(account)  # the clock is 10:00 Madrid: the 09:00 pull is due now
     with db.session_scope() as s:
         assert P.schedule_prospecting(s) == 1
         assert P.schedule_prospecting(s) == 0  # one pending job per account
     run_jobs()
     with db.session_scope() as s:
         assert s.execute(select(func.count(Event.id)).where(Event.name == "prospect_run")).scalar() == 1
-        clock.advance(hours=1)
-        assert P.schedule_prospecting(s) == 0  # ran 1 h ago, poll is 3 h
-        clock.advance(hours=2)
+        clock.advance(hours=5)
+        assert P.schedule_prospecting(s) == 0  # already pulled today
+        clock.set(clock.now.replace(hour=6, minute=30) + timedelta(days=1))  # 08:30 Madrid the next day
+        assert P.schedule_prospecting(s) == 0  # before the run hour
+        clock.advance(minutes=30)  # 09:00 Madrid
         assert P.schedule_prospecting(s) == 1
-    monkeypatch.setenv("PROSPECTING_POLL_HOURS", "1")
+
+
+def test_an_early_start_waits_for_the_run_hour(account, clock):
+    configure(account)
+    clock.set(clock.now.replace(hour=5, minute=30))  # 07:30 Madrid: inside the allowed hours, but before the run hour
+    with db.session_scope() as s:
+        assert P.schedule_prospecting(s) == 0
+    clock.set(clock.now.replace(hour=7, minute=0))  # 09:00 Madrid
+    with db.session_scope() as s:
+        assert P.schedule_prospecting(s) == 1
+        job = s.execute(select(Job).where(Job.type == "prospect")).scalar_one()
+        assert job.run_at == clock.now
+
+
+def test_the_run_hour_can_be_changed(account, clock, monkeypatch):
+    monkeypatch.setenv("PROSPECTING_RUN_HOUR", "11")
     get_settings.cache_clear()
-    run_jobs()
+    configure(account)  # 10:00 Madrid
+    with db.session_scope() as s:
+        assert P.schedule_prospecting(s) == 0
     clock.advance(hours=1)
     with db.session_scope() as s:
         assert P.schedule_prospecting(s) == 1
@@ -292,7 +313,7 @@ def test_scan_repeats_every_poll_interval(account, clock):
     run_jobs()
     with db.session_scope() as s:
         nxt = s.execute(select(Job).where(Job.type == "prospect_scan", Job.status == "pending")).scalar_one()
-        assert nxt.run_at == clock.now + timedelta(hours=3)
+        assert nxt.run_at == clock.now + timedelta(minutes=30)
 
 
 def test_no_pull_outside_allowed_hours(account, clock):
@@ -301,7 +322,7 @@ def test_no_pull_outside_allowed_hours(account, clock):
     with db.session_scope() as s:
         assert P.schedule_prospecting(s) == 1
         job = s.execute(select(Job).where(Job.type == "prospect")).scalar_one()
-        assert job.run_at == clock.now.replace(hour=6, minute=0) + timedelta(days=1)  # 08:00 Madrid
+        assert job.run_at == clock.now.replace(hour=7, minute=0) + timedelta(days=1)  # 09:00 Madrid tomorrow (the window opens at 08:00, the pull is not before 09:00)
     run_jobs()
     assert FakeCasafari.calls == []
 
@@ -420,9 +441,9 @@ def test_admin_line_pause_and_resume(account, client, clock):
     clock.advance(days=10)
     client.post(f"/admin/accounts/{account}/prospecting", data={"action": "resume"}, auth=ADMIN)
     p = pros(account)
-    assert p["enabled"] is True and p["paused_reason"] == "" and p["confirmed_at"] == clock.now.isoformat()  # ramp starts again
+    assert p["enabled"] is True and p["paused_reason"] == "" and p["confirmed_at"] == clock.now.isoformat()
     with db.session_scope() as s:
-        assert P.effective_cap(P.config_for(s.get(Account, account)), clock.now) == 3
+        assert P.effective_cap(P.config_for(s.get(Account, account)), clock.now) == 4  # no slow start unless the account asks for it
     assert client.post(f"/admin/accounts/{account}/prospecting", data={"action": "pause"}).status_code == 401
 
 

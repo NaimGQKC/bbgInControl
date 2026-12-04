@@ -39,13 +39,14 @@ from .models import Account, Event, Integration, Job, Lead, LlmTurn, Meeting, Me
 log = logging.getLogger("sparrow.prospecting")
 
 SOURCE = "casafari"
-RAMP = ((3, 3), (7, 5))  # (days since confirmed_at below which, daily cap): 3 a day for 3 days, 5 a day until day 7
+RAMP = ((3, 3), (7, 5))  # only with cfg["ramp"]=True: (days since confirmed_at below which, daily cap): 3 a day for 3 days, 5 a day until day 7
 OPT_OUT_WINDOW = 50  # the last N prospecting leads
 OPT_OUT_MAX_RATE = 0.15  # more than this share opted out -> pause
 OPT_OUT_MIN_SAMPLE = 10  # fewer leads than this say nothing yet (one "no" out of two is not a trend)
 QUALITY_OK = {"", "GREEN", "UNKNOWN", "NA"}  # "NA" is what Meta says about a number that has no rating yet  # Meta quality_rating of the agent's number; YELLOW, RED, FLAGGED... are not healthy
 MAX_PAGES_HARD = 4  # the Free plan's page depth (100 results); never more, whatever the settings say
-MAX_DAILY_CAP = 50
+MAX_DAILY_CAP = 250  # Meta's first messaging tier is 250 business-started conversations per day
+MAX_LOCATIONS = 12  # zones searched per account (each costs at least one page a day)
 MAX_LOOKBACK_DAYS = 89  # the API accepts at most 90 days back
 
 DEFAULTS = {
@@ -55,7 +56,7 @@ DEFAULTS = {
     "property_types": ["apartment", "house"],
     "min_price": None,
     "max_price": None,
-    "daily_cap": 10,
+    "daily_cap": None,  # None: every private seller found in the agent's zones (bounded by MAX_DAILY_CAP, the token budget and Meta's own limits)
     "operation": "sale",
     "since_days": 7,  # first run looks this far back; later runs start from the previous run's day
 }
@@ -65,6 +66,22 @@ GENERIC_NAMES = {"particular", "anunciante", "propietario", "propietaria", "due√
 
 
 # ---------------------------------------------------------------- pure helpers (also used by scripts/casafari_yield.py)
+
+def locations_for(cfg: dict) -> list[dict]:
+    """The CASAFARI places to search: cfg["locations"] = [{"id", "name"}], or the single older location_id/zone_name."""
+    out, seen = [], set()
+    for x in cfg.get("locations") or []:
+        try:
+            lid = int(x["id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if lid not in seen:
+            seen.add(lid)
+            out.append({"id": lid, "name": str(x.get("name") or "")})
+    if not out and cfg.get("location_id"):
+        out.append({"id": int(cfg["location_id"]), "name": str(cfg.get("zone_name") or "")})
+    return out[:MAX_LOCATIONS]
+
 
 def config_for(account: Account) -> dict:
     cfg = dict(DEFAULTS)
@@ -171,7 +188,7 @@ def expiry_date(today: date) -> date:
     return exp
 
 
-def to_lead(item: dict, cfg: dict, today: date) -> dict:
+def to_lead(item: dict, cfg: dict, today: date, zone: str = "") -> dict:
     """The standard lead dict for engine.ingest_lead, plus the `_source` facts (only what the lead needs)."""
     x = item["listing"]
     ptype = str(x.get("property_type") or "")
@@ -182,7 +199,7 @@ def to_lead(item: dict, cfg: dict, today: date) -> dict:
         "source": SOURCE,
         "source_ref": str(x.get("id") or ""),
         "listing_url": str(x.get("url") or ""),
-        "zone": cfg.get("zone_name") or "",
+        "zone": zone or cfg.get("zone_name") or "",
         "price": _num(x.get("price")),
         "property_type": PROPERTY_TYPE_ES.get(ptype, ptype),
         "_source": {
@@ -266,7 +283,7 @@ def why_not(account: Account, cfg: dict) -> str | None:
         return "fake_source_with_live_whatsapp"  # fixture numbers must never get real WhatsApps
     if not cfg.get("enabled"):
         return "disabled"
-    if not cfg.get("location_id"):
+    if not locations_for(cfg):
         return "no_location"
     if account.status != "live":
         return "account_not_live"
@@ -280,10 +297,10 @@ def why_not(account: Account, cfg: dict) -> str | None:
 
 
 def effective_cap(cfg: dict, now: datetime | None = None) -> int:
-    """The agent's daily cap, held down while the number is new to this: 3 a day for the first 3 days after the agent
-    confirmed (cfg["confirmed_at"]), 5 a day until day 7. Without confirmed_at (set by hand) there is no ramp."""
-    cap = max(0, min(int(cfg.get("daily_cap") or 0), MAX_DAILY_CAP))
-    raw = cfg.get("confirmed_at")
+    """The agent's daily cap (none = every seller found, up to MAX_DAILY_CAP). With cfg["ramp"] the number starts slowly:
+    3 a day for the first 3 days after cfg["confirmed_at"], 5 a day until day 7."""
+    cap = MAX_DAILY_CAP if cfg.get("daily_cap") in (None, "") else max(0, min(int(cfg.get("daily_cap") or 0), MAX_DAILY_CAP))
+    raw = cfg.get("confirmed_at") if cfg.get("ramp") else None  # the slow start is opt-in now (founder decision: every FSBO of the zones)
     if raw:
         try:
             days = ((now or utcnow()) - datetime.fromisoformat(str(raw)).replace(tzinfo=None)).days
@@ -357,8 +374,26 @@ def pause(s, account: Account, reason: str, *, tell_agent: bool) -> None:
         engine.alert_agent(s, account, T.AGENT_ACTION_REQUIRED, [L.agent_hi(account), PAUSE_TEXT_AGENT[reason][lang]])
 
 
+def tokens_spent_today(s, account: Account) -> int:
+    start = _local_midnight_utc(account, _local_today(account))
+    rows = s.execute(select(Event.data).where(Event.account_id == account.id, Event.name == "prospect_run", Event.at >= start)).scalars()
+    return sum(int((d or {}).get("tokens") or 0) for d in rows)
+
+
+def _pace_first_message(s, account: Account, lead: Lead, slot: datetime) -> datetime:
+    """Spread the first messages of a run: this lead's job goes to `slot` (inside the allowed hours); returns the next slot."""
+    when = next_allowed_time(account, slot, cold=True)
+    job = s.execute(select(Job).where(Job.dedupe_key == f"first:{lead.id}", Job.status == "pending")).scalar_one_or_none()
+    if job is not None:
+        job.run_at = when
+    return when + timedelta(seconds=max(0, int(get_settings().prospecting_send_interval_seconds)))
+
+
 def run_for_account(s, account: Account, *, client=None) -> dict:
-    """One prospecting run. Returns the counts it also logs as a `prospect_run` event (no phones or names in it)."""
+    """One prospecting run: every zone of the agent, every page up to the limits. Returns the counts it also logs as a
+    `prospect_run` event (no phones or names in it)."""
+    import time as _time
+
     from . import engine  # engine imports a lot; keep this module importable on its own
 
     cfg = config_for(account)
@@ -374,55 +409,90 @@ def run_for_account(s, account: Account, *, client=None) -> dict:
     since = _since(s, account, cfg, today)
     cap = effective_cap(cfg)
     room = cap - created_today(s, account)
-    counts = {"ran": True, "fetched": 0, "created": 0, "searches": 0, "skipped": Counter(), "since": since.isoformat(), "until": today.isoformat()}
+    locs = locations_for(cfg)
+    resume = cfg.get("resume_location_id")  # a run that stopped early (budget, error, cap) goes on from the zone it did not reach
+    if resume and any(l["id"] == resume for l in locs):
+        k = next(i for i, l in enumerate(locs) if l["id"] == resume)
+        locs = locs[k:] + locs[:k]
+    counts = {"ran": True, "fetched": 0, "created": 0, "searches": 0, "zones": len(locs), "skipped": Counter(), "since": since.isoformat(), "until": today.isoformat()}
     if room <= 0:
         counts["skipped"]["daily_cap_reached_before_fetch"] += 1
         return _finish(s, account, counts)
 
     cl = client or casafari.client()
-    max_pages = max(0, min(int(st.prospecting_max_pages_per_run), MAX_PAGES_HARD))
+    max_pages = max(1, min(int(st.prospecting_max_pages_per_run), MAX_PAGES_HARD))
+    budget = max(0, int(st.prospecting_daily_token_budget)) - tokens_spent_today(s, account)
     seen = _seen_for(s, account)
-    cursor = None
-    for _ in range(max_pages):
-        try:
-            page = cl.search(cfg["location_id"], since, until=today, operation=cfg.get("operation") or None, cursor=cursor)
-        except casafari.CasafariError as e:  # never retried by the queue: a retry would spend tokens again
-            counts["error"] = type(e).__name__
-            counts["error_status"] = e.status
-            log.warning("prospecting for account %s stopped: %s", account.id, e)
-            if e.status == 402:  # out of CASAFARI tokens: stop until the operator tops up and resumes
-                pause(s, account, "source_credit", tell_agent=False)
+    slot = utcnow() + timedelta(seconds=int(st.first_message_delay))
+    gap = max(0, int(st.casafari_min_interval_seconds))
+    left_behind, stop, reached = False, False, None  # `reached`: the zone where an early stop happened
+    for loc in locs:
+        if stop:
             break
-        counts["searches"] += 1
-        listings = page.get("listings") or []
-        counts["fetched"] += len(listings)
-        kept, skipped = filter_listings(listings, cfg, since, seen=seen)
-        counts["skipped"].update(skipped)
-        existing, dnc = _blocked_phones(s, account, [k["phone"] for k in kept])
-        for item in kept:
-            if item["phone"] in dnc:
-                counts["skipped"]["do_not_contact"] += 1
-                continue
-            if item["phone"] in existing:
-                counts["skipped"]["already_lead"] += 1
-                continue
+        reached = loc["id"]
+        cursor = None
+        for _ in range(max_pages):
+            if budget < casafari.TOKENS_PER_SEARCH:  # the day's budget is spent: stop here, tomorrow's run looks again from the same day
+                counts["budget_stop"] = True
+                left_behind = stop = True
+                break
+            if counts["searches"] and gap:
+                _time.sleep(gap)  # the Free plan allows 6 searches a minute
+            try:
+                page = cl.search(loc["id"], since, until=today, operation=cfg.get("operation") or None, cursor=cursor)
+            except casafari.CasafariError as e:  # never retried by the queue: a retry would spend tokens again
+                counts["error"] = type(e).__name__
+                counts["error_status"] = e.status
+                log.warning("prospecting for account %s stopped: %s", account.id, e)
+                if e.status == 402:  # out of CASAFARI tokens: stop until the operator tops up and resumes
+                    pause(s, account, "source_credit", tell_agent=False)
+                left_behind = stop = True
+                break
+            counts["searches"] += 1
+            budget -= casafari.TOKENS_PER_SEARCH
+            listings = page.get("listings") or []
+            counts["fetched"] += len(listings)
+            kept, skipped = filter_listings(listings, cfg, since, seen=seen)
+            counts["skipped"].update(skipped)
+            existing, dnc = _blocked_phones(s, account, [k["phone"] for k in kept])
+            for item in kept:
+                if item["phone"] in dnc:
+                    counts["skipped"]["do_not_contact"] += 1
+                    continue
+                if item["phone"] in existing:
+                    counts["skipped"]["already_lead"] += 1
+                    continue
+                if room <= 0:
+                    counts["skipped"]["daily_cap"] += 1
+                    continue
+                data = to_lead(item, cfg, today, loc["name"])
+                src = data.pop("_source")
+                lead, res = engine.ingest_lead(s, account, data)
+                if lead is None or res == "duplicate":
+                    counts["skipped"]["already_lead"] += 1
+                    continue
+                lead.facts = {**(lead.facts or {}), "_source": src}
+                slot = _pace_first_message(s, account, lead, slot)
+                counts["created"] += 1
+                room -= 1
+            cursor = page.get("next")
             if room <= 0:
-                counts["skipped"]["daily_cap"] += 1
-                continue
-            data = to_lead(item, cfg, today)
-            src = data.pop("_source")
-            lead, res = engine.ingest_lead(s, account, data)
-            if lead is None or res == "duplicate":
-                counts["skipped"]["already_lead"] += 1
-                continue
-            lead.facts = {**(lead.facts or {}), "_source": src}
-            counts["created"] += 1
-            room -= 1
-        cursor = page.get("next")
-        if not cursor or room <= 0:
-            break
-    # complete = we saw everything published in the window, so the next run can start from today
-    counts["complete"] = "error" not in counts and not cursor and not counts["skipped"].get("daily_cap")
+                left_behind = stop = True
+                break
+            if not cursor:
+                break
+        else:
+            left_behind = True  # the page limit stopped this zone before its last page
+        if cursor and not stop:
+            left_behind = True
+    # complete = we saw everything published in the window in every zone, so the next run can start from today
+    counts["complete"] = "error" not in counts and not left_behind and not counts["skipped"].get("daily_cap")
+    raw = dict((account.settings or {}).get("prospecting") or {})
+    if stop and reached:
+        raw["resume_location_id"] = reached
+    else:
+        raw.pop("resume_location_id", None)
+    account.settings = {**(account.settings or {}), "prospecting": raw}
     return _finish(s, account, counts)
 
 
@@ -440,23 +510,36 @@ def enabled_accounts(s) -> list[Account]:
     return [a for a in s.execute(select(Account).where(Account.status == "live")).scalars() if why_not(a, config_for(a)) is None]
 
 
+SCAN_EVERY = timedelta(minutes=30)  # cheap (no CASAFARI call): it only looks at whose daily pull is due
+
+
 def poll_interval() -> timedelta:
-    return timedelta(hours=max(1, int(get_settings().prospecting_poll_hours or 3)))
+    return SCAN_EVERY
+
+
+def _not_before_run_hour(account: Account, when_utc: datetime) -> datetime:
+    """The daily pull is never earlier than PROSPECTING_RUN_HOUR (local) on the day it runs."""
+    local = to_local(when_utc, account.timezone)
+    target = local.replace(hour=int(get_settings().prospecting_run_hour), minute=0, second=0, microsecond=0)
+    return to_utc_naive(target) if local < target else when_utc
 
 
 def schedule_prospecting(s) -> int:
-    """Queue a `prospect` job for each enabled account that is due: none pending, and the last run at least one poll
-    interval (PROSPECTING_POLL_HOURS) ago. The job runs at the account's next allowed hour. Returns how many were queued."""
+    """Queue ONE `prospect` job a day for each enabled account: at the run hour (09:00 local by default), or at the next
+    allowed time if that has passed, only if the account has not pulled yet today. Returns how many were queued."""
     if not get_settings().prospecting_enabled:
         return 0
-    n, now, poll = 0, utcnow(), poll_interval()
+    n, now = 0, utcnow()
     for a in enabled_accounts(s):
         if s.execute(select(Job.id).where(Job.type == "prospect", Job.account_id == a.id, Job.status.in_(("pending", "running")))).first():
             continue
+        local_now = to_local(now, a.timezone)
+        if local_now.hour < int(get_settings().prospecting_run_hour):
+            continue  # early morning: today's pull is due at the run hour
         last = s.execute(select(Event.at).where(Event.account_id == a.id, Event.name == "prospect_run").order_by(Event.at.desc(), Event.id.desc()).limit(1)).scalar_one_or_none()
-        if last and now - last < poll - timedelta(minutes=5):  # a little slack: the scan itself drifts by minutes
-            continue
-        run_at = next_allowed_time(a, now, cold=True)
+        if last and to_local(last, a.timezone).date() == local_now.date():
+            continue  # already pulled today
+        run_at = _not_before_run_hour(a, next_allowed_time(a, now, cold=True))
         key = f"prospect:{a.id}:{run_at:%Y-%m-%dT%H}"
         if s.execute(select(Job.id).where(Job.dedupe_key == key)).first() is None:
             jobs.schedule(s, "prospect", run_at, account_id=a.id, dedupe_key=key)
@@ -464,10 +547,50 @@ def schedule_prospecting(s) -> int:
     return n
 
 
+def apply_setup(s, account: Account, *, locations: list[dict], cold_body: str | None = None, daily_cap=None, acknowledged: bool = False) -> dict:
+    """Set prospecting up for an account from the ops console: the agent's zones (CASAFARI places) and her first message. The
+    agent must have accepted the risks (the operator confirms it, and the date is recorded as `ack_by`: operator). On if the
+    account is live, else it switches on at go-live. Never overrides a pause. Returns {"ok": True, ...} or {"ok": False, "error"}."""
+    from . import coldmsg, onboarding
+    from .web import ACK_TEXT_VERSION
+
+    if not acknowledged:
+        return {"ok": False, "error": "La agente tiene que aceptar los riesgos."}
+    locs = locations_for({"locations": locations})
+    if not locs:
+        return {"ok": False, "error": "Elige al menos una zona."}
+    old = dict((account.settings or {}).get("prospecting") or {})
+    lang = L.lead_lang(account)
+    body = (cold_body or old.get("cold_body") or coldmsg.default_body(lang)).strip()
+    problems, _ = coldmsg.validate(body)
+    if problems:
+        return {"ok": False, "error": "El primer mensaje no es v√°lido: " + ", ".join(problems)}
+    now_iso = utcnow().isoformat()
+    new = {**old, "locations": locs, "location_id": locs[0]["id"], "zone_name": ", ".join(l["name"] for l in locs if l["name"])[:200],
+           "daily_cap": daily_cap, "cold_body": body, "decided_at": old.get("decided_at") or now_iso, "ack_at": now_iso,
+           "ack_text_version": ACK_TEXT_VERSION, "ack_by": "operator"}
+    if body != old.get("cold_body"):
+        new["cold_version"] = int(old.get("cold_version") or 0) + 1
+        new["cold_template_status"] = "pending"
+    paused = bool(old.get("paused_reason"))
+    if paused:
+        new["enabled"] = False
+    elif account.status == "live":
+        new.update({"enabled": True, "enable_when_live": False, "confirmed_at": old.get("confirmed_at") or now_iso})
+    else:
+        new.update({"enabled": False, "enable_when_live": True})
+    account.settings = {**(account.settings or {}), "prospecting": new}
+    s.flush()
+    s.add(Event(name="prospecting_setup", account_id=account.id, data={"by": "operator", "zones": len(locs)}))
+    if new.get("cold_template_status") == "pending":
+        onboarding.submit_cold_template(s, account)  # no-op until WhatsApp is connected; connect submits it then
+    return {"ok": True, "enabled": bool(new.get("enabled")), "paused": paused, "zones": [l["name"] for l in locs]}
+
+
 @jobs.handler("prospect_scan")
 def job_prospect_scan(s, job):
     nxt = utcnow() + poll_interval()
-    jobs.schedule(s, "prospect_scan", nxt, dedupe_key=f"prospect_scan:{nxt:%Y-%m-%dT%H}")
+    jobs.schedule(s, "prospect_scan", nxt, dedupe_key=f"prospect_scan:{nxt:%Y-%m-%dT%H:%M}")
     if get_settings().prospecting_enabled:
         from . import quality  # fresh Meta quality rating of each agent's number, so the auto-pause sees it
         quality.refresh_prospecting_accounts(s, enabled_accounts(s))

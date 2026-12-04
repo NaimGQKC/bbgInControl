@@ -13,6 +13,8 @@ os.environ.update(
     FIRST_MESSAGE_DELAY="30",
     REPLY_DELAY="30",
     REPLY_MAX_DELAY="60",
+    PROSPECTING_SEND_INTERVAL_SECONDS="0",  # the tests that care about pacing set it themselves
+    CASAFARI_MIN_INTERVAL_SECONDS="0",
 )
 
 from app import db, engine, jobs, onboarding  # noqa: E402,F401

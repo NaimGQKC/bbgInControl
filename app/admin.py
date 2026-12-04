@@ -16,6 +16,7 @@ from .db import session_scope, utcnow
 from .engine import agent_wa, do_handoff, handle_inbound, ingest_lead, is_sandbox, log_event, sparrow_wa
 from .guards import normalize_phone
 from .models import Account, Event, Integration, Job, Lead, LlmTurn, Meeting, Message
+from . import casafari, coldmsg, lang as L
 from .web import templates as jinja
 from .whatsapp import WhatsAppError
 
@@ -313,6 +314,80 @@ def prospecting_page(msg: str = ""):
     flash = f"<p><b>{e(msg)}</b></p>" if msg else ""
     return HTMLResponse(f"<!doctype html><meta charset='utf-8'><title>Prospecting · Sparrow Ops</title><p><a href='/admin'>← Ops</a></p><h1>Prospecting</h1>{flash}"
                         f"<table border='1' cellpadding='6' cellspacing='0'>{head}{''.join(rows) or '<tr><td colspan=8>Ninguna cuenta</td></tr>'}</table>")
+
+
+@router.post("/accounts/{account_id}/meta_attach")
+def meta_attach(account_id: int, waba_id: str = Form(...), phone_number_id: str = Form(...)):
+    """Meta shows the agent as connected but we never got the signup code: link the existing connection with the app's own token."""
+    waba, pn = waba_id.strip(), phone_number_id.strip()
+    if not (waba.isdigit() and pn.isdigit()):
+        return _back(f"/admin/accounts/{account_id}", "Los identificadores de Meta son solo números")
+    token = get_settings().wa_token
+    if not token and get_settings().whatsapp_mode != "fake":
+        return _back(f"/admin/accounts/{account_id}", "Falta WA_TOKEN en Railway (el token del sistema de la app)")
+    with session_scope() as s:
+        acc = s.get(Account, account_id)
+        if not acc:
+            raise HTTPException(404)
+        res = onboarding.attach_existing(s, acc, waba_id=waba, phone_number_id=pn, token=token or "fake")
+        if not res.get("ok"):
+            return _back(f"/admin/accounts/{account_id}", res["error"])
+        log_event(s, "meta_attached_by_operator", acc.id, waba_id=waba, phone_number_id=pn)
+        return _back(f"/admin/accounts/{account_id}", "Conectado: plantillas enviadas a Meta")
+
+
+@router.get("/accounts/{account_id}/prospecting_setup", response_class=HTMLResponse)
+def prospecting_setup_page(request: Request, account_id: int, city: str = "", look: str = "", msg: str = ""):
+    """Prospecting for one agent: look up her zones in CASAFARI (free; the Free plan allows 10 different places a day), tick the right
+    place for each, and confirm she accepted the risks."""
+    with session_scope() as s:
+        acc = s.get(Account, account_id)
+        if not acc:
+            raise HTTPException(404)
+        cfg = prospecting.config_for(acc)
+        zones = [z.strip() for z in (acc.zones or "").split(",") if z.strip()]
+        found, error = [], ""
+        if look:
+            try:
+                cl = casafari.client()
+                for z in zones[:prospecting.MAX_LOCATIONS]:
+                    places = [p for p in (_place_for_admin(x) for x in cl.find_location(f"{z}, {city}".strip(", "))) if p][:6]
+                    found.append({"zone": z, "places": places})
+            except casafari.CasafariError as e:
+                error = str(e)
+        return jinja.TemplateResponse(request, "admin_prospecting_setup.html", {
+            "a": acc, "cfg": cfg, "zones": zones, "found": found, "error": error, "city": city or (acc.city or ""), "msg": msg,
+            "chosen": prospecting.locations_for(cfg), "default_body": coldmsg.default_body(L.lead_lang(acc)),
+            "enabled_global": get_settings().prospecting_enabled, "mode": get_settings().casafari_mode,
+            "budget": get_settings().prospecting_daily_token_budget, "run_hour": get_settings().prospecting_run_hour,
+        })
+
+
+def _place_for_admin(loc: dict) -> dict | None:
+    from .web import _place
+
+    return _place(loc)
+
+
+@router.post("/accounts/{account_id}/prospecting_setup")
+async def prospecting_setup_save(request: Request, account_id: int):
+    form = await request.form()
+    picked = []
+    for k, v in form.multi_items():
+        if k == "place" and "|" in str(v):
+            pid, name = str(v).split("|", 1)
+            if pid.isdigit():
+                picked.append({"id": int(pid), "name": name.strip()[:120]})
+    with session_scope() as s:
+        acc = s.get(Account, account_id)
+        if not acc:
+            raise HTTPException(404)
+        res = prospecting.apply_setup(s, acc, locations=picked, cold_body=str(form.get("cold_body") or "").strip() or None,
+                                      acknowledged=form.get("ack") == "on")
+        if not res["ok"]:
+            return _back(f"/admin/accounts/{account_id}/prospecting_setup", res["error"])
+        state = "en marcha" if res["enabled"] else ("en pausa (reanúdalo a mano)" if res["paused"] else "se encenderá al estar conectada y aprobada")
+        return _back("/admin/prospecting", f"Prospección guardada ({', '.join(res['zones'])}): {state}")
 
 
 @router.post("/accounts/{account_id}/prospecting")
