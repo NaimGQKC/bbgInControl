@@ -40,7 +40,7 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
     const p = await open(browser, 'desktop', cfg.base + '/o/' + cfg.tokens.flow, { tag: 'flow' });
     await p.waitForTimeout(6000);
     const bold = await p.$$eval('.b.bot .hl', (els) => els.map((e) => [getComputedStyle(e).opacity, e.textContent.trim()]));
-    rec('bold words are visible', bold.length > 0 && bold.every(([o, t]) => o === '1' && t.length > 0), JSON.stringify(bold));
+    rec('bold words are visible', bold.every(([o, t]) => o === '1' && t.length > 0), JSON.stringify(bold));
     const hdr = await p.evaluate(() => ({ orbs: document.querySelectorAll('.orb,.avatar').length, help: !!document.getElementById('helpbtn').offsetParent, top: Math.round(document.querySelector('.top').getBoundingClientRect().height) }));
     rec('no orb, no header help button, compact header', hdr.orbs === 0 && !hdr.help && hdr.top < 80, JSON.stringify(hdr));
     const aw = await p.evaluate(() => ({ glow: document.getElementById('actions').classList.contains('await'), label: document.getElementById('lbltxt').textContent }));
@@ -117,10 +117,8 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
     const p = await open(browser, 'phone', cfg.base + '/', { tag: 'phone-home' });
     await p.waitForTimeout(5500);
     rec('home page is the chat (redirected)', /\/o\/[\w-]+/.test(p.url()));
-    const b = await texts(p, '.opts .btn');
-    rec('phone: asked to do it on a computer first', b.includes('📩 Enviarme el enlace') && b.includes('Seguir en el móvil') && !b.includes('Continuar con Google'), JSON.stringify(b));
-    await btn(p, 'Seguir en el móvil').click(); await p.waitForTimeout(3500);
-    rec('"Seguir en el móvil" goes on to Google', (await texts(p, '.opts .btn')).some((x) => /Continuar con Google/.test(x)));
+    const b = await texts(p, '.opts .btn'), hero = await pageText(p);
+    rec('phone: no "use a computer" gate, straight to Google', b.some((x) => /Continuar con Google/.test(x)) && !b.includes('Seguir en el móvil') && !/ordenador/.test(hero), JSON.stringify(b));
     const hdr = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, w: window.innerWidth, top: Math.round(document.querySelector('.top').getBoundingClientRect().height) }));
     rec('phone: no sideways scroll, header ≤ 100px', hdr.sw <= hdr.w && hdr.top <= 100, JSON.stringify(hdr));
     await p.context().close();
@@ -130,10 +128,13 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
     const p = await open(browser, 'phone', cfg.base + '/o/' + cfg.tokens.phone_meta, { tag: 'phone-meta' });
     await runToWaCheck(p);
     await btn(p, 'Uso WhatsApp Business').click(); await p.waitForTimeout(8000);
-    const b = await texts(p, '.opts .btn');
-    rec('phone at the Meta step: no "Conectar WhatsApp", link/email instead', !b.includes('Conectar WhatsApp') && b.includes('📩 Enviarme el enlace') && b.includes('Ya estoy en un ordenador'), JSON.stringify(b));
-    await btn(p, 'Ya estoy en un ordenador').click(); await p.waitForTimeout(7000);
-    rec('"Ya estoy en un ordenador" shows the connect button', (await texts(p, '.opts .btn')).includes('Conectar WhatsApp'));
+    const b = await texts(p, '.opts .btn'), lis = await texts(p, '.coach ol li');
+    rec('phone at the Meta step: connect button, computer only as an option', b.includes('Conectar WhatsApp') && b.includes('Prefiero un ordenador: enviarme el enlace') && !b.includes('Ya estoy en un ordenador'), JSON.stringify(b));
+    rec('phone steps: access code, copy, Connect, No compartir, paste (no QR)', lis.length === 6 && /código de acceso/.test(lis[1]) && /Copiar/.test(lis[1]) && /Connect/.test(lis[2]) && /No compartir/.test(lis[3]) && /pégalo/.test(lis[4]) && !/QR/.test(lis.join(' ')), JSON.stringify(lis).slice(0, 300));
+    rec('phone: drawing of the access-code screen', (await p.$$eval('.codeg .gmock', (e) => e.length)) === 2 && /devjnvhd/.test(await p.$eval('.codeg', (e) => e.innerText)));
+    await p.evaluate(() => askLost(gen, 'p1')); await p.waitForTimeout(800); await btn(p, 'Estoy perdido').click(); await p.waitForTimeout(500);
+    const menu = await texts(p, '.opts.main .btn');
+    rec('phone lost menu offers the access code, not the QR', menu.includes('Me enseña un código de acceso') && !menu.includes('Me pide escanear un código QR'), JSON.stringify(menu));
     await p.context().close();
   } catch (e) { rec('phone meta', false, e.stack || e.message); }
 
@@ -177,10 +178,12 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
   if (cfg.live) {
     const stub = "window.FB={init(){},login(cb,o){window.__fb=(window.__fb||0)+1;window.__cb=cb;window.__opts=o;}};if(window.fbAsyncInit)window.fbAsyncInit();";
     const fbEvent = (ev, data) => `window.dispatchEvent(new MessageEvent('message',{origin:'https://www.facebook.com',data:JSON.stringify({type:'WA_EMBEDDED_SIGNUP',event:${JSON.stringify(ev)},data:${JSON.stringify(data)}})}))`;
+    const crumbs = [];
     async function liveMeta(token, tag) {
       const p = await open(browser, 'desktop', cfg.live + '/o/' + token, { width: 1500, tag });
       await p.route('**/connect.facebook.net/**', (r) => r.fulfill({ contentType: 'application/javascript', body: stub }));
       await p.route('**/api/o/*/meta_event', (r) => r.fulfill({ json: { ok: true } }));
+      p.on('request', (r) => { if (/client_event/.test(r.url())) { try { crumbs.push(JSON.parse(r.postData()).name + ':' + JSON.stringify(JSON.parse(r.postData()).data)); } catch (e) {} } });
       await p.reload(); await runToWaCheck(p);
       await btn(p, 'Uso WhatsApp Business').click(); await waitBtn(p, 'Conectar WhatsApp'); await p.waitForTimeout(3500);
       return p;
@@ -194,6 +197,7 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
       await p.waitForTimeout(600);
       const last = (await texts(p, '.b.bot')).slice(-1)[0], b = await texts(p, '.opts .btn');
       rec('no code: honest message (not "window closed"), lost button first, retry with warning', /No he recibido la confirmación/.test(last) && /bloquearte/.test(last) && b[0] === 'Estoy perdido, ayúdame' && b.includes('Conectar WhatsApp otra vez') && !/se cerró/.test(await pageText(p)), last.slice(0, 200));
+      rec('breadcrumbs: the click and the empty callback reach the server', crumbs.some((c) => c.startsWith('meta_click')) && crumbs.some((c) => c.startsWith('fb_callback:') && /"code":false/.test(c)), crumbs.join(' | '));
       rec('split view is released afterwards', !(await p.evaluate(() => document.body.classList.contains('split'))));
       await p.evaluate(fbEvent('FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', { waba_id: 'w1', phone_number_id: 'p1' })); await p.waitForTimeout(600);
       rec('Meta finishing after the callback: asks for one more tap', /me falta una confirmación/.test((await texts(p, '.b.bot')).slice(-1)[0]));

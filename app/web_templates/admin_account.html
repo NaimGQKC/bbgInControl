@@ -77,5 +77,13 @@
     {% else %}<tr><td class="muted">Ninguno</td></tr>{% endfor %}
     </table>
   </div>
+  <div class="card">
+    <h2>Últimos eventos <span class="small muted">(qué vio la página y qué dijo Meta al conectar)</span></h2>
+    <table><tr><th>Hora (UTC)</th><th>Evento</th><th>Datos</th></tr>
+    {% for e in events %}
+      <tr><td class="small muted">{{ e.at.strftime('%d/%m %H:%M:%S') }}</td><td class="small">{{ e.name }}</td><td class="small">{{ e.data }}</td></tr>
+    {% else %}<tr><td class="muted" colspan="3">Ninguno</td></tr>{% endfor %}
+    </table>
+  </div>
 </div>
 {% endblock %}

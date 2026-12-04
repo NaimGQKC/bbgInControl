@@ -80,8 +80,9 @@ def account_page(request: Request, account_id: int, msg: str = ""):
                 tpl_status = agent_wa(s, acc).list_templates()
             except Exception as e:  # the console must still open if Meta is down
                 tpl_error = str(e)
+        events = s.execute(select(Event).where(Event.account_id == acc.id).order_by(Event.id.desc()).limit(40)).scalars().all()
         return jinja.TemplateResponse(request, "admin_account.html", {
-            "a": acc, "leads": leads, "integ": integ, "tpl_status": tpl_status, "tpl_error": tpl_error, "msg": msg,
+            "events": events, "a": acc, "leads": leads, "integ": integ, "tpl_status": tpl_status, "tpl_error": tpl_error, "msg": msg,
             "base_url": get_settings().base_url, "agent_templates": T.AGENT_TEMPLATES,
             "prospecting": prospecting_line(s, acc),
         })
