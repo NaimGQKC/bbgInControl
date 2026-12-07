@@ -50,11 +50,12 @@ def dashboard(request: Request, msg: str = ""):
         leads = s.execute(select(Lead).order_by(Lead.updated_at.desc()).limit(50)).scalars().all()
         counts = Counter(dict(s.execute(select(Event.name, func.count()).group_by(Event.name)).all()))
         meetings = s.execute(select(Meeting).order_by(Meeting.start.desc()).limit(20)).scalars().all()
+        meta_notices = s.execute(select(Event).where(Event.name.like("webhook_%")).order_by(Event.id.desc()).limit(25)).scalars().all()
         failed_jobs = s.execute(select(Job).where(Job.status == "failed").order_by(Job.id.desc()).limit(10)).scalars().all()
         help_requests = s.execute(select(Event).where(Event.name == "onboarding_help_requested").order_by(Event.id.desc()).limit(10)).scalars().all()
         return jinja.TemplateResponse(request, "admin_dashboard.html", {
             "accounts": accounts, "leads": leads, "funnel": [(n, counts.get(n, 0)) for n in FUNNEL],
-            "meetings": meetings, "failed_jobs": failed_jobs, "help_requests": help_requests, "msg": msg, "base_url": get_settings().base_url,
+            "meetings": meetings, "meta_notices": meta_notices, "failed_jobs": failed_jobs, "help_requests": help_requests, "msg": msg, "base_url": get_settings().base_url,
         })
 
 
@@ -317,14 +318,27 @@ def prospecting_page(msg: str = ""):
 
 
 @router.post("/accounts/{account_id}/meta_attach")
-def meta_attach(account_id: int, waba_id: str = Form(...), phone_number_id: str = Form(...)):
+def meta_attach(account_id: int, waba_id: str = Form(...), phone_number_id: str = Form("")):
     """Meta shows the agent as connected but we never got the signup code: link the existing connection with the app's own token."""
     waba, pn = waba_id.strip(), phone_number_id.strip()
-    if not (waba.isdigit() and pn.isdigit()):
+    if not waba.isdigit() or (pn and not pn.isdigit()):
         return _back(f"/admin/accounts/{account_id}", "Los identificadores de Meta son solo números")
     token = get_settings().wa_token
     if not token and get_settings().whatsapp_mode != "fake":
         return _back(f"/admin/accounts/{account_id}", "Falta WA_TOKEN en Railway (el token del sistema de la app)")
+    if not pn:  # only the account id is known: ask Meta for its phone number
+        if get_settings().whatsapp_mode == "fake":
+            pn = "999000111"
+        else:
+            from .whatsapp import WhatsAppError, list_phone_numbers
+
+            try:
+                numbers = list_phone_numbers(waba, token)
+            except WhatsAppError as e:
+                return _back(f"/admin/accounts/{account_id}", f"Meta no deja ver esa cuenta con este token: {e}")
+            if len(numbers) != 1:
+                return _back(f"/admin/accounts/{account_id}", f"Esa cuenta tiene {len(numbers)} números: indica el ID del número")
+            pn = str(numbers[0]["id"])
     with session_scope() as s:
         acc = s.get(Account, account_id)
         if not acc:

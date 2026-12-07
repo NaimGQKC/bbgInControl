@@ -88,7 +88,7 @@ def e2e_results(tmp_path_factory):
     try:
         tokens = {k: _new_account(fport, fenv) for k in ("flow", "phone_meta", "paste")}
         tokens.update({"lang_en": _new_account(fport, fenv, google=False), "lang_fr": _new_account(fport, fenv, google=False)})
-        tokens.update({k: _new_account(lport, lenv) for k in ("live1", "live2", "live3")})
+        tokens.update({k: _new_account(lport, lenv) for k in ("live1", "live2", "live3", "live4")})
         cfg = {"base": f"http://127.0.0.1:{fport}", "live": f"http://127.0.0.1:{lport}", "tokens": tokens}
         run = subprocess.run([node, str(SCRIPT), json.dumps(cfg)], env=nenv, capture_output=True, text=True, timeout=420)
         out = {}
@@ -122,7 +122,7 @@ EXPECTED = [
     "breadcrumbs: the click and the empty callback reach the server", "split view is released afterwards", "Meta finishing after the callback: asks for one more tap",
     "QR step reported by Meta: tip, the drawings, and \"No compartir\" for the history", "Meta finished: waiting notice with the time", "connecting: waiting notice, nothing sent twice",
     "the code and the WhatsApp account are sent to the server once", "server error: plain message, no \"arriba\", help instead",
-    "after 3 tries in a row, Meta is not opened again (it would block them)", "no JavaScript errors anywhere",
+    "after 3 tries in a row, Meta is not opened again (it would block them)", "Meta coming back as a full page with ?code=: connects from it and cleans the address", "no JavaScript errors anywhere",
 ]
 
 

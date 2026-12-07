@@ -46,6 +46,15 @@
   </div>
 
   <div class="card">
+    <h2>Últimos avisos de Meta <span class="small muted">(webhooks: cuentas conectadas, calidad, sincronizaciones…)</span></h2>
+    <table><tr><th>Hora (UTC)</th><th>Aviso</th><th>Cuenta</th><th>Datos</th></tr>
+    {% for e in meta_notices %}
+      <tr><td class="small muted">{{ e.at.strftime('%d/%m %H:%M:%S') }}</td><td class="small">{{ e.name }}</td><td class="small">{{ e.account_id or '—' }}</td><td class="small">{{ e.data }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">Ninguno</td></tr>{% endfor %}
+    </table>
+  </div>
+
+  <div class="card">
     <h2>Leads recientes</h2>
     <table><tr><th>Lead</th><th>Agente</th><th>Estado</th><th>Flags</th><th>Actualizado</th></tr>
     {% for l in leads %}

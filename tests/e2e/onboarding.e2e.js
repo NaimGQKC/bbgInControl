@@ -225,6 +225,15 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
     } catch (e) { rec('live: with code', false, e.stack || e.message); }
 
     try {
+      const p = await liveMeta(cfg.tokens.live4, 'live-redirect');
+      let posted = null;
+      await p.route('**/api/o/*/meta', (r) => { posted = JSON.parse(r.request().postData() || '{}'); r.fulfill({ json: { ok: false, error: 'No hemos podido terminar la conexión con WhatsApp. Vuelve a intentarlo.' } }); });
+      await p.goto(cfg.live + '/o/' + cfg.tokens.live4 + '?code=abc123'); await p.waitForTimeout(3500);
+      rec('Meta coming back as a full page with ?code=: connects from it and cleans the address', !!posted && posted.code === 'abc123' && !/code=/.test(p.url()), JSON.stringify(posted) + ' ' + p.url());
+      await p.context().close();
+    } catch (e) { rec('Meta coming back as a full page with ?code=: connects from it and cleans the address', false, e.stack || e.message); }
+
+    try {
       const p = await liveMeta(cfg.tokens.live3, 'live-cooldown');
       for (let i = 0; i < 3; i++) {
         await btn(p, i === 0 ? 'Conectar WhatsApp' : 'Conectar WhatsApp otra vez').click(); await p.waitForTimeout(300);

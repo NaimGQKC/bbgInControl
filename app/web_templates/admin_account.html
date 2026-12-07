@@ -40,7 +40,7 @@
       <p class="small muted">Solo si en Meta sale conectada pero aquí pone «meta: no». Usa el token del sistema de la app (<code>WA_TOKEN</code>); no guarda nada si Meta no responde por ese número.</p>
       <form method="post" action="/admin/accounts/{{ a.id }}/meta_attach" style="display:grid; gap:8px">
         <input name="waba_id" placeholder="ID de la cuenta de WhatsApp Business (solo números)" required>
-        <input name="phone_number_id" placeholder="ID del número de teléfono (solo números)" required>
+        <input name="phone_number_id" placeholder="ID del número de teléfono (opcional: si falta lo busco yo)">
         <button class="btn secondary">Conectar</button>
       </form>
     </div>
