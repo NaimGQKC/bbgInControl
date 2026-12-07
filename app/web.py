@@ -520,8 +520,8 @@ async def api_step(token: str, request: Request):
 @router.post("/api/o/{token}/meta")
 async def api_meta(token: str, request: Request):
     data = await request.json()
-    code, waba_id, pnid = data.get("code"), data.get("waba_id"), data.get("phone_number_id")
-    if not (code and waba_id):
+    code, waba_id, pnid = data.get("code"), data.get("waba_id") or "", data.get("phone_number_id")
+    if not code:  # the account id may be missing (full-page login): the server finds it from the token
         return JSONResponse({"ok": False, "error": "Faltan datos de Meta. Vuelve a intentarlo."}, 400)
     with session_scope() as s:
         acc = _account_by_token(s, token)
@@ -552,7 +552,7 @@ async def api_meta_event(token: str, request: Request):
     return {"ok": True}
 
 
-CLIENT_EVENTS = {"meta_click", "fb_callback", "fb_finish", "finish_result", "page_visible"}
+CLIENT_EVENTS = {"meta_click", "fb_callback", "fb_finish", "finish_result", "page_visible", "redirect_return"}
 
 
 @router.post("/api/o/{token}/client_event")

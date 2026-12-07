@@ -163,7 +163,10 @@ def _process(s, payload: dict) -> None:
                 _refresh_quality_for_waba(s, str(entry.get("id") or ""))
                 continue
             if field not in ("messages", "smb_message_echoes"):
-                s.add(Event(name=f"webhook_{field}", data={"phone_number_id": pnid}))
+                waba = str(entry.get("id") or "")
+                known = s.execute(select(Integration).where(Integration.provider == "meta")).scalars().all()
+                mine = next((i.account_id for i in known if waba and (i.external or {}).get("waba_id") == waba), None)
+                s.add(Event(name=f"webhook_{field}", account_id=mine, data={"phone_number_id": pnid, "waba_id": waba[:30], "event": str(value.get("event") or "")[:60]}))
                 continue
             if pnid and pnid == st.sparrow_phone_number_id:
                 for m in value.get("messages", []):

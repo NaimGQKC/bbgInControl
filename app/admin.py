@@ -50,11 +50,12 @@ def dashboard(request: Request, msg: str = ""):
         leads = s.execute(select(Lead).order_by(Lead.updated_at.desc()).limit(50)).scalars().all()
         counts = Counter(dict(s.execute(select(Event.name, func.count()).group_by(Event.name)).all()))
         meetings = s.execute(select(Meeting).order_by(Meeting.start.desc()).limit(20)).scalars().all()
+        meta_notices = s.execute(select(Event).where(Event.name.like("webhook_%")).order_by(Event.id.desc()).limit(25)).scalars().all()
         failed_jobs = s.execute(select(Job).where(Job.status == "failed").order_by(Job.id.desc()).limit(10)).scalars().all()
         help_requests = s.execute(select(Event).where(Event.name == "onboarding_help_requested").order_by(Event.id.desc()).limit(10)).scalars().all()
         return jinja.TemplateResponse(request, "admin_dashboard.html", {
             "accounts": accounts, "leads": leads, "funnel": [(n, counts.get(n, 0)) for n in FUNNEL],
-            "meetings": meetings, "failed_jobs": failed_jobs, "help_requests": help_requests, "msg": msg, "base_url": get_settings().base_url,
+            "meetings": meetings, "meta_notices": meta_notices, "failed_jobs": failed_jobs, "help_requests": help_requests, "msg": msg, "base_url": get_settings().base_url,
         })
 
 
@@ -317,23 +318,59 @@ def prospecting_page(msg: str = ""):
 
 
 @router.post("/accounts/{account_id}/meta_attach")
-def meta_attach(account_id: int, waba_id: str = Form(...), phone_number_id: str = Form(...)):
+def meta_attach(account_id: int, waba_id: str = Form(...), phone_number_id: str = Form("")):
     """Meta shows the agent as connected but we never got the signup code: link the existing connection with the app's own token."""
-    waba, pn = waba_id.strip(), phone_number_id.strip()
-    if not (waba.isdigit() and pn.isdigit()):
-        return _back(f"/admin/accounts/{account_id}", "Los identificadores de Meta son solo números")
-    token = get_settings().wa_token
+    return _attach(account_id, waba_id.strip(), phone_number_id.strip(), f"/admin/accounts/{account_id}")
+
+
+def _attach(account_id: int, waba: str, pn: str, back: str):
+    if not waba.isdigit() or (pn and not pn.isdigit()):
+        return _back(back, "Los identificadores de Meta son solo números")
+    token = get_settings().wa_token or get_settings().sparrow_wa_token
     if not token and get_settings().whatsapp_mode != "fake":
-        return _back(f"/admin/accounts/{account_id}", "Falta WA_TOKEN en Railway (el token del sistema de la app)")
+        return _back(back, "Falta WA_TOKEN en Railway (el token del sistema de la app)")
+    if not pn:  # only the account id is known: ask Meta for its phone number
+        if get_settings().whatsapp_mode == "fake":
+            pn = "999000111"
+        else:
+            from .whatsapp import WhatsAppError, list_phone_numbers
+
+            try:
+                numbers = list_phone_numbers(waba, token)
+            except WhatsAppError as e:
+                return _back(back, f"Meta no deja ver esa cuenta con este token: {e}")
+            if len(numbers) != 1:
+                return _back(back, f"Esa cuenta tiene {len(numbers)} números: indica el ID del número")
+            pn = str(numbers[0]["id"])
     with session_scope() as s:
         acc = s.get(Account, account_id)
         if not acc:
             raise HTTPException(404)
         res = onboarding.attach_existing(s, acc, waba_id=waba, phone_number_id=pn, token=token or "fake")
         if not res.get("ok"):
-            return _back(f"/admin/accounts/{account_id}", res["error"])
+            return _back(back, res["error"])
         log_event(s, "meta_attached_by_operator", acc.id, waba_id=waba, phone_number_id=pn)
-        return _back(f"/admin/accounts/{account_id}", "Conectado: plantillas enviadas a Meta")
+        return _back(back, "Conectado: plantillas enviadas a Meta")
+
+
+@router.get("/meta_scan", response_class=HTMLResponse)
+def meta_scan_page(request: Request, msg: str = ""):
+    """Read-only: ask Meta who is connected to Sparrow, and match each WhatsApp account with our agents."""
+    from . import metascan
+
+    result = metascan.scan()
+    with session_scope() as s:
+        linked = {}
+        for integ in s.execute(select(Integration).where(Integration.provider == "meta")).scalars():
+            linked[str((integ.external or {}).get("waba_id", ""))] = integ.account_id
+        free = [a for a in s.execute(select(Account).order_by(Account.id.desc())).scalars() if a.id not in set(linked.values()) and a.agent_name]
+        candidates = [{"id": a.id, "label": f"#{a.id} {a.agent_name} · {a.agency or ''} · {a.status}/{a.onboarding_step}"} for a in free[:40]]
+    return jinja.TemplateResponse(request, "admin_meta_scan.html", {"r": result, "linked": linked, "candidates": candidates, "msg": msg})
+
+
+@router.post("/meta_scan/attach")
+def meta_scan_attach(account_id: int = Form(...), waba_id: str = Form(...), phone_number_id: str = Form("")):
+    return _attach(account_id, waba_id.strip(), phone_number_id.strip(), "/admin/meta_scan")
 
 
 @router.get("/accounts/{account_id}/prospecting_setup", response_class=HTMLResponse)

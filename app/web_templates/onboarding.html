@@ -1255,6 +1255,13 @@ function launchSignup(el) {
 // ---- static texts and the language switch
 document.documentElement.lang = LANG;
 document.getElementById("subtitle").textContent = tr("Asistente IA de Sparrow");
+(function returnFromMeta() {  // Meta's login may come back as a full page (?code=… or #code=…) instead of a window message: finish the connection from it
+  const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.replace(/^#/, "")), code = q.get("code") || h.get("code");
+  if (!code || FAKE || state.step !== "whatsapp") return;
+  track("redirect_return", { mobile: isMobile });
+  history.replaceState(null, "", location.pathname + (q.get("lang") ? "?lang=" + encodeURIComponent(q.get("lang")) : ""));  // the code is single-use: never leave it in the address bar
+  window.__metaReturn = code;
+})();
 document.getElementById("helpbtn").textContent = tr("Hablar con una persona");
 document.getElementById("mydata").textContent = tr("Mis datos");
 document.getElementById("askbtn").textContent = tr("Preguntar algo");
@@ -1264,6 +1271,6 @@ for (const code of ["es", "en", "fr"]) {
   b.onclick = () => { try { document.cookie = `lang=${code};path=/;max-age=31536000;samesite=lax`; } catch (e) {} const u = new URL(location.href); u.searchParams.set("lang", code); location.href = u.toString(); };
   document.getElementById("langs").appendChild(b);
 }
-render();
+if (window.__metaReturn) { const c = window.__metaReturn; window.__metaReturn = null; render().then(() => {}); finishSignup(c); } else render();
 </script>
 {% endblock %}

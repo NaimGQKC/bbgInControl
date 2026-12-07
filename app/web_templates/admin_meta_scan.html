@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Meta · Sparrow Ops{% endblock %}
+{% block body %}
+<div class="wrap">
+  <p><a href="/admin">← Ops</a></p>
+  <h1>¿Quién está conectado en Meta?</h1>
+  <p class="small muted">Solo lectura: le pregunto a Meta directamente. Si una agente sale conectada aquí pero «meta: no» en su ficha, elige su cuenta y conéctala.</p>
+  {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+
+  <div class="card">
+    <h2>Comprobaciones</h2>
+    <table><tr><th></th><th>Qué</th><th>Respuesta de Meta</th></tr>
+    {% for st in r.steps %}<tr><td>{{ "✅" if st.ok else "❌" }}</td><td class="small">{{ st.name }}</td><td class="small">{{ st.detail }}</td></tr>{% endfor %}
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Cuentas de WhatsApp Business que Sparrow puede ver</h2>
+    <table><tr><th>Cuenta</th><th>Números</th><th>Avisos de Meta llegan</th><th>En Sparrow</th></tr>
+    {% for w in r.wabas %}
+      <tr>
+        <td class="small">{{ w.name or "(sin nombre)" }}<br><code>{{ w.id }}</code> {{ w.review }} {{ w.ownership }}</td>
+        <td class="small">{% for p in w.phones %}{{ p.display }} · {{ p.name }}<br><code>{{ p.id }}</code>{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td>
+        <td class="small">{% if w.subscribed is none %}?{% elif w.subscribed %}sí{% else %}<b>NO</b>{% endif %}</td>
+        <td class="small">
+          {% if linked.get(w.id) %}<span class="pill ok">cuenta #{{ linked[w.id] }}</span>
+          {% else %}
+          <form method="post" action="/admin/meta_scan/attach" style="display:grid; gap:6px">
+            <input type="hidden" name="waba_id" value="{{ w.id }}">
+            {% if w.phones|length == 1 %}<input type="hidden" name="phone_number_id" value="{{ w.phones[0].id }}">{% endif %}
+            <select name="account_id" required>{% for c in candidates %}<option value="{{ c.id }}">{{ c.label }}</option>{% endfor %}</select>
+            <button class="btn secondary">Conectar a esta agente</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}<tr><td colspan="4" class="muted">Ninguna. Mira las comprobaciones de arriba para ver por qué.</td></tr>{% endfor %}
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Negocios que han conectado la app</h2>
+    <table><tr><th>Nombre</th><th>ID</th></tr>
+    {% for b in r.businesses %}<tr><td class="small">{{ b.name }}</td><td class="small"><code>{{ b.id }}</code></td></tr>{% else %}<tr><td colspan="2" class="muted">Ninguno</td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

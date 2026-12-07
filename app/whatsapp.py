@@ -134,6 +134,17 @@ def exchange_code_for_token(code: str) -> str:
     return _check(r)["access_token"]
 
 
+def waba_ids_from_token(token: str) -> list[str]:
+    """The WhatsApp Business accounts this token was granted (debug_token, granular scopes)."""
+    s = get_settings()
+    data = _check(httpx.get(_graph("debug_token"), params={"input_token": token, "access_token": f"{s.meta_app_id}|{s.meta_app_secret}"}, timeout=20)).get("data", {})
+    ids: list[str] = []
+    for g in data.get("granular_scopes") or []:
+        if str(g.get("scope", "")).startswith("whatsapp_business"):
+            ids += [str(x) for x in (g.get("target_ids") or [])]
+    return list(dict.fromkeys(ids))
+
+
 def subscribe_app_to_waba(waba_id: str, token: str) -> dict:
     """Makes Meta send this WABA's webhooks to our app."""
     return _check(httpx.post(_graph(f"{waba_id}/subscribed_apps"), headers={"Authorization": f"Bearer {token}"}, timeout=20))

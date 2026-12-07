@@ -20,6 +20,7 @@ from .whatsapp import (
     list_phone_numbers,
     subscribe_app_to_waba,
     sync_smb_app_data,
+    waba_ids_from_token,
 )
 
 log = logging.getLogger("sparrow.onboarding")
@@ -346,10 +347,16 @@ def connect_meta(s, account: Account, *, code: str, waba_id: str, phone_number_i
     st = get_settings()
     if st.whatsapp_mode == "fake":
         token = "fake-token"
+        waba_id = waba_id or "fake-waba"
         phone_number_id = phone_number_id or f"fake-phone-{account.id}"
         wa = FakeWhatsApp(phone_number_id=phone_number_id, waba_id=waba_id)
     else:
         token = exchange_code_for_token(code)
+        if not waba_id:  # the page came back from a full-page login: only the code arrives, Meta's window never told us which account
+            ids = waba_ids_from_token(token)
+            if len(ids) != 1:
+                raise WhatsAppError("No he podido saber qué cuenta de WhatsApp Business has conectado.")
+            waba_id = ids[0]
         if not phone_number_id:
             phone_number_id = _pick_phone_number(list_phone_numbers(waba_id, token), account)
         wa = WhatsAppClient(token, phone_number_id, waba_id)
