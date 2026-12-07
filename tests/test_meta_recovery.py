@@ -128,3 +128,58 @@ def test_attach_asks_for_the_number_when_the_account_has_several(client, account
     assert "2" in r.headers["location"] and "meros" in r.headers["location"]
     with db.session_scope() as s:
         assert "meta" not in onboarding.integrations_status(s, s.get(Account, account))
+
+
+# ---------------------------------------------------------------- ask Meta who is connected (read-only scan) and link them
+
+def test_scan_page_lists_meta_accounts_and_links_one(client, account):
+    drop_meta(account)
+    page = client.get("/admin/meta_scan", auth=ADMIN)
+    assert page.status_code == 200 and "123456789" in page.text and "Conectar a esta agente" in page.text
+    r = client.post("/admin/meta_scan/attach", data={"account_id": account, "waba_id": "123456789", "phone_number_id": "555000111"}, auth=ADMIN, follow_redirects=False)
+    assert r.status_code == 303 and "Conectado" in r.headers["location"]
+    with db.session_scope() as s:
+        assert onboarding.integrations_status(s, s.get(Account, account))["meta"]["status"] == "active"
+    assert f"cuenta #{account}" in client.get("/admin/meta_scan", auth=ADMIN).text  # now shown as already linked
+
+
+class _R:
+    def __init__(self, data, status=200):
+        self._d, self.status_code, self.text = data, status, ""
+
+    def json(self):
+        return self._d
+
+
+def test_live_scan_asks_each_question_and_keeps_going_after_a_refusal(monkeypatch):
+    from app import metascan
+
+    monkeypatch.setenv("WHATSAPP_MODE", "live")
+    monkeypatch.setenv("META_APP_ID", "app1")
+    monkeypatch.setenv("META_APP_SECRET", "sec")
+    monkeypatch.setenv("WA_TOKEN", "sys")
+    get_settings.cache_clear()
+    asked = []
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        path = url.split("/v23.0/")[1]
+        asked.append(path)
+        if path == "app1/connected_client_businesses":
+            return _R({"error": {"message": "(#200) no permission", "code": 200}}, 403)  # one refusal must not stop the rest
+        if path == "app1/subscriptions":
+            return _R({"data": [{"object": "whatsapp_business_account", "callback_url": "https://x/webhooks/meta", "fields": [{"name": "messages"}]}]})
+        if path == "debug_token":
+            return _R({"data": {"is_valid": True, "scopes": ["whatsapp_business_management"], "granular_scopes": [{"scope": "business_management", "target_ids": ["b1"]}]}})
+        if path == "b1/client_whatsapp_business_accounts":
+            return _R({"data": [{"id": "777", "name": "Cliente", "account_review_status": "APPROVED", "ownership_type": "CLIENT_OWNED", "subscribed_apps": [{"id": "app1"}]}]})
+        if path == "777/phone_numbers":
+            return _R({"data": [{"id": "p1", "display_phone_number": "+34 600 000 000", "verified_name": "Cliente"}]})
+        return _R({"error": {"message": "unexpected " + path}}, 400)
+
+    monkeypatch.setattr(metascan.httpx, "get", fake_get)
+    res = metascan.scan()
+    assert [w["id"] for w in res["wabas"]] == ["777"] and res["wabas"][0]["subscribed"] is True and res["wabas"][0]["phones"][0]["id"] == "p1"
+    assert res["webhook"]["fields"] == ["messages"]
+    assert any(not st["ok"] and "no permission" in st["detail"] for st in res["steps"])
+    assert "777/phone_numbers" in asked
+    assert not any("sec" in str(st) for st in res["steps"])  # no secret in what the page shows
