@@ -183,3 +183,14 @@ def test_live_scan_asks_each_question_and_keeps_going_after_a_refusal(monkeypatc
     assert any(not st["ok"] and "no permission" in st["detail"] for st in res["steps"])
     assert "777/phone_numbers" in asked
     assert not any("sec" in str(st) for st in res["steps"])  # no secret in what the page shows
+
+
+def test_scan_page_shows_stored_meta_notices_without_chat_messages(client, account):
+    from app.models import WebhookEvent
+
+    with db.session_scope() as s:
+        s.add(WebhookEvent(provider="meta", external_id="a", payload={"entry": [{"id": "888", "changes": [{"field": "account_update", "value": {"event": "PARTNER_ADDED"}}]}]}))
+        s.add(WebhookEvent(provider="meta", external_id="b", payload={"entry": [{"id": "999", "changes": [{"field": "messages", "value": {"messages": [{"id": "m"}], "metadata": {"phone_number_id": "p"}}}]}]}))
+    page = client.get("/admin/meta_scan", auth=ADMIN).text
+    assert "PARTNER_ADDED" in page and "888" in page and "sin conectar" in page
+    assert "999" not in page

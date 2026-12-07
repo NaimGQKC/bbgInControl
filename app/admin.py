@@ -365,7 +365,26 @@ def meta_scan_page(request: Request, msg: str = ""):
             linked[str((integ.external or {}).get("waba_id", ""))] = integ.account_id
         free = [a for a in s.execute(select(Account).order_by(Account.id.desc())).scalars() if a.id not in set(linked.values()) and a.agent_name]
         candidates = [{"id": a.id, "label": f"#{a.id} {a.agent_name} · {a.agency or ''} · {a.status}/{a.onboarding_step}"} for a in free[:40]]
-    return jinja.TemplateResponse(request, "admin_meta_scan.html", {"r": result, "linked": linked, "candidates": candidates, "msg": msg})
+        stored = _stored_meta_notices(s)
+    return jinja.TemplateResponse(request, "admin_meta_scan.html", {"r": result, "linked": linked, "candidates": candidates, "msg": msg, "stored": stored})
+
+
+def _stored_meta_notices(s, limit: int = 300) -> list[dict]:
+    """Every webhook Meta ever sent us is saved raw; show the ones that are not chat messages (account connected, sync, history, quality...)
+    with only ids and the event name: this is where a connection Meta finished without our page knowing leaves its trace."""
+    from .models import WebhookEvent
+
+    rows = s.execute(select(WebhookEvent).where(WebhookEvent.provider == "meta").order_by(WebhookEvent.id.desc()).limit(limit)).scalars().all()
+    out = []
+    for ev in rows:
+        for entry in (ev.payload or {}).get("entry") or []:
+            for ch in entry.get("changes") or []:
+                v = ch.get("value") or {}
+                if ch.get("field") == "messages" and v.get("messages"):
+                    continue  # a chat message, not a connection notice
+                out.append({"at": ev.received_at, "field": ch.get("field", ""), "waba_id": str(entry.get("id", "")), "event": str(v.get("event") or v.get("decision") or v.get("current_limit") or "")[:60],
+                            "phone_number_id": str((v.get("metadata") or {}).get("phone_number_id") or v.get("phone_number") or "")[:30]})
+    return out[:60]
 
 
 @router.post("/meta_scan/attach")
