@@ -552,6 +552,27 @@ async def api_meta_event(token: str, request: Request):
     return {"ok": True}
 
 
+CLIENT_EVENTS = {"meta_click", "fb_callback", "fb_finish", "finish_result", "page_visible"}
+
+
+@router.post("/api/o/{token}/client_event")
+async def api_client_event(token: str, request: Request):
+    """Breadcrumbs from the page while the agent connects WhatsApp (shown in /admin): only a few known names, small values."""
+    try:
+        data = await request.json()
+    except ValueError:
+        return {"ok": False}
+    name = str(data.get("name") or "")
+    if name not in CLIENT_EVENTS:
+        return {"ok": False}
+    raw = data.get("data") if isinstance(data.get("data"), dict) else {}
+    small = {str(k)[:20]: (v if isinstance(v, (bool, int)) else str(v)[:80]) for k, v in list(raw.items())[:6]}
+    with session_scope() as s:
+        acc = _account_by_token(s, token)
+        log_event(s, f"client_{name}", acc.id, **small)
+    return {"ok": True}
+
+
 @router.post("/api/o/{token}/help_chat")
 async def api_help_chat(token: str, request: Request):
     """AI help while connecting WhatsApp. Capped per agent; the screenshot is read once and never stored. Failure = hand over to a person."""

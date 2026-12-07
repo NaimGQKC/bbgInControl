@@ -143,6 +143,7 @@ def _many(n, every=1):
 def test_hard_caps_on_pages_and_daily_cap(account, monkeypatch):
     monkeypatch.setenv("PROSPECTING_MAX_PAGES_PER_RUN", "99")
     get_settings.cache_clear()
+    monkeypatch.setattr(P, "MAX_DAILY_CAP", 40)
     configure(account, daily_cap=1000)
     FakeCasafari.listings = _many(200, every=10)  # few usable ones: it keeps paging, but never past the hard limit
     r = run(account)
@@ -152,11 +153,20 @@ def test_hard_caps_on_pages_and_daily_cap(account, monkeypatch):
     assert r["created"] == P.MAX_DAILY_CAP - 10 and r["searches"] == 2  # stops paging once the cap is reached
 
 
-def test_one_page_per_run_by_default(account):
+def test_pages_per_zone_follow_the_setting(account, monkeypatch):
+    monkeypatch.setenv("PROSPECTING_MAX_PAGES_PER_RUN", "1")
+    get_settings.cache_clear()
     configure(account, daily_cap=50)
     FakeCasafari.listings = _many(60)
     r = run(account)
     assert r["searches"] == 1 and r["created"] == 25 and len(FakeCasafari.calls) == 1
+
+
+def test_by_default_every_page_of_the_zone_is_read(account):
+    configure(account, daily_cap=None)  # no cap: every seller found
+    FakeCasafari.listings = _many(60)
+    r = run(account)
+    assert r["searches"] == 3 and r["created"] == 60 and r["tokens"] == 30 and r["complete"] is True
 
 
 def test_price_range_and_property_types(account):
@@ -250,7 +260,7 @@ def test_prospect_job_waits_for_allowed_hours(account, clock):
     with db.session_scope() as s:
         assert P.schedule_prospecting(s) == 1
         job = s.execute(select(Job).where(Job.type == "prospect")).scalar_one()
-        assert job.run_at == clock.now.replace(hour=6, minute=0) + timedelta(days=1)  # 08:00 Madrid tomorrow
+        assert job.run_at == clock.now.replace(hour=7, minute=0) + timedelta(days=1)  # 09:00 Madrid tomorrow
         assert P.schedule_prospecting(s) == 0  # once per account per day
     run_jobs()
     assert FakeCasafari.calls == []

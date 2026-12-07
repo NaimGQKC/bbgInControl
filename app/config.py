@@ -84,8 +84,11 @@ class Settings(BaseSettings):
     prospecting_enabled: bool = False  # global kill switch
     casafari_mode: str = "fake"  # live | fake
     casafari_api_key: str = ""
-    prospecting_max_pages_per_run: int = 1  # paid searches per account per run (10 tokens each); hard-capped at 4
-    prospecting_poll_hours: int = 3  # how often new listings are pulled per enabled account (inside allowed hours); 1 page = 10 tokens = EUR 0.40
+    prospecting_max_pages_per_run: int = 4  # pages per ZONE per run (25 listings, 10 tokens each); hard-capped at 4 (the Free plan's depth)
+    prospecting_run_hour: int = 9  # local hour of the daily pull for each enabled account (not before; the next allowed time if it is later)
+    prospecting_daily_token_budget: int = 100  # CASAFARI tokens one account may spend per local day (10 tokens = EUR 0.40); a run stops when it is used up
+    prospecting_send_interval_seconds: int = 90  # first messages of one run leave this far apart (never a burst from the agent's own number)
+    casafari_min_interval_seconds: int = 11  # the Free plan allows 6 searches a minute
     prospecting_retention_days: int = 365  # a never-answered CASAFARI lead is deleted after this
     casafari_closed_on: str = ""  # YYYY-MM-DD the CASAFARI account closed: their data must go within 30 days
 

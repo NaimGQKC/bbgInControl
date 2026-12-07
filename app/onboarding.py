@@ -353,6 +353,29 @@ def connect_meta(s, account: Account, *, code: str, waba_id: str, phone_number_i
         if not phone_number_id:
             phone_number_id = _pick_phone_number(list_phone_numbers(waba_id, token), account)
         wa = WhatsAppClient(token, phone_number_id, waba_id)
+    return _finish_connect(s, account, token=token, waba_id=waba_id, phone_number_id=phone_number_id, wa=wa)
+
+
+def attach_existing(s, account: Account, *, waba_id: str, phone_number_id: str, token: str) -> dict:
+    """Recovery from the ops console: Meta already shows the agent as connected but our server never got the signup code (the
+    page lost its link with Meta's window). Uses a token that can see that WhatsApp account (the app's system-user token);
+    nothing is saved unless Meta answers for that phone number first. Returns {"ok": True, ...} or {"ok": False, "error"}."""
+    st = get_settings()
+    if st.whatsapp_mode == "fake":
+        wa = FakeWhatsApp(phone_number_id=phone_number_id, waba_id=waba_id)
+    else:
+        try:
+            info = get_phone_number(phone_number_id, token)
+        except WhatsAppError as e:
+            return {"ok": False, "error": f"Meta no deja ver ese número con este token: {e}"}
+        if not info:
+            return {"ok": False, "error": "Meta no ha devuelto datos de ese número."}
+        wa = WhatsAppClient(token, phone_number_id, waba_id)
+    return _finish_connect(s, account, token=token, waba_id=waba_id, phone_number_id=phone_number_id, wa=wa)
+
+
+def _finish_connect(s, account: Account, *, token: str, waba_id: str, phone_number_id: str, wa) -> dict:
+    st = get_settings()
     upsert_integration(s, account.id, "meta", external={"waba_id": waba_id, "phone_number_id": phone_number_id}, token_enc=encrypt(token))
     info = {}
     if st.whatsapp_mode != "fake":

@@ -52,6 +52,8 @@
   .actions.await { border:2px solid var(--accent); animation:nudgebox 2s ease-in-out infinite; }
   .actions.await .complabel b, .actions.await .complabel span:first-child { color:var(--accent); font-weight:600; font-size:15px; }
   .gmocks { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:2px 0; } .gmocks.col1 { grid-template-columns:1fr; gap:14px; }
+  .mcode { font:600 15px ui-monospace, Menlo, monospace; background:#f1f3f4; border:1px solid #dadce0; border-radius:6px; padding:8px 12px; letter-spacing:.08em; }
+  .gmock .dis { background:#c9dcf7; color:#fff; }
   .qrbox { width:72px; height:72px; margin:8px 0; background:repeating-conic-gradient(#202124 0% 25%, #fff 0% 50%) 0 0/12px 12px; border:4px solid #202124; border-radius:4px; }
   @media (max-width:520px) { .gmocks { grid-template-columns:1fr; } }
   .gmock { background:#fff; border:1px solid #dadce0; border-radius:12px; padding:12px; font-family:Arial, sans-serif; font-size:13px; color:#202124; position:relative; }
@@ -216,6 +218,10 @@ async function say(text, who, my) {
   add(text, who, fresh); scroll();
   if (fresh && who === "bot") await sleep(Math.min(600, 150 + text.split(/\s+/).length * 16));  // let the words land before the next line
 }
+function track(name, data = {}) {  // fire and forget: never blocks or breaks the flow
+  try { fetch(`/api/o/${TOKEN}/client_event`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, data }), keepalive: true }).catch(() => {}); } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (signupPending || finishing)) track("page_visible", { pending: signupPending, finishing, mobile: isMobile }); });
 async function api(path, body) {
   const r = await fetch(`/api/o/${TOKEN}${path}`, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({ ok: false, error: tr("Error de conexión") }));
@@ -367,7 +373,8 @@ const FAQ = () => ({
   ],
   meta: [
     [tr("¿Por qué piden una tarjeta?"), tr("Meta cobra céntimos por mensaje y se los pagas a ellos, no a Sparrow. Sin una tarjeta de débito o crédito no pueden entregar mis mensajes.")],
-    [tr("¿Cómo escaneo el QR?"), tr("Meta muestra un cuadrado con puntos en la pantalla. Con el móvil, en WhatsApp Business: Dispositivos vinculados → Vincular un dispositivo, y apunta la cámara."), null, () => qrGuide()],
+    isMobile ? [tr("¿Dónde meto el código?"), tr("En WhatsApp Business: toca el mensaje de la cuenta empresarial oficial de Facebook → Connect, y pega el código cuando te lo pida. Después vuelve al navegador."), null, () => codeGuide()]
+             : [tr("¿Cómo escaneo el QR?"), tr("Meta muestra un cuadrado con puntos en la pantalla. Con el móvil, en WhatsApp Business: Dispositivos vinculados → Vincular un dispositivo, y apunta la cámara."), null, () => qrGuide()],
     [tr("¿Tengo que compartir mis chats?"), tr("No, y mejor que no: elige «No compartir» cuando el móvil pregunte. No lo necesito y así acaba antes. Solo atiendo a los leads nuevos.")],
     [tr("No tengo Facebook"), tr("Meta pide una cuenta de Facebook. Puedes crearla gratis con tu email, sin teléfono.")],
   ],
@@ -613,14 +620,7 @@ async function flow(my) {
   setOrb(state.status === "live" ? "done" : "idle");
 
   $msgs.insertAdjacentHTML("beforeend", `<div class="hero"><h1></h1></div>`); $msgs.querySelector(".hero h1").textContent = tr("Hola, soy {name}", { name: state.assistant });
-  await bot(tr("Soy la IA de Sparrow. Escribo a tus propietarios por WhatsApp y agendo las valoraciones en tu calendario. Son unos 10 minutos y se hace desde un **ordenador**."));
-  if (isMobile && store.get("phoneOk") !== "1" && (!integ.google || integ.google.status !== "active")) {
-    await bot(tr("Estás en el móvil. Hazlo en un ordenador: así es más fácil y Meta pide escanear un código con el móvil."));
-    await bot(tr("Toca «Enviarme el enlace» y ábrelo en el ordenador: sigues justo aquí."));
-    buttons([{ label: tr("📩 Enviarme el enlace"), onClick: sendLink }, { label: tr("Seguir en el móvil"), secondary: true, onClick: () => { store.set("phoneOk", "1"); render(); } }]);
-    helpChips("pc");
-    return;
-  }
+  await bot(tr("Soy la IA de Sparrow. Escribo a tus propietarios por WhatsApp y agendo las valoraciones en tu calendario. Son unos 10 minutos."));
 
   // 1. Google: one click, and we learn who they are. Google's screens can't show our words, so we warn first and coach in time.
   await bot(tr("Primero, tu Google Calendar: ahí verás las citas. Toca el botón de abajo para conectarlo."));
@@ -742,30 +742,35 @@ async function flow(my) {
 
   // 6. Meta signup: on a COMPUTER only (the QR cannot be scanned from the same phone, and Meta's screens are the hardest part)
   if (at(step) > at("whatsapp")) { await bot(tr("Paso final: conectar tu WhatsApp.")); await me(tr("✅ WhatsApp conectado")); }
-  else if (isMobile && store.get("desktopOk") !== "1") {
-    await bot(tr("Paso final: conectar tu WhatsApp. Hay que hacerlo en un **ordenador**: Meta muestra un código QR y desde el mismo móvil no se puede escanear."));
-    await bot(tr("Toca «Enviarme el enlace» y ábrelo en el ordenador: sigues justo aquí."));
-    buttons([{ label: tr("📩 Enviarme el enlace"), onClick: sendLink }]
-      .concat(a.email ? [{ label: tr("✉️ Por email"), secondary: true, onClick: () => { location.href = "mailto:" + a.email + "?subject=" + encodeURIComponent(tr("Continuar la configuración de Sparrow")) + "&body=" + encodeURIComponent(location.href.split("?")[0]); } }] : [])
-      .concat([{ label: tr("Ya estoy en un ordenador"), secondary: true, onClick: () => { store.set("desktopOk", "1"); render(); } }]));
-    helpChips("pc");
-    return;
-  }
   else {
-    await bot(tr("Paso final: conectar tu WhatsApp. Ten a mano tu móvil con WhatsApp Business y una tarjeta de débito o crédito."));
+    const phone = isMobile;  // on the phone it is the best way: WhatsApp's own notification and "No compartir" are two taps away
+    await bot(phone ? tr("Paso final: conectar tu WhatsApp. Vas a ir y volver entre el navegador y WhatsApp Business: no cierres ninguno.") : tr("Paso final: conectar tu WhatsApp. Ten a mano tu móvil con WhatsApp Business y una tarjeta de débito o crédito."));
     await bot(tr("Antes, haz una **copia de seguridad** de tus chats (WhatsApp → Ajustes → Chats → Copia de seguridad)."));
-    $msgs.insertAdjacentHTML("beforeend", `<div class="coach new"><ol>
-      <li>${tr("Toca el botón <b>Conectar WhatsApp</b> de aquí abajo: se abre una ventana de Meta")}</li>
-      <li>${tr("Inicia sesión en Facebook y pulsa <b>Continuar</b>")}</li>
-      <li>${tr("Revisa tus datos y pulsa <b>Siguiente</b>")}</li>
-      <li>${tr("Si te pide un <b>porfolio empresarial</b>, deja «Crear un porfolio empresarial» y pulsa <b>Siguiente</b>")}</li>
-      <li>${tr("Elige <b>«Ingresar un nuevo número de teléfono»</b> y escribe el de tu <b>WhatsApp Business</b> (aunque ya lo uses)")}</li>
-      <li>${tr("En tu móvil: WhatsApp Business → Ajustes → Dispositivos vinculados → <b>Vincular un dispositivo</b>, y escanea el <b>código QR</b> de esta pantalla")}</li>
-      <li>${tr("Si el móvil pregunta por el historial de tus chats, elige <b>No compartir</b>: no hace falta y así acaba antes")}</li>
-      <li>${tr("Añade tu <b>tarjeta de débito o crédito</b> (céntimos por mensaje, se los pagas a Meta) y pulsa <b>Finalizar</b>")}</li></ol></div>`);
+    if (phone) {
+      $msgs.insertAdjacentHTML("beforeend", `<div class="coach new"><ol>
+        <li>${tr("Toca el botón <b>Conectar WhatsApp</b> de aquí abajo. Inicia sesión en Facebook y sigue con <b>Continuar</b> o <b>Siguiente</b> (si pide un «porfolio empresarial», deja «Crear un porfolio empresarial»)")}</li>
+        <li>${tr("Meta te enseñará un <b>código de acceso</b> de 8 letras: toca <b>Copiar</b>")}</li>
+        <li>${tr("Sin cerrar el navegador, abre <b>WhatsApp Business</b>: verás un mensaje de la cuenta empresarial oficial de Facebook. Toca <b>Connect</b> (si no lo ves: Ajustes → Cuenta → Aplicaciones y servicios empresariales)")}</li>
+        <li>${tr("Si te pregunta por el historial de chats, elige <b>No compartir</b>")}</li>
+        <li>${tr("Cuando te pida el código, <b>pégalo</b> (mantén el dedo en el campo → Pegar)")}</li>
+        <li>${tr("Vuelve al navegador, pulsa <b>Siguiente</b>, añade tu <b>tarjeta de débito o crédito</b> (puedes ampliar con dos dedos) y pulsa <b>Finalizar</b>")}</li></ol></div>`);
+      codeGuide();
+    } else {
+      $msgs.insertAdjacentHTML("beforeend", `<div class="coach new"><ol>
+        <li>${tr("Toca el botón <b>Conectar WhatsApp</b> de aquí abajo: se abre una ventana de Meta")}</li>
+        <li>${tr("Inicia sesión en Facebook y pulsa <b>Continuar</b>")}</li>
+        <li>${tr("Revisa tus datos y pulsa <b>Siguiente</b>")}</li>
+        <li>${tr("Si te pide un <b>porfolio empresarial</b>, deja «Crear un porfolio empresarial» y pulsa <b>Siguiente</b>")}</li>
+        <li>${tr("Elige <b>«Ingresar un nuevo número de teléfono»</b> y escribe el de tu <b>WhatsApp Business</b> (aunque ya lo uses)")}</li>
+        <li>${tr("En tu móvil: WhatsApp Business → Ajustes → Dispositivos vinculados → <b>Vincular un dispositivo</b>, y escanea el <b>código QR</b> de esta pantalla")}</li>
+        <li>${tr("Si el móvil pregunta por el historial de tus chats, elige <b>No compartir</b>: no hace falta y así acaba antes")}</li>
+        <li>${tr("Añade tu <b>tarjeta de débito o crédito</b> (céntimos por mensaje, se los pagas a Meta) y pulsa <b>Finalizar</b>")}</li></ol></div>`);
+    }
     if (!FAKE) loadFB();  // load the SDK now so the popup opens straight from the click (no popup blocker)
     await bot(tr("Cuando estés listo, toca **Conectar WhatsApp**."));
-    buttons([{ label: tr("Conectar WhatsApp"), onClick: (el) => launchSignup(el) }, { label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]);
+    buttons([{ label: tr("Conectar WhatsApp"), onClick: (el) => launchSignup(el) }]
+      .concat(phone ? [{ label: tr("Prefiero un ordenador: enviarme el enlace"), secondary: true, onClick: sendLink }] : [])
+      .concat([{ label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]));
     helpChips("meta", false);
     return;
   }
@@ -1097,7 +1102,7 @@ function metaCoach(data) {  // Meta tells us which screen the user is on: speak 
   const ring = /qr|scan|link|device/.test(step) ? 75 : /phone|number/.test(step) ? 50 : /pay|billing|card/.test(step) ? 90 : /business|portfolio|info/.test(step) ? 25 : null;
   if (ring) setOrb("meta", ring);
   if (/qr|scan|link|device/.test(step)) {
-    if (isMobile) { coach(my, "m-qr", tr("{hi}Meta muestra un código QR y desde este mismo móvil no se puede escanear. Ábrelo en un ordenador.", { hi })); buttons([{ label: tr("📩 Enviarme el enlace"), onClick: sendLink }], true); }
+    if (isMobile) { coach(my, "m-qr", tr("{hi}Meta te enseña un código de acceso: toca **Copiar**, abre **WhatsApp Business**, toca **Connect**, elige **No compartir** y pega el código. Luego vuelve aquí.", { hi })); codeGuide(); }
     else { coach(my, "m-qr", tr("{hi}ahora coge tu móvil: abre **WhatsApp Business** → Ajustes → Dispositivos vinculados → Vincular un dispositivo, y **escanea el código QR** de la pantalla.", { hi })); setTimeout(qrGuide, 600); setTimeout(() => coach(my, "m-wait", tr("Tras escanear, si el móvil pregunta por el historial de tus chats, elige **No compartir**: no lo necesitamos y así es más rápido. No cierres nada hasta que lo diga.")), 1800); }
   }
   else if (/phone|number/.test(step)) coach(my, "m-phone", tr("{hi}Meta te pide tu número: elige **«Ingresar un nuevo número de teléfono»** y escribe el de tu **WhatsApp Business**. Es lo normal, aunque ya lo uses.", { hi }));
@@ -1118,6 +1123,16 @@ function qrGuide() {  // drawing of the three things to do on the phone (not the
   k(4, "h4").textContent = tr("Si pregunta por el historial de chats"); q(".b2").textContent = tr("Compartir"); q(".b3").textContent = tr("No compartir"); q(".c4").textContent = tr("👆 Elige «No compartir» (el texto exacto puede variar un poco)");
   $msgs.appendChild(d); scroll();
 }
+function codeGuide() {  // Meta's phone screen with the access code: what to tap, and then where to go
+  if (document.querySelector(".codeg")) return;
+  const d = document.createElement("div"); d.className = "gmocks col1 codeg new";
+  d.innerHTML = `<div class="gmock"><span class="gn">1</span><h4></h4><div class="row"><span class="mcode">devjnvhd</span><span class="gbtn gb1 b1"></span></div><div style="margin-top:8px"><span class="gbtn dis b2"></span></div><div class="gcap c1"></div></div>
+    <div class="gmock"><span class="gn">2</span><h4></h4><div class="row pick"><span class="av" style="background:#bfe8cf"></span><span class="m1"></span></div><div class="gcap c2"></div></div>`;
+  const q = (s) => d.querySelector(s);
+  q(".gmock:nth-child(1) h4").textContent = tr("En el navegador: «Código de acceso»"); q(".b1").textContent = tr("Copiar"); q(".b2").textContent = tr("Siguiente"); q(".c1").textContent = tr("👆 Toca «Copiar». «Siguiente» se activará al final");
+  q(".gmock:nth-child(2) h4").textContent = tr("Ahora abre WhatsApp Business"); q(".m1").textContent = tr("Mensaje de la cuenta empresarial oficial de Facebook → Connect"); q(".c2").textContent = tr("👆 Elige «No compartir», pega el código y vuelve al navegador");
+  $msgs.appendChild(d); scroll();
+}
 function lostButtons(again = false) {  // "I'm lost": the screens people get stuck on, one tap each, answered at once
   document.querySelectorAll(".opts.side").forEach((e) => e.remove());
   const item = (label, answer, run) => ({ label, onClick: () => { add(label, "me"); add(answer, "bot"); if (run) run(); lostButtons(true); } });
@@ -1126,7 +1141,8 @@ function lostButtons(again = false) {  // "I'm lost": the screens people get stu
     item(tr("Me pide crear una cuenta"), tr("Créala con tu email y sigue los pasos de Meta. Cuando termines, la ventana continúa sola.")),
     item(tr("Me pide un porfolio empresarial"), tr("Deja marcado «Crear un porfolio empresarial» y pulsa **Siguiente**. No hace falta CIF.")),
     item(tr("Me pide mi número de teléfono"), tr("Elige **«Ingresar un nuevo número de teléfono»** y escribe el de tu **WhatsApp Business**. Es lo normal, aunque ya lo uses.")),
-    item(tr("Me pide escanear un código QR"), tr("Coge tu móvil con WhatsApp Business y sigue los dibujos de aquí abajo."), qrGuide),
+    isMobile ? item(tr("Me enseña un código de acceso"), tr("Toca **Copiar**, abre **WhatsApp Business** sin cerrar el navegador, toca **Connect**, elige **No compartir** y pega el código. Luego vuelve al navegador y pulsa **Siguiente**."), codeGuide)
+             : item(tr("Me pide escanear un código QR"), tr("Coge tu móvil con WhatsApp Business y sigue los dibujos de aquí abajo."), qrGuide),
     item(tr("Me pregunta por el historial de chats"), tr("Elige **No compartir**. No lo necesitamos, y compartirlo tarda mucho. Si el móvil se queda cargando, espera unos minutos con WhatsApp Business abierto."), qrGuide),
     item(tr("Me pide una tarjeta"), tr("Pon una tarjeta de débito o crédito: Meta cobra céntimos por mensaje y se los pagas a Meta.")),
     { label: tr("Otra cosa"), secondary: true, onClick: () => helpChat("meta") },
@@ -1153,7 +1169,7 @@ window.addEventListener("message", (event) => {
     const data = JSON.parse(event.data);
     if (data.type !== "WA_EMBEDDED_SIGNUP") return;
     if (data.event && data.event.startsWith("FINISH")) {
-      signup = { waba_id: data.data.waba_id, phone_number_id: data.data.phone_number_id };
+      signup = { waba_id: data.data.waba_id, phone_number_id: data.data.phone_number_id }; track("fb_finish", { pending: signupPending });
       if (signupPending) waiting(tr("Meta está terminando… puede tardar unos minutos. No cierres ninguna ventana."));
       if (!signupPending && !finishing && !busy && state.step === "whatsapp") {  // Meta finished after its login callback had already ended (e.g. after creating an account): ask for one more tap
         add(tr("Meta ha terminado, pero me falta una confirmación. Pulsa el botón y se completa."), "bot");
@@ -1177,7 +1193,7 @@ async function finishSignup(code) {
   finishing = true;
   waiting(tr("Conectando tu WhatsApp… puede tardar unos minutos. No cierres esta página."));  // show that something is happening and that waiting is normal
   const r = await api("/meta", { code, waba_id: signup.waba_id, phone_number_id: signup.phone_number_id });
-  finishing = false; $status.innerHTML = ""; syncDock();
+  finishing = false; track("finish_result", { ok: r.ok !== false, error: String(r.error || "").slice(0, 80) }); $status.innerHTML = ""; syncDock();
   if (r.ok === false) { add((tr(r.error) || tr("Algo falló.")) + " " + tr("Puedes reintentarlo; si se repite, toca «Me ha salido otra cosa» y te ayudamos."), "bot"); buttons([{ label: tr("Reintentar"), onClick: (el) => launchSignup(el) }, { label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]); return scroll(); }
   render();
 }
@@ -1208,9 +1224,9 @@ function launchSignup(el) {
       return realOpen.call(window, u, n, f);
     };
   }
-  signupPending = true;
+  signupPending = true; track("meta_click", { mobile: isMobile, w: window.innerWidth });
   FB.login((response) => {
-    signupPending = false;
+    signupPending = false; track("fb_callback", { code: !!(response.authResponse && response.authResponse.code), status: String(response.status || "") });
     el.disabled = false; metaTimers.forEach(clearTimeout); setOrb("idle"); document.body.classList.remove("split");
     if (response.authResponse && response.authResponse.code) {
       const code = response.authResponse.code;  // expires in ~30s: send it right away

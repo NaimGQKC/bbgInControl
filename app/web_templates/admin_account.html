@@ -31,6 +31,20 @@
 
   <div class="grid">
     <div class="card">
+      <h2>Prospección (CASAFARI)</h2>
+      <p class="small muted">Busca cada día todos los particulares de las zonas de la agente y les escribe por ella.</p>
+      <a class="btn" href="/admin/accounts/{{ a.id }}/prospecting_setup">Configurar zonas y encender</a>
+    </div>
+    <div class="card">
+      <h2>Conectar a mano (si Meta ya la tiene conectada)</h2>
+      <p class="small muted">Solo si en Meta sale conectada pero aquí pone «meta: no». Usa el token del sistema de la app (<code>WA_TOKEN</code>); no guarda nada si Meta no responde por ese número.</p>
+      <form method="post" action="/admin/accounts/{{ a.id }}/meta_attach" style="display:grid; gap:8px">
+        <input name="waba_id" placeholder="ID de la cuenta de WhatsApp Business (solo números)" required>
+        <input name="phone_number_id" placeholder="ID del número de teléfono (solo números)" required>
+        <button class="btn secondary">Conectar</button>
+      </form>
+    </div>
+    <div class="card">
       <h2>1 · Enviar un mensaje de WhatsApp</h2>
       <p class="small muted">Para el vídeo de App Review de <code>whatsapp_business_messaging</code>: envía y enseña que llega al móvil.</p>
       <form method="post" action="/admin/accounts/{{ a.id }}/send" style="display:grid; gap:8px">
@@ -75,6 +89,14 @@
       <tr><td><a href="/admin/leads/{{ l.id }}">{{ l.name or l.phone }}</a> <span class="small muted">{{ l.phone }} · {{ l.source }}</span></td><td><span class="pill">{{ l.status }}</span></td>
       <td class="small">{% if l.is_test %}TEST {% endif %}{% if l.human_owned %}agente {% endif %}{% if l.do_not_contact %}NO CONTACTAR{% endif %}</td></tr>
     {% else %}<tr><td class="muted">Ninguno</td></tr>{% endfor %}
+    </table>
+  </div>
+  <div class="card">
+    <h2>Últimos eventos <span class="small muted">(qué vio la página y qué dijo Meta al conectar)</span></h2>
+    <table><tr><th>Hora (UTC)</th><th>Evento</th><th>Datos</th></tr>
+    {% for e in events %}
+      <tr><td class="small muted">{{ e.at.strftime('%d/%m %H:%M:%S') }}</td><td class="small">{{ e.name }}</td><td class="small">{{ e.data }}</td></tr>
+    {% else %}<tr><td class="muted" colspan="3">Ninguno</td></tr>{% endfor %}
     </table>
   </div>
 </div>
