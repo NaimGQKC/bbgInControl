@@ -39,13 +39,13 @@
   </div>
 
   <div class="card">
-    <h2>Avisos que Meta nos ha enviado (guardados)</h2>
-    <p class="small muted">Si Meta terminó una conexión, aquí queda su rastro con el ID de la cuenta de WhatsApp, aunque la página no se enterara. Solo se muestran IDs.</p>
-    <table><tr><th>Hora (UTC)</th><th>Tipo</th><th>Evento</th><th>Cuenta WhatsApp</th><th>Número</th><th>En Sparrow</th></tr>
+    <h2>Cuentas de WhatsApp que nos han escrito (avisos guardados de Meta)</h2>
+    <p class="small muted">Una cuenta que nos avisa pero sale «sin conectar» es una agente que Meta tiene conectada y nosotros no. Solo IDs y recuentos.</p>
+    <table><tr><th>Cuenta WhatsApp</th><th>Primer aviso</th><th>Último aviso</th><th>Qué avisos</th><th>Eventos</th><th>Número</th><th>En Sparrow</th></tr>
     {% for n in stored %}
-      <tr><td class="small muted">{{ n.at.strftime('%d/%m %H:%M:%S') }}</td><td class="small">{{ n.field }}</td><td class="small">{{ n.event }}</td><td class="small"><code>{{ n.waba_id }}</code></td><td class="small"><code>{{ n.phone_number_id }}</code></td>
+      <tr><td class="small"><code>{{ n.waba_id }}</code></td><td class="small muted">{{ n.first.strftime('%d/%m %H:%M') }}</td><td class="small muted">{{ n.last.strftime('%d/%m %H:%M') }}</td><td class="small">{{ n.fields }}</td><td class="small">{{ n.events }}</td><td class="small"><code>{{ n.phones }}</code></td>
       <td class="small">{% if linked.get(n.waba_id) %}#{{ linked[n.waba_id] }}{% else %}<b>sin conectar</b>{% endif %}</td></tr>
-    {% else %}<tr><td colspan="6" class="muted">Ninguno</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="7" class="muted">Ninguno</td></tr>{% endfor %}
     </table>
   </div>
 
