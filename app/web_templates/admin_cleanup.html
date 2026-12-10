@@ -4,7 +4,7 @@
 <div class="wrap">
   <p><a href="/admin">← Ops</a></p>
   <h1>Limpiar cuentas</h1>
-  <p class="muted">Marca las cuentas que quieres <b>borrar para siempre</b> con sus leads, chats, citas y conexiones. No se puede deshacer. Las cuentas con WhatsApp conectado o activas vienen <b>sin marcar</b>: márcalas solo si de verdad no las quieres.</p>
+  <p class="muted">Marca las cuentas que quieres <b>borrar para siempre</b> con sus leads, chats, citas y conexiones. No se puede deshacer. Las cuentas <b>sin WhatsApp conectado</b> vienen marcadas; las que sí lo tienen vienen sin marcar: márcalas solo si de verdad no las quieres.</p>
   {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
   <form method="post" action="/admin/cleanup">
     <div class="card">

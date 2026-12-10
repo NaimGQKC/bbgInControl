@@ -390,7 +390,7 @@ const FAQ = () => ({
     [tr("¿Por qué lo pide Meta?"), tr("Meta cobra céntimos por mensaje y se los pagas a ellos, no a Sparrow. Sin una tarjeta de débito o crédito no pueden entregar mis mensajes.")],
   ],
   waiting: [
-    [tr("¿Cuánto tarda?"), tr("WhatsApp suele aprobar mis mensajes en unas horas, a veces un día. Te escribo en cuanto esté lista.")],
+    [tr("¿Cuánto tarda?"), tr("WhatsApp tarda hasta un día en aprobar mis mensajes, y hasta entonces no puedo empezar. Te escribo en cuanto esté lista.")],
     [tr("¿Tengo que hacer algo?"), tr("No. Puedes cerrar esta página.")],
   ],
 });
@@ -473,7 +473,7 @@ function summaryCard(live) {
     [tr("✅ Google Calendar conectado"), ""],
     [tr("✅ Tus datos"), [a.agency, a.zones].filter(Boolean).join(" · ")],
     [tr("✅ WhatsApp conectado"), ""],
-    [live ? tr("✅ Mensajes aprobados por WhatsApp") : tr("⏳ Aprobación de WhatsApp (unas horas)"), ""],
+    [live ? tr("✅ Mensajes aprobados por WhatsApp") : tr("⏳ Aprobación de WhatsApp (hasta un día)"), ""],
     [tr("Avisos a"), pretty(a.personal_whatsapp)],
   ].filter((x) => x[0]);
   d.innerHTML = rows.map(() => `<div class="chip"><span class="ck"></span><span class="sv small muted"></span></div>`).join("");
@@ -802,7 +802,7 @@ async function flow(my) {
   // 8. Waiting for Meta / done
   const tune = () => buttons([{ label: tr("Afinar cómo trabajo (opcional)"), secondary: true, onClick: () => editField("extra_context", tr("Cómo trabajo"), tr("Cuéntame cómo quieres que trabaje. Horarios, tono, lo que NO debo hacer…")) }]);
   if (state.status !== "live") {
-    await bot(tr("Por tu parte, ya está. WhatsApp tiene que aprobar mis mensajes: unas horas, a veces un día. Te escribo en cuanto esté lista. Puedes cerrar esta página."));
+    await bot(tr("Por tu parte, ya está. WhatsApp tiene que aprobar mis mensajes: tarda hasta un día y hasta entonces no puedo empezar. Te escribo en cuanto esté lista. Puedes cerrar esta página."));
     summaryCard(false); tune(); helpChips("waiting");
     pollTimer = setInterval(async () => { await api(""); if (state.status === "live") render(); }, 20000);
     return;
@@ -841,8 +841,8 @@ const probText = (c) => {  // the checks of the message, in plain words
 };
 const warnText = (c) => c === "promise_words" ? tr("Consejo: palabras como «garantizado» o «gratis» hacen que Meta rechace el mensaje o que el propietario desconfíe. Puedes dejarlas, pero yo las quitaría.")
   : c === "shouting" ? tr("Consejo: hay muchas mayúsculas y suena a grito. Mejor en minúsculas normales. Tú decides.") : c;
-const outcomeText = (kind) => kind === "on" ? tr("Antes de empezar, Meta tiene que aprobar tu mensaje (normalmente tarda de minutos a unas horas). En cuanto lo apruebe, empiezo sola. Si quieres cambiar algo más adelante, usa «Mis datos».")
-  : kind === "not_live" ? tr("Empezaré sola en cuanto tu WhatsApp esté conectado. Y antes, Meta tiene que aprobar tu mensaje (normalmente tarda de minutos a unas horas). Si quieres cambiar algo más adelante, usa «Mis datos».")
+const outcomeText = (kind) => kind === "on" ? tr("Antes de empezar, Meta tiene que aprobar tu mensaje (tarda hasta un día). En cuanto lo apruebe, empiezo sola. Si quieres cambiar algo más adelante, usa «Mis datos».")
+  : kind === "not_live" ? tr("Empezaré sola en cuanto tu WhatsApp esté conectado. Y antes, Meta tiene que aprobar tu mensaje (tarda hasta un día). Si quieres cambiar algo más adelante, usa «Mis datos».")
   : tr("Lo he guardado, pero de momento no está en marcha. Toca «Preguntar algo» y lo revisamos juntos.");
 
 function waBubble(text) {  // the message as the owner reads it (same look as the first-message demo)

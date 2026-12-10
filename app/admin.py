@@ -90,12 +90,12 @@ def delete_account(s, account_id: int) -> dict:
 
 
 def _cleanup_rows(s) -> list[dict]:
-    """Every account with what deleting it would erase. `keep` is the default choice: accounts with a WhatsApp connection or that are live."""
+    """Every account with what deleting it would erase. `keep` is the default choice: only accounts with a WhatsApp connection survive; everything else is ticked for deletion."""
     rows = []
     with_meta = {i.account_id for i in s.execute(select(Integration).where(Integration.provider == "meta")).scalars()}
     for a in s.execute(select(Account).order_by(Account.id)).scalars():
         leads = s.execute(select(func.count()).select_from(Lead).where(Lead.account_id == a.id)).scalar()
-        rows.append({"a": a, "leads": leads, "meta": a.id in with_meta, "sandbox": is_sandbox(a), "keep": a.id in with_meta or a.status == "live"})
+        rows.append({"a": a, "leads": leads, "meta": a.id in with_meta, "sandbox": is_sandbox(a), "keep": a.id in with_meta})
     return rows
 
 
