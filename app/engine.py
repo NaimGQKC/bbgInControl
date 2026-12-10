@@ -622,6 +622,10 @@ def job_watchdog(s, job):
     if stuck_events:
         problems["webhook_events_stuck"] = stuck_events
     problems.update({k: v for k, v in noisy.items() if v})
+    from . import health  # silent failures: a Meta connection we lost, an agent stuck connecting, a daily prospecting pull that never ran
+
+    extra = health.extra_problems(s, now)
+    problems.update(extra)
     if not problems:
         return
     signature = ",".join(sorted(problems))  # which kinds of problem exist, not how many: counts would re-alert every 5 minutes
