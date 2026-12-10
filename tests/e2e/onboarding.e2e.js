@@ -86,6 +86,7 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
     await btn(p, 'Uso WhatsApp Business').click(); await p.waitForSelector('.coach ol li', { timeout: 20000 }); await p.waitForTimeout(3500);
     const lis = await texts(p, '.coach ol li'); const body = await pageText(p);
     rec('Meta steps: 8, the first one is the button, "No compartir" before the card', lis.length === 8 && /Conectar WhatsApp/.test(lis[0]) && /porfolio/.test(lis[3]) && /No compartir/.test(lis[6]) && /tarjeta de débito o crédito/.test(lis[7]), JSON.stringify(lis).slice(0, 300));
+    rec('before Meta: tells them to ask in this chat if they get lost', /pregúntame aquí con «Preguntar algo»/.test(body) && /sé cómo funciona/.test(body));
     rec('no copy-helper box, no "cópialo de aquí"', (await p.$$eval('.chip', (e) => e.length)) === 0 && !/cópialo de aquí/i.test(body));
     const bold2 = await p.$$eval('.b.bot .hl', (els) => els.map((e) => getComputedStyle(e).opacity));
     rec('bold words visible at the Meta step ("copia de seguridad")', bold2.length > 0 && bold2.every((o) => o === '1') && /copia de seguridad/.test(body));

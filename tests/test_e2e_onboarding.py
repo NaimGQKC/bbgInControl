@@ -109,7 +109,7 @@ EXPECTED = [
     "help answer highlights \"Mis datos\"", "Zaragoza shows 12 areas + back + other", "area pill toggles on and off", "\"Otra zona\" puts the cursor in the typing box",
     "independent agent: no \"Independiente\" next to the name, \"agente inmobiliario\" in the message", "offer to change the text, with the cost",
     "invalid text cannot be saved", "preview shows the closing line (AI + STOP)", "custom first message saved as pending", "answer buttons are big and stacked",
-    "Meta steps: 8, the first one is the button, \"No compartir\" before the card", "no copy-helper box, no \"cópialo de aquí\"", "bold words visible at the Meta step (\"copia de seguridad\")",
+    "Meta steps: 8, the first one is the button, \"No compartir\" before the card", "before Meta: tells them to ask in this chat if they get lost", "no copy-helper box, no \"cópialo de aquí\"", "bold words visible at the Meta step (\"copia de seguridad\")",
     "Meta button + the three help chips", "QR chip draws the 4 steps (the last one: do not share the history)", "proactive \"are you lost?\" appears", "lost menu: 6 screens + other",
     "lost menu answers, comes back, does not repeat its intro", "help mode: the way to a person sits next to \"Volver\"",
     "talking to a person leaves ONE input area (no typing box)", "\"Mis datos\" lists the first message and the independent choice",

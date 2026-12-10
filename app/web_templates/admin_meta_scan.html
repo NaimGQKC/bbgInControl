@@ -39,6 +39,17 @@
   </div>
 
   <div class="card">
+    <h2>Cuentas de WhatsApp que nos han escrito (avisos guardados de Meta)</h2>
+    <p class="small muted">Una cuenta que nos avisa pero sale «sin conectar» es una agente que Meta tiene conectada y nosotros no. Solo IDs y recuentos.</p>
+    <table><tr><th>Cuenta WhatsApp</th><th>Primer aviso</th><th>Último aviso</th><th>Qué avisos</th><th>Eventos</th><th>Número</th><th>En Sparrow</th></tr>
+    {% for n in stored %}
+      <tr><td class="small"><code>{{ n.waba_id }}</code></td><td class="small muted">{{ n.first.strftime('%d/%m %H:%M') }}</td><td class="small muted">{{ n.last.strftime('%d/%m %H:%M') }}</td><td class="small">{{ n.fields }}</td><td class="small">{{ n.events }}</td><td class="small"><code>{{ n.phones }}</code></td>
+      <td class="small">{% if linked.get(n.waba_id) %}#{{ linked[n.waba_id] }}{% else %}<b>sin conectar</b>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">Ninguno</td></tr>{% endfor %}
+    </table>
+  </div>
+
+  <div class="card">
     <h2>Negocios que han conectado la app</h2>
     <table><tr><th>Nombre</th><th>ID</th></tr>
     {% for b in r.businesses %}<tr><td class="small">{{ b.name }}</td><td class="small"><code>{{ b.id }}</code></td></tr>{% else %}<tr><td colspan="2" class="muted">Ninguno</td></tr>{% endfor %}

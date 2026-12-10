@@ -767,7 +767,7 @@ async function flow(my) {
         <li>${tr("Añade tu <b>tarjeta de débito o crédito</b> (céntimos por mensaje, se los pagas a Meta) y pulsa <b>Finalizar</b>")}</li></ol></div>`);
     }
     if (!FAKE) loadFB();  // load the SDK now so the popup opens straight from the click (no popup blocker)
-    await bot(tr("Cuando estés listo, toca **Conectar WhatsApp**."));
+    await bot(tr("Si te lías en algún paso, pregúntame aquí con «Preguntar algo»: sé cómo funciona y te ayudo. Cuando estés listo, toca **Conectar WhatsApp**."));
     buttons([{ label: tr("Conectar WhatsApp"), onClick: (el) => launchSignup(el) }]
       .concat(phone ? [{ label: tr("Prefiero un ordenador: enviarme el enlace"), secondary: true, onClick: sendLink }] : [])
       .concat([{ label: tr("Me ha salido otra cosa"), secondary: true, onClick: () => helpChat("meta") }]));

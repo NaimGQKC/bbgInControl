@@ -365,7 +365,40 @@ def meta_scan_page(request: Request, msg: str = ""):
             linked[str((integ.external or {}).get("waba_id", ""))] = integ.account_id
         free = [a for a in s.execute(select(Account).order_by(Account.id.desc())).scalars() if a.id not in set(linked.values()) and a.agent_name]
         candidates = [{"id": a.id, "label": f"#{a.id} {a.agent_name} · {a.agency or ''} · {a.status}/{a.onboarding_step}"} for a in free[:40]]
-    return jinja.TemplateResponse(request, "admin_meta_scan.html", {"r": result, "linked": linked, "candidates": candidates, "msg": msg})
+        stored = _stored_meta_notices(s)
+    return jinja.TemplateResponse(request, "admin_meta_scan.html", {"r": result, "linked": linked, "candidates": candidates, "msg": msg, "stored": stored})
+
+
+def _stored_meta_notices(s, limit: int = 5000) -> list[dict]:
+    """Every webhook Meta ever sent us is saved raw. Sum them up per WhatsApp account (ids and counts only, never message text): a connection
+    Meta finished without our page knowing leaves its trace here, as an account that talks to us but is linked to no agent."""
+    from collections import Counter
+
+    from .models import WebhookEvent
+
+    rows = s.execute(select(WebhookEvent).where(WebhookEvent.provider == "meta").order_by(WebhookEvent.id.desc()).limit(limit)).scalars().all()
+    acc: dict[str, dict] = {}
+    for ev in rows:
+        for entry in (ev.payload or {}).get("entry") or []:
+            for ch in entry.get("changes") or []:
+                v = ch.get("value") or {}
+                field = ch.get("field", "")
+                key = str(entry.get("id", ""))
+                d = acc.setdefault(key, {"waba_id": key, "first": ev.received_at, "last": ev.received_at, "fields": Counter(), "events": Counter(), "phones": set()})
+                d["first"], d["last"] = min(d["first"], ev.received_at), max(d["last"], ev.received_at)
+                d["fields"]["messages" if field == "messages" and v.get("messages") else field] += 1
+                if v.get("event"):
+                    d["events"][str(v["event"])[:40]] += 1
+                pn = str((v.get("metadata") or {}).get("phone_number_id") or "")
+                if pn:
+                    d["phones"].add(pn[:30])
+    out = []
+    for d in acc.values():
+        d["fields"] = ", ".join(f"{k} ×{n}" for k, n in d["fields"].most_common())
+        d["events"] = ", ".join(f"{k} ×{n}" for k, n in d["events"].most_common())
+        d["phones"] = ", ".join(sorted(d["phones"]))
+        out.append(d)
+    return sorted(out, key=lambda d: d["last"], reverse=True)[:40]
 
 
 @router.post("/meta_scan/attach")
