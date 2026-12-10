@@ -190,3 +190,24 @@ def test_admin_hides_simulator_and_nameless_accounts_and_keeps_them_out_of_the_f
     assert "Agente Real" in page and "Laura" not in page and "cuentas ocultas" in page and "lead_received: <b>0</b>" in page.replace("\n", "")
     everything = client.get("/admin?all=1", auth=AUTH).text
     assert "Laura" in everything and "(sin nombre)" in everything
+
+
+def test_cleanup_deletes_only_what_is_ticked_with_everything_attached_and_asks_for_the_word(client, account):
+    from app.models import Job
+    with db.session_scope() as s:
+        junk = Account(agent_name="", status="onboarding", onboarding_step="google")
+        s.add(junk)
+        s.flush()
+        lead, _ = engine.ingest_lead(s, junk, {"name": "X", "phone": "600555444", "source": "intake"})
+        junk_id, lead_id = junk.id, lead.id
+    page = client.get("/admin/cleanup", auth=AUTH).text
+    assert f'value="{junk_id}" checked' in page and f'value="{account}" checked' not in page  # the live, connected one is not pre-ticked
+    assert "BORRAR" in client.post("/admin/cleanup", data={"delete": junk_id}, auth=AUTH, follow_redirects=False).headers["location"].replace("%20", " ")
+    with db.session_scope() as s:
+        assert s.get(Account, junk_id) is not None  # nothing happened without the word
+    r = client.post("/admin/cleanup", data={"delete": junk_id, "confirm": "BORRAR"}, auth=AUTH, follow_redirects=False)
+    assert r.status_code == 303
+    with db.session_scope() as s:
+        assert s.get(Account, junk_id) is None and s.get(Lead, lead_id) is None
+        assert not s.execute(select(Job).where(Job.account_id == junk_id)).first() and not s.execute(select(Event).where(Event.account_id == junk_id)).first()
+        assert s.get(Account, account) is not None  # the real one is untouched

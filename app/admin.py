@@ -69,6 +69,60 @@ def dashboard(request: Request, msg: str = "", all: int = 0):
         })
 
 
+def delete_account(s, account_id: int) -> dict:
+    """Erase one account for good: its leads, chats, AI turns, meetings, jobs, events and connections. Not undoable."""
+    from sqlalchemy import delete
+
+    lead_ids = list(s.execute(select(Lead.id).where(Lead.account_id == account_id)).scalars())
+    n = {"leads": len(lead_ids)}
+    if lead_ids:
+        for model in (Message, LlmTurn, Meeting):
+            s.execute(delete(model).where(model.lead_id.in_(lead_ids)))
+        s.execute(delete(Job).where(Job.lead_id.in_(lead_ids)))
+        s.execute(delete(Event).where(Event.lead_id.in_(lead_ids)))
+    s.execute(delete(Job).where(Job.account_id == account_id))
+    s.execute(delete(Event).where(Event.account_id == account_id))
+    s.execute(delete(Meeting).where(Meeting.account_id == account_id))
+    s.execute(delete(Integration).where(Integration.account_id == account_id))
+    s.execute(delete(Lead).where(Lead.account_id == account_id))
+    s.execute(delete(Account).where(Account.id == account_id))
+    return n
+
+
+def _cleanup_rows(s) -> list[dict]:
+    """Every account with what deleting it would erase. `keep` is the default choice: accounts with a WhatsApp connection or that are live."""
+    rows = []
+    with_meta = {i.account_id for i in s.execute(select(Integration).where(Integration.provider == "meta")).scalars()}
+    for a in s.execute(select(Account).order_by(Account.id)).scalars():
+        leads = s.execute(select(func.count()).select_from(Lead).where(Lead.account_id == a.id)).scalar()
+        rows.append({"a": a, "leads": leads, "meta": a.id in with_meta, "sandbox": is_sandbox(a), "keep": a.id in with_meta or a.status == "live"})
+    return rows
+
+
+@router.get("/cleanup", response_class=HTMLResponse)
+def cleanup_page(request: Request, msg: str = ""):
+    with session_scope() as s:
+        return jinja.TemplateResponse(request, "admin_cleanup.html", {"rows": _cleanup_rows(s), "msg": msg})
+
+
+@router.post("/cleanup")
+async def cleanup_do(request: Request):
+    """Deletes the ticked accounts. Needs the word BORRAR typed, and refuses to touch an account that is live or connected to WhatsApp unless it was ticked on purpose."""
+    form = await request.form()
+    if str(form.get("confirm", "")).strip() != "BORRAR":
+        return _back("/admin/cleanup", "Escribe BORRAR para confirmar")
+    ids = sorted({int(v) for k, v in form.multi_items() if k == "delete" and str(v).isdigit()})
+    if not ids:
+        return _back("/admin/cleanup", "No has marcado ninguna cuenta")
+    with session_scope() as s:
+        total = 0
+        for i in ids:
+            if s.get(Account, i) is not None:
+                total += delete_account(s, i)["leads"]
+                log_event(s, "account_deleted_by_operator", None, None, deleted_account=i)
+    return _back("/admin/cleanup", f"Borradas {len(ids)} cuentas ({total} leads)")
+
+
 @router.post("/accounts")
 def create_account(agent_name: str = Form(...), agency: str = Form(""), zones: str = Form(""), personal_whatsapp: str = Form("")):
     with session_scope() as s:
