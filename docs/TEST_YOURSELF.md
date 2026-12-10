@@ -11,6 +11,10 @@ Tú haces de propietario y hablas con la **IA real**. WhatsApp, Google Calendar 
 4. A la derecha ves: estado, cita creada (en un calendario falso), avisos al agente, y los datos que la IA ha guardado.
 5. «Nueva prueba» empieza otra conversación.
 
+**Dos tipos de propietario** (primer campo del formulario): *en frío* (un propietario de portal que no ha pedido nada: recibe el primer mensaje que escribe el agente con su pie de IA/BAJA, sin recordatorios, y la IA sigue las reglas de prospección) y *pidió contacto*.
+**Para revisar la IA:** en la página de la prueba, «Cómo pensó la IA» muestra cada turno (herramientas que llamó) y las instrucciones que recibe; «Tu nota» guarda lo que viste; «Descargar (.md)» baja esa conversación; en la lista de pruebas «Descargar todas (.md)» baja todo junto. «Repetir escenario» empieza de cero con los mismos datos (para comparar antes y después de cambiar la IA).
+`/admin` oculta las cuentas del simulador y las vacías sin nombre (enlace «Ver todas»).
+
 No prueba: entrega real de WhatsApp, Meta, Google de verdad, recordatorios (tardan 24 h).
 
 ## 2. WhatsApp real a otro móvil

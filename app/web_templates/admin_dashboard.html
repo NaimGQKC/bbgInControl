@@ -3,11 +3,11 @@
 {% block body %}
 <div class="wrap">
   <h1>Sparrow · Ops</h1>
-  <p class="small"><a href="/admin/billing">Facturación</a> · <a href="/admin/prospecting">Prospecting</a> · <a href="/admin/meta_scan">Meta: ¿quién está conectado?</a> · <a href="/admin/sim">🧪 Simulador (probar tú mismo)</a></p>
+  <p class="small"><a href="/admin/billing">Facturación</a> · <a href="/admin/prospecting">Prospecting</a> · <a href="/admin/meta_scan">Meta: ¿quién está conectado?</a> · <a href="/admin/sim">🧪 Simulador (probar tú mismo)</a> · <a href="/admin/cleanup">Limpiar cuentas</a></p>
   {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
 
   <div class="card">
-    <h2>Embudo (todas las cuentas)</h2>
+    <h2>Embudo (agentes reales, sin simulador)</h2>
     <div class="row">{% for n, c in funnel %}<span class="pill">{{ n }}: <b>{{ c }}</b></span>{% endfor %}</div>
   </div>
 
@@ -23,6 +23,7 @@
   <div class="grid">
     <div class="card">
       <h2>Agentes</h2>
+      {% if hidden %}<p class="small muted">{{ hidden }} cuentas ocultas (pruebas del simulador y cuentas vacías sin nombre). <a href="/admin?all=1">Ver todas</a></p>{% elif show_all %}<p class="small muted"><a href="/admin">Ocultar pruebas y vacías</a></p>{% endif %}
       <table><tr><th>#</th><th>Agente</th><th>Estado</th><th>Onboarding</th></tr>
       {% for a in accounts %}
         <tr><td>{{ a.id }}</td><td><a href="/admin/accounts/{{ a.id }}">{{ a.agent_name or "(sin nombre)" }}</a><br><span class="small muted">{{ a.agency }}</span></td>

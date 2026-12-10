@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Limpiar cuentas · Sparrow Ops{% endblock %}
+{% block body %}
+<div class="wrap">
+  <p><a href="/admin">← Ops</a></p>
+  <h1>Limpiar cuentas</h1>
+  <p class="muted">Marca las cuentas que quieres <b>borrar para siempre</b> con sus leads, chats, citas y conexiones. No se puede deshacer. Las cuentas <b>sin WhatsApp conectado</b> vienen marcadas; las que sí lo tienen vienen sin marcar: márcalas solo si de verdad no las quieres.</p>
+  {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+  <form method="post" action="/admin/cleanup">
+    <div class="card">
+      <table><tr><th>Borrar</th><th>#</th><th>Agente</th><th>Estado</th><th>Leads</th><th>Notas</th></tr>
+      {% for r in rows %}<tr>
+        <td><input type="checkbox" name="delete" value="{{ r.a.id }}" {% if not r.keep %}checked{% endif %}></td>
+        <td>{{ r.a.id }}</td>
+        <td><a href="/admin/accounts/{{ r.a.id }}">{{ r.a.agent_name or "(sin nombre)" }}</a><div class="small muted">{{ r.a.agency }} {{ r.a.email }}</div></td>
+        <td class="small">{{ r.a.status }} / {{ r.a.onboarding_step }}</td><td class="small">{{ r.leads }}</td>
+        <td class="small">{% if r.meta %}<span class="pill ok">WhatsApp conectado</span> {% endif %}{% if r.sandbox %}simulador{% endif %}</td></tr>{% endfor %}
+      </table>
+    </div>
+    <div class="card" style="display:grid; gap:8px; max-width:420px">
+      <label class="small">Para confirmar escribe <b>BORRAR</b> <input name="confirm" autocomplete="off"></label>
+      <button class="btn">Borrar las cuentas marcadas</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

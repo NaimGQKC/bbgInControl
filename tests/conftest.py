@@ -56,6 +56,9 @@ def fresh(tmp_path, monkeypatch):
     FakeCalendar.reset()
     FakeBackend.reset()
     engine._booking_locks.clear()
+    from app import prospecting
+
+    prospecting._PAGE_CACHE.clear()  # the shared CASAFARI pull is in memory only: never carry it between tests
     db.FROZEN_NOW = T0
     yield
     db.FROZEN_NOW = None

@@ -115,3 +115,99 @@ def test_pages_render(client):
     lid = start(client, lang="fr")
     assert client.get("/admin/sim", auth=AUTH).status_code == 200
     assert client.get(f"/admin/sim/{lid}", auth=AUTH).status_code == 200
+
+
+# ---------------------------------------------------------------- cold owners, review of the AI's work, notes, export, repeat, clean admin
+
+def test_a_cold_owner_gets_the_agents_cold_message_with_the_footer_and_the_cold_rules(client):
+    lid = start(client, contact="cold", price="185000")
+    run_jobs()
+    st = state(client, lid)
+    first = st["messages"][0]
+    assert first["template"].startswith("cold_first_contact") and "asistente virtual de Laura" in first["text"] and "BAJA" in first["text"] and "privacidad" in first["text"]
+    with db.session_scope() as s:
+        lead = s.get(Lead, lid)
+        assert engine.is_cold(lead) and lead.price == 185000 and lead.is_test
+    client.post(f"/admin/sim/{lid}/reply", data={"text": "BAJA"}, auth=AUTH)  # the hard stop is code, not the model
+    run_jobs()
+    assert state(client, lid)["do_not_contact"] is True
+    assert FakeWhatsApp.outbox == []
+
+
+def test_a_cold_owner_who_never_asked_is_not_followed_up(client):
+    lid = start(client, contact="cold")
+    run_jobs()
+    from app.models import Job
+    with db.session_scope() as s:
+        assert not s.execute(select(Job).where(Job.lead_id == lid, Job.type == "followup")).first()
+
+
+def test_you_can_see_how_the_ai_got_to_its_answer_and_what_it_was_told(client):
+    lid = start(client, contact="cold")
+    run_jobs()
+    FakeBackend.push({"tool": "save_facts", "input": {"facts": {"motivo": "herencia"}}})
+    FakeBackend.push({"text": "Entiendo, gracias por contármelo."})
+    client.post(f"/admin/sim/{lid}/reply", data={"text": "Es una herencia, no tengo prisa"}, auth=AUTH)
+    run_jobs()
+    d = client.get(f"/admin/sim/{lid}/turns", auth=AUTH).json()
+    assert d["turns"][-1]["tools"][0]["tool"] == "save_facts" and "Entiendo" in d["turns"][-1]["reply"]
+    assert "asistente" in d["prompt"].lower()
+
+
+def test_notes_and_exports_gather_the_conversations_for_review(client):
+    a, b = start(client, owner_name="Marta"), start(client, contact="cold", owner_name="Pepe")
+    run_jobs()
+    FakeBackend.push({"text": "Vale, sin problema."})
+    client.post(f"/admin/sim/{b}/reply", data={"text": "No me interesa"}, auth=AUTH)
+    run_jobs()
+    client.post(f"/admin/sim/{b}/note", data={"note": "se rindió demasiado pronto"}, auth=AUTH)
+    md = client.get(f"/admin/sim/{b}/export", auth=AUTH)
+    assert md.status_code == 200 and "attachment" in md.headers["content-disposition"]
+    assert "No me interesa" in md.text and "Vale, sin problema" in md.text and "se rindió demasiado pronto" in md.text and "en frío" in md.text
+    everything = client.get("/admin/sim/export_all", auth=AUTH).text
+    assert "Marta" in client.get(f"/admin/sim/{a}/export", auth=AUTH).text and f"Prueba #{a}" in everything and f"Prueba #{b}" in everything
+    assert "📝" in client.get("/admin/sim", auth=AUTH).text
+
+
+def test_repeat_starts_a_fresh_conversation_with_the_same_scenario(client):
+    lid = start(client, contact="cold", zone="Delicias", owner_name="Pepe", price="120000")
+    run_jobs()
+    r = client.get(f"/admin/sim/{lid}/again", auth=AUTH, follow_redirects=False)
+    new = int(re.search(r"/admin/sim/(\d+)", r.headers["location"]).group(1))
+    assert new != lid
+    with db.session_scope() as s:
+        old, fresh = s.get(Lead, lid), s.get(Lead, new)
+        assert fresh.zone == "Delicias" and fresh.name == "Pepe" and fresh.price == 120000 and engine.is_cold(fresh) and fresh.phone != old.phone
+
+
+def test_admin_hides_simulator_and_nameless_accounts_and_keeps_them_out_of_the_funnel(client):
+    with db.session_scope() as s:
+        s.add(Account(agent_name="Agente Real", status="live", settings={"lang": "es"}))
+        s.add(Account(agent_name="", status="onboarding", onboarding_step="google"))
+    start(client)
+    run_jobs()
+    page = client.get("/admin", auth=AUTH).text
+    assert "Agente Real" in page and "Laura" not in page and "cuentas ocultas" in page and "lead_received: <b>0</b>" in page.replace("\n", "")
+    everything = client.get("/admin?all=1", auth=AUTH).text
+    assert "Laura" in everything and "(sin nombre)" in everything
+
+
+def test_cleanup_deletes_only_what_is_ticked_with_everything_attached_and_asks_for_the_word(client, account):
+    from app.models import Job
+    with db.session_scope() as s:
+        junk = Account(agent_name="", status="onboarding", onboarding_step="google")
+        s.add(junk)
+        s.flush()
+        lead, _ = engine.ingest_lead(s, junk, {"name": "X", "phone": "600555444", "source": "intake"})
+        junk_id, lead_id = junk.id, lead.id
+    page = client.get("/admin/cleanup", auth=AUTH).text
+    assert f'value="{junk_id}" checked' in page and f'value="{account}" checked' not in page  # the live, connected one is not pre-ticked
+    assert "BORRAR" in client.post("/admin/cleanup", data={"delete": junk_id}, auth=AUTH, follow_redirects=False).headers["location"].replace("%20", " ")
+    with db.session_scope() as s:
+        assert s.get(Account, junk_id) is not None  # nothing happened without the word
+    r = client.post("/admin/cleanup", data={"delete": junk_id, "confirm": "BORRAR"}, auth=AUTH, follow_redirects=False)
+    assert r.status_code == 303
+    with db.session_scope() as s:
+        assert s.get(Account, junk_id) is None and s.get(Lead, lead_id) is None
+        assert not s.execute(select(Job).where(Job.account_id == junk_id)).first() and not s.execute(select(Event).where(Event.account_id == junk_id)).first()
+        assert s.get(Account, account) is not None  # the real one is untouched

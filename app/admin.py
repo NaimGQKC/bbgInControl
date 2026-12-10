@@ -1,6 +1,7 @@
 """Internal ops console (/admin). Also what you record for Meta App Review:
 video 1 = send a message from here and show it arriving in WhatsApp; video 2 = create a template from here."""
 import html
+import json
 from datetime import timedelta
 import secrets
 from collections import Counter
@@ -14,9 +15,9 @@ from . import jobs as jobmod, onboarding, prospecting, templates as T
 from .config import get_settings
 from .db import session_scope, utcnow
 from .engine import agent_wa, do_handoff, handle_inbound, ingest_lead, is_sandbox, log_event, sparrow_wa
-from .guards import normalize_phone
+from .guards import is_cold, normalize_phone
 from .models import Account, Event, Integration, Job, Lead, LlmTurn, Meeting, Message
-from . import casafari, coldmsg, lang as L
+from . import casafari, coldmsg, engine, lang as L
 from .web import templates as jinja
 from .whatsapp import WhatsAppError
 
@@ -44,19 +45,82 @@ def _back(url: str, msg: str = "") -> RedirectResponse:
 
 
 @router.get("", response_class=HTMLResponse)
-def dashboard(request: Request, msg: str = ""):
+def dashboard(request: Request, msg: str = "", all: int = 0):
+    """Real agents only: simulator accounts and nameless auto-created accounts are hidden (and out of the funnel) unless ?all=1."""
     with session_scope() as s:
-        accounts = s.execute(select(Account).order_by(Account.id.desc())).scalars().all()
-        leads = s.execute(select(Lead).order_by(Lead.updated_at.desc()).limit(50)).scalars().all()
-        counts = Counter(dict(s.execute(select(Event.name, func.count()).group_by(Event.name)).all()))
+        every = s.execute(select(Account).order_by(Account.id.desc())).scalars().all()
+        sandbox_ids = {a.id for a in every if is_sandbox(a)}
+        empty = [a for a in every if a.id not in sandbox_ids and not (a.agent_name or "").strip()]
+        accounts = every if all else [a for a in every if a.id not in sandbox_ids and (a.agent_name or "").strip()]
+        leads_q = select(Lead).order_by(Lead.updated_at.desc()).limit(50)
+        counts_q = select(Event.name, func.count()).group_by(Event.name)
+        if sandbox_ids and not all:
+            leads_q = select(Lead).where(Lead.account_id.notin_(sandbox_ids)).order_by(Lead.updated_at.desc()).limit(50)
+            counts_q = select(Event.name, func.count()).where(Event.account_id.is_(None) | Event.account_id.notin_(sandbox_ids)).group_by(Event.name)
+        leads = s.execute(leads_q).scalars().all()
+        counts = Counter(dict(s.execute(counts_q).all()))
         meetings = s.execute(select(Meeting).order_by(Meeting.start.desc()).limit(20)).scalars().all()
         meta_notices = s.execute(select(Event).where(Event.name.like("webhook_%")).order_by(Event.id.desc()).limit(25)).scalars().all()
         failed_jobs = s.execute(select(Job).where(Job.status == "failed").order_by(Job.id.desc()).limit(10)).scalars().all()
         help_requests = s.execute(select(Event).where(Event.name == "onboarding_help_requested").order_by(Event.id.desc()).limit(10)).scalars().all()
         return jinja.TemplateResponse(request, "admin_dashboard.html", {
-            "accounts": accounts, "leads": leads, "funnel": [(n, counts.get(n, 0)) for n in FUNNEL],
+            "accounts": accounts, "leads": leads, "funnel": [(n, counts.get(n, 0)) for n in FUNNEL], "hidden": len(every) - len(accounts), "show_all": bool(all),
             "meetings": meetings, "meta_notices": meta_notices, "failed_jobs": failed_jobs, "help_requests": help_requests, "msg": msg, "base_url": get_settings().base_url,
         })
+
+
+def delete_account(s, account_id: int) -> dict:
+    """Erase one account for good: its leads, chats, AI turns, meetings, jobs, events and connections. Not undoable."""
+    from sqlalchemy import delete
+
+    lead_ids = list(s.execute(select(Lead.id).where(Lead.account_id == account_id)).scalars())
+    n = {"leads": len(lead_ids)}
+    if lead_ids:
+        for model in (Message, LlmTurn, Meeting):
+            s.execute(delete(model).where(model.lead_id.in_(lead_ids)))
+        s.execute(delete(Job).where(Job.lead_id.in_(lead_ids)))
+        s.execute(delete(Event).where(Event.lead_id.in_(lead_ids)))
+    s.execute(delete(Job).where(Job.account_id == account_id))
+    s.execute(delete(Event).where(Event.account_id == account_id))
+    s.execute(delete(Meeting).where(Meeting.account_id == account_id))
+    s.execute(delete(Integration).where(Integration.account_id == account_id))
+    s.execute(delete(Lead).where(Lead.account_id == account_id))
+    s.execute(delete(Account).where(Account.id == account_id))
+    return n
+
+
+def _cleanup_rows(s) -> list[dict]:
+    """Every account with what deleting it would erase. `keep` is the default choice: only accounts with a WhatsApp connection survive; everything else is ticked for deletion."""
+    rows = []
+    with_meta = {i.account_id for i in s.execute(select(Integration).where(Integration.provider == "meta")).scalars()}
+    for a in s.execute(select(Account).order_by(Account.id)).scalars():
+        leads = s.execute(select(func.count()).select_from(Lead).where(Lead.account_id == a.id)).scalar()
+        rows.append({"a": a, "leads": leads, "meta": a.id in with_meta, "sandbox": is_sandbox(a), "keep": a.id in with_meta})
+    return rows
+
+
+@router.get("/cleanup", response_class=HTMLResponse)
+def cleanup_page(request: Request, msg: str = ""):
+    with session_scope() as s:
+        return jinja.TemplateResponse(request, "admin_cleanup.html", {"rows": _cleanup_rows(s), "msg": msg})
+
+
+@router.post("/cleanup")
+async def cleanup_do(request: Request):
+    """Deletes the ticked accounts. Needs the word BORRAR typed, and refuses to touch an account that is live or connected to WhatsApp unless it was ticked on purpose."""
+    form = await request.form()
+    if str(form.get("confirm", "")).strip() != "BORRAR":
+        return _back("/admin/cleanup", "Escribe BORRAR para confirmar")
+    ids = sorted({int(v) for k, v in form.multi_items() if k == "delete" and str(v).isdigit()})
+    if not ids:
+        return _back("/admin/cleanup", "No has marcado ninguna cuenta")
+    with session_scope() as s:
+        total = 0
+        for i in ids:
+            if s.get(Account, i) is not None:
+                total += delete_account(s, i)["leads"]
+                log_event(s, "account_deleted_by_operator", None, None, deleted_account=i)
+    return _back("/admin/cleanup", f"Borradas {len(ids)} cuentas ({total} leads)")
 
 
 @router.post("/accounts")
@@ -486,6 +550,7 @@ def prospecting_action(account_id: int, action: str = Form(...)):
 # ---------------------------------------------------------------- simulator ("play the owner yourself")
 # A sandbox account: the real AI model and the real engine, but WhatsApp, Google Calendar and agent alerts are fake
 # (engine.is_sandbox). Nothing reaches a real phone, so you can test from any browser, even with your own number.
+# Two kinds of owner: one who asked the agent to contact them, and a cold one found on a portal (prospecting).
 
 def _sim_account(s, *, agent_name: str, agency: str, zone: str, lang: str) -> Account:
     lang = lang if lang in ("es", "fr", "en") else "es"
@@ -496,6 +561,13 @@ def _sim_account(s, *, agent_name: str, agency: str, zone: str, lang: str) -> Ac
         s.add(acc)
     acc.agent_name, acc.agency, acc.zones, acc.city = agent_name or "Laura", agency or "Inmobiliaria Demo", zone, zone
     acc.personal_whatsapp = ""  # never any real alert number
+    # the cold first message exactly as an agent's approved template would be sent (never enabled: the account is not live)
+    st = dict(acc.settings or {})
+    pr = dict(st.get("prospecting") or {})
+    pr.update({"cold_body": pr.get("cold_body") or coldmsg.default_body(lang), "cold_version": 1, "cold_template_status": "approved", "enabled": False})
+    pr["cold_submitted"] = {"version": 1, "lang": lang, "body": pr["cold_body"], "privacy_url": engine.cold_privacy_url()}
+    st["prospecting"] = pr
+    acc.settings = st
     s.flush()
     return acc
 
@@ -508,31 +580,140 @@ def _sim_lead(s, lead_id: int) -> tuple[Lead, Account]:
     return lead, acc
 
 
+def _sim_begin(s, cfg: dict) -> Lead | None:
+    """Start one simulated conversation from a scenario (`cfg`); the scenario is kept on the lead so it can be repeated."""
+    cold = cfg.get("contact") == "cold"
+    acc = _sim_account(s, agent_name=cfg["agent_name"], agency=cfg["agency"], zone=cfg["zone"], lang=cfg["lang"])
+    phone = "+34699" + "".join(secrets.choice("0123456789") for _ in range(6))  # fake and unique: it is never messaged
+    data = {"name": cfg["owner_name"], "phone": phone, "zone": cfg["zone"], "property_type": cfg["property_type"], "source": prospecting.SOURCE if cold else "simulador"}
+    if cold and cfg.get("price"):
+        data["price"] = cfg["price"]
+    lead, _ = ingest_lead(s, acc, data, is_test=True, any_hour=True)
+    if lead is None:
+        return None
+    facts = {**(lead.facts or {}), "_sim": cfg}
+    if cold:
+        facts["_source"] = {"provider": prospecting.SOURCE, "listing_id": "sim", "portal": "Idealista", "expires": prospecting.expiry_date(utcnow().date()).isoformat()}
+    lead.facts = facts
+    return lead
+
+
+def _cfg_from_form(**f) -> dict:
+    lang = f["lang"] if f["lang"] in ("es", "fr", "en") else "es"
+    price = "".join(c for c in str(f.get("price") or "") if c.isdigit())
+    return {"agent_name": f["agent_name"].strip()[:60], "agency": f["agency"].strip()[:80], "zone": f["zone"].strip()[:80], "owner_name": f["owner_name"].strip()[:60],
+            "property_type": f["property_type"], "lang": lang, "contact": "cold" if f.get("contact") == "cold" else "asked", "price": price[:9]}
+
+
 @router.get("/sim", response_class=HTMLResponse)
 def sim_home(request: Request):
     with session_scope() as s:
-        rows = [(l, a) for l, a in s.execute(select(Lead, Account).join(Account, Lead.account_id == Account.id).order_by(Lead.id.desc()).limit(40)).all() if is_sandbox(a)]
-        return jinja.TemplateResponse(request, "sim_home.html", {"rows": rows[:10]})
+        rows = []
+        for l, a in s.execute(select(Lead, Account).join(Account, Lead.account_id == Account.id).order_by(Lead.id.desc()).limit(300)).all():
+            if is_sandbox(a):
+                turns = s.execute(select(func.count()).select_from(LlmTurn).where(LlmTurn.lead_id == l.id)).scalar()
+                rows.append({"l": l, "cold": is_cold(l), "turns": turns, "note": bool((l.facts or {}).get("_note"))})
+        return jinja.TemplateResponse(request, "sim_home.html", {"rows": rows[:60]})
 
 
 @router.post("/sim/start")
 def sim_start(agent_name: str = Form("Laura"), agency: str = Form("Inmobiliaria Demo"), zone: str = Form("Chamberí"), owner_name: str = Form("Marta"),
-              property_type: str = Form("piso"), lang: str = Form("es")):
+              property_type: str = Form("piso"), lang: str = Form("es"), contact: str = Form("asked"), price: str = Form("")):
     with session_scope() as s:
-        acc = _sim_account(s, agent_name=agent_name.strip()[:60], agency=agency.strip()[:80], zone=zone.strip()[:80], lang=lang)
-        phone = "+34699" + "".join(secrets.choice("0123456789") for _ in range(6))  # fake and unique: it is never messaged
-        lead, result = ingest_lead(s, acc, {"name": owner_name.strip()[:60], "phone": phone, "zone": zone.strip()[:80], "property_type": property_type, "source": "simulador"},
-                                   is_test=True, any_hour=True)
+        lead = _sim_begin(s, _cfg_from_form(agent_name=agent_name, agency=agency, zone=zone, owner_name=owner_name, property_type=property_type, lang=lang, contact=contact, price=price))
         if lead is None:
             return _back("/admin/sim", "No se pudo crear el lead")
         return RedirectResponse(f"/admin/sim/{lead.id}", status_code=303)
+
+
+def _sim_markdown(s, lead: Lead, acc: Account) -> str:
+    """One conversation as plain text for review: the scenario, the chat, what the AI saved and did (tool calls), and your note."""
+    cfg = (lead.facts or {}).get("_sim") or {}
+    msgs = s.execute(select(Message).where(Message.lead_id == lead.id).order_by(Message.id)).scalars().all()
+    turns = s.execute(select(LlmTurn).where(LlmTurn.lead_id == lead.id).order_by(LlmTurn.id)).scalars().all()
+    meeting = s.execute(select(Meeting).where(Meeting.lead_id == lead.id)).scalar_one_or_none()
+    out = [f"# Prueba #{lead.id} · {'propietario en frío (portal)' if is_cold(lead) else 'propietario que pidió contacto'} · {lead.created_at:%d/%m/%Y %H:%M} UTC",
+           f"Agente: {acc.agent_name} ({acc.agency}) · zona: {lead.zone} · tipo: {lead.property_type} · idioma: {cfg.get('lang', '')}" + (f" · precio anunciado: {int(lead.price)} €" if lead.price else ""),
+           f"Resultado: estado **{lead.status}**" + (" · no contactar" if lead.do_not_contact else "") + (" · lo lleva el agente" if lead.human_owned else "")
+           + (f" · cita: {meeting.type} {meeting.start:%d/%m %H:%M} UTC" if meeting else ""), "", "## Conversación", ""]
+    for m in msgs:
+        who = "PROPIETARIO (tú)" if m.direction == "in" else f"IA ({m.sender}{', plantilla ' + m.template_name if m.template_name else ''})"
+        out.append(f"**{who}:** {m.text}\n")
+    facts = {k: v for k, v in (lead.facts or {}).items() if not k.startswith("_")}
+    out += ["## Datos que la IA guardó", "", *(f"- {k}: {v}" for k, v in facts.items()), "" if facts else "(ninguno)", ""]
+    out += ["## Lo que hizo la IA, turno a turno", ""]
+    for i, t in enumerate(turns, 1):
+        out.append(f"### Turno {i} ({t.latency_ms} ms{', ERROR: ' + t.error if t.error else ''})")
+        for step in t.transcript or []:
+            if "tool" in step:
+                out.append(f"- herramienta `{step['tool']}` {json.dumps(step.get('input'), ensure_ascii=False)} → {json.dumps(step.get('result'), ensure_ascii=False)[:300]}")
+        out += [f"Respuesta: {t.reply}", ""]
+    note = (lead.facts or {}).get("_note")
+    out += ["## Tu nota", "", note or "(sin nota)", ""]
+    return "\n".join(out)
+
+
+@router.get("/sim/export_all")
+def sim_export_all():
+    from fastapi.responses import PlainTextResponse
+
+    with session_scope() as s:
+        parts = []
+        for l, a in s.execute(select(Lead, Account).join(Account, Lead.account_id == Account.id).order_by(Lead.id)).all():
+            if is_sandbox(a):
+                parts.append(_sim_markdown(s, l, a))
+        return PlainTextResponse("\n\n---\n\n".join(parts) or "(no hay pruebas)", media_type="text/markdown; charset=utf-8",
+                                 headers={"Content-Disposition": 'attachment; filename="pruebas-ia.md"'})
 
 
 @router.get("/sim/{lead_id}", response_class=HTMLResponse)
 def sim_page(request: Request, lead_id: int):
     with session_scope() as s:
         lead, acc = _sim_lead(s, lead_id)
-        return jinja.TemplateResponse(request, "sim.html", {"lead": lead, "a": acc})
+        return jinja.TemplateResponse(request, "sim.html", {"lead": lead, "a": acc, "cold": is_cold(lead), "note": (lead.facts or {}).get("_note", "")})
+
+
+@router.get("/sim/{lead_id}/export")
+def sim_export(lead_id: int):
+    from fastapi.responses import PlainTextResponse
+
+    with session_scope() as s:
+        lead, acc = _sim_lead(s, lead_id)
+        return PlainTextResponse(_sim_markdown(s, lead, acc), media_type="text/markdown; charset=utf-8",
+                                 headers={"Content-Disposition": f'attachment; filename="prueba-{lead.id}.md"'})
+
+
+@router.get("/sim/{lead_id}/again")
+def sim_again(lead_id: int):
+    """Same scenario, fresh conversation: to see whether a change to the AI fixed what you saw."""
+    with session_scope() as s:
+        lead, _ = _sim_lead(s, lead_id)
+        cfg = (lead.facts or {}).get("_sim")
+        if not cfg:
+            return _back("/admin/sim", "Esta prueba no guardó su escenario")
+        new = _sim_begin(s, dict(cfg))
+        return RedirectResponse(f"/admin/sim/{new.id}", status_code=303) if new else _back("/admin/sim", "No se pudo crear el lead")
+
+
+@router.post("/sim/{lead_id}/note")
+def sim_note(lead_id: int, note: str = Form("")):
+    with session_scope() as s:
+        lead, _ = _sim_lead(s, lead_id)
+        lead.facts = {**(lead.facts or {}), "_note": note.strip()[:4000]}
+        return JSONResponse({"ok": True})
+
+
+@router.get("/sim/{lead_id}/turns")
+def sim_turns(lead_id: int):
+    """How the AI got to each answer (tools it called) and the instructions it receives for this lead right now."""
+    from .prompt import build_system_prompt
+
+    with session_scope() as s:
+        lead, acc = _sim_lead(s, lead_id)
+        rows = s.execute(select(LlmTurn).where(LlmTurn.lead_id == lead.id).order_by(LlmTurn.id)).scalars().all()
+        turns = [{"reply": t.reply, "ms": t.latency_ms, "error": t.error,
+                  "tools": [{"tool": x["tool"], "input": x.get("input"), "result": str(x.get("result"))[:300]} for x in (t.transcript or []) if "tool" in x]} for t in rows]
+        return JSONResponse({"turns": turns, "prompt": build_system_prompt(acc, lead, must_introduce=not lead.introduced)})
 
 
 @router.get("/sim/{lead_id}/state")
