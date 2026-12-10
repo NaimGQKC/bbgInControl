@@ -87,6 +87,7 @@ class Settings(BaseSettings):
     prospecting_max_pages_per_run: int = 4  # pages per ZONE per run (25 listings, 10 tokens each); hard-capped at 4 (the Free plan's depth)
     prospecting_run_hour: int = 9  # local hour of the daily pull for each enabled account (not before; the next allowed time if it is later)
     prospecting_daily_token_budget: int = 100  # CASAFARI tokens one account may spend per local day (10 tokens = EUR 0.40); a run stops when it is used up
+    prospecting_global_daily_token_budget: int = 300  # CASAFARI tokens ALL accounts together may spend per local day (a second cap above the per-account one)
     prospecting_send_interval_seconds: int = 90  # first messages of one run leave this far apart (never a burst from the agent's own number)
     casafari_min_interval_seconds: int = 11  # the Free plan allows 6 searches a minute
     prospecting_retention_days: int = 365  # a never-answered CASAFARI lead is deleted after this

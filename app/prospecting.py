@@ -380,6 +380,65 @@ def tokens_spent_today(s, account: Account) -> int:
     return sum(int((d or {}).get("tokens") or 0) for d in rows)
 
 
+def tokens_spent_all_today(s, account: Account) -> int:
+    """Tokens every account together spent since this account's local midnight (the global cap)."""
+    start = _local_midnight_utc(account, _local_today(account))
+    rows = s.execute(select(Event.data).where(Event.name == "prospect_run", Event.at >= start)).scalars()
+    return sum(int((d or {}).get("tokens") or 0) for d in rows)
+
+
+# ---- several agents on the same zone: one pull, each owner to ONE agent (the founder's rule, with CASAFARI's written OK to share)
+_PAGE_CACHE: dict = {}  # (place, operation, day) -> {"since", "pages": {cursor: page}, "at"}: in memory only, never stored (CASAFARI: no raw payloads kept)
+CACHE_TTL = timedelta(hours=3)
+
+
+def peers_by_location(s) -> dict[int, list[int]]:
+    """For each CASAFARI place, the ids (sorted) of the enabled agents who chose it."""
+    out: dict[int, list[int]] = {}
+    for a in enabled_accounts(s):
+        for loc in locations_for(config_for(a)):
+            out.setdefault(int(loc["id"]), []).append(a.id)
+    return {k: sorted(set(v)) for k, v in out.items()}
+
+
+def assigned_agent(phone: str, agents: list[int]) -> int:
+    """Which agent contacts this owner. Decided by the owner's number alone, so every agent's run reaches the same answer
+    whatever the order they run in, and the owners split about evenly. One agent: always that one."""
+    if len(agents) == 1:
+        return agents[0]
+    return agents[int(hashlib.sha256(f"owner:{phone}".encode()).hexdigest(), 16) % len(agents)]
+
+
+def _cache_get(loc_id: int, operation, until: date, since: date, cursor):
+    now = utcnow()
+    for k in [k for k, v in _PAGE_CACHE.items() if now - v["at"] > CACHE_TTL]:
+        del _PAGE_CACHE[k]
+    e = _PAGE_CACHE.get((int(loc_id), operation or "", until.isoformat()))
+    if e and e["since"] <= since and cursor in e["pages"]:
+        return e["pages"][cursor]
+    return None
+
+
+def _cache_fetch(cl, loc_id: int, operation, until: date, since: date, cursor):
+    """Really asks CASAFARI. A cursor only means something for the search it came from, so a continuation uses the cached search's own `since`."""
+    key = (int(loc_id), operation or "", until.isoformat())
+    e = _PAGE_CACHE.get(key)
+    use_since = e["since"] if e and e["since"] <= since and cursor is not None else since
+    page = cl.search(loc_id, use_since, until=until, operation=operation, cursor=cursor)
+    if e is None or use_since < e["since"]:
+        e = _PAGE_CACHE[key] = {"since": use_since, "pages": {}, "at": utcnow()}
+    if use_since == e["since"]:
+        e["pages"][cursor] = page
+    return page
+
+
+def _taken_elsewhere(s, account: Account, phones: list[str]) -> set:
+    """Owners another agent of ours already has as a real (non-test) cold lead: nobody gets a second agent's message."""
+    if not phones:
+        return set()
+    return set(s.execute(select(Lead.phone).where(Lead.phone.in_(phones), Lead.source == SOURCE, Lead.account_id != account.id, Lead.is_test.is_(False))).scalars())
+
+
 def _pace_first_message(s, account: Account, lead: Lead, slot: datetime) -> datetime:
     """Spread the first messages of a run: this lead's job goes to `slot` (inside the allowed hours); returns the next slot."""
     when = next_allowed_time(account, slot, cold=True)
@@ -421,7 +480,9 @@ def run_for_account(s, account: Account, *, client=None) -> dict:
 
     cl = client or casafari.client()
     max_pages = max(1, min(int(st.prospecting_max_pages_per_run), MAX_PAGES_HARD))
-    budget = max(0, int(st.prospecting_daily_token_budget)) - tokens_spent_today(s, account)
+    budget = min(max(0, int(st.prospecting_daily_token_budget)) - tokens_spent_today(s, account),
+                 max(0, int(st.prospecting_global_daily_token_budget)) - tokens_spent_all_today(s, account))
+    peers = peers_by_location(s)
     seen = _seen_for(s, account)
     slot = utcnow() + timedelta(seconds=int(st.first_message_delay))
     gap = max(0, int(st.casafari_min_interval_seconds))
@@ -431,36 +492,54 @@ def run_for_account(s, account: Account, *, client=None) -> dict:
             break
         reached = loc["id"]
         cursor = None
+        agents = peers.get(int(loc["id"])) or [account.id]
+        if account.id not in agents:
+            agents = sorted(set(agents) | {account.id})
+        shared = len(agents) > 1  # another agent has this place too: share the pull through the in-memory cache
         for _ in range(max_pages):
-            if budget < casafari.TOKENS_PER_SEARCH:  # the day's budget is spent: stop here, tomorrow's run looks again from the same day
+            page = _cache_get(loc["id"], cfg.get("operation") or None, today, since, cursor) if shared else None
+            if page is None and budget < casafari.TOKENS_PER_SEARCH:  # the day's budget is spent: stop here, tomorrow's run looks again from the same day
                 counts["budget_stop"] = True
                 left_behind = stop = True
                 break
-            if counts["searches"] and gap:
-                _time.sleep(gap)  # the Free plan allows 6 searches a minute
-            try:
-                page = cl.search(loc["id"], since, until=today, operation=cfg.get("operation") or None, cursor=cursor)
-            except casafari.CasafariError as e:  # never retried by the queue: a retry would spend tokens again
-                counts["error"] = type(e).__name__
-                counts["error_status"] = e.status
-                log.warning("prospecting for account %s stopped: %s", account.id, e)
-                if e.status == 402:  # out of CASAFARI tokens: stop until the operator tops up and resumes
-                    pause(s, account, "source_credit", tell_agent=False)
-                left_behind = stop = True
-                break
-            counts["searches"] += 1
-            budget -= casafari.TOKENS_PER_SEARCH
+            if page is not None:
+                counts["cache_hits"] = counts.get("cache_hits", 0) + 1
+            else:
+                if counts["searches"] and gap:
+                    _time.sleep(gap)  # the Free plan allows 6 searches a minute
+                try:
+                    if shared:
+                        page = _cache_fetch(cl, loc["id"], cfg.get("operation") or None, today, since, cursor)
+                    else:
+                        page = cl.search(loc["id"], since, until=today, operation=cfg.get("operation") or None, cursor=cursor)
+                except casafari.CasafariError as e:  # never retried by the queue: a retry would spend tokens again
+                    counts["error"] = type(e).__name__
+                    counts["error_status"] = e.status
+                    log.warning("prospecting for account %s stopped: %s", account.id, e)
+                    if e.status == 402:  # out of CASAFARI tokens: stop until the operator tops up and resumes
+                        pause(s, account, "source_credit", tell_agent=False)
+                    left_behind = stop = True
+                    break
+                counts["searches"] += 1
+                budget -= casafari.TOKENS_PER_SEARCH
             listings = page.get("listings") or []
             counts["fetched"] += len(listings)
             kept, skipped = filter_listings(listings, cfg, since, seen=seen)
             counts["skipped"].update(skipped)
             existing, dnc = _blocked_phones(s, account, [k["phone"] for k in kept])
+            elsewhere = _taken_elsewhere(s, account, [k["phone"] for k in kept])
             for item in kept:
                 if item["phone"] in dnc:
                     counts["skipped"]["do_not_contact"] += 1
                     continue
                 if item["phone"] in existing:
                     counts["skipped"]["already_lead"] += 1
+                    continue
+                if item["phone"] in elsewhere:
+                    counts["skipped"]["other_agent_has_owner"] += 1
+                    continue
+                if assigned_agent(item["phone"], agents) != account.id:
+                    counts["skipped"]["assigned_to_other_agent"] += 1  # the other agent's run takes this owner (same pull, one message per owner)
                     continue
                 if room <= 0:
                     counts["skipped"]["daily_cap"] += 1
