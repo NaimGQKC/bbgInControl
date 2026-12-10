@@ -25,7 +25,7 @@
 <div class="sim">
   <div class="chat">
     <div class="top"><div><b>{{ a.agent_name }}</b> <span class="small muted">· tú eres el propietario ({{ lead.name }})</span></div>
-      <div class="row"><span id="topst" class="pill"></span><a class="small" href="/admin/sim">Nueva prueba</a></div></div>
+      <div class="row"><span id="topst" class="pill"></span><a class="small" href="/admin/sim/{{ lead.id }}/again">Repetir escenario</a><a class="small" href="/admin/sim">Nueva prueba</a></div></div>
     <div class="msgs" id="msgs"></div>
     <div class="chips" id="chips"></div>
     <form class="send" id="f"><input id="t" placeholder="Escribe como propietario…" autocomplete="off" maxlength="2000"><button class="btn" id="go">Enviar</button></form>
@@ -35,6 +35,10 @@
     <div class="card"><h3>Cita</h3><div id="meet" class="muted">Sin cita todavía</div></div>
     <div class="card"><h3>Avisos al agente (falsos)</h3><div id="alerts" class="muted">Ninguno</div></div>
     <div class="card"><h3>Datos que la IA ha guardado</h3><div id="facts" class="muted">Ninguno</div></div>
+    <div class="card"><h3>Cómo pensó la IA</h3><div id="turns" class="muted small">Todavía nada</div>
+      <details style="margin-top:6px"><summary class="small">Instrucciones que recibe (el prompt)</summary><pre id="prompt" class="small" style="white-space:pre-wrap; max-height:280px; overflow:auto">Cargando…</pre></details></div>
+    <div class="card"><h3>Tu nota</h3><textarea id="note" rows="3" style="width:100%" placeholder="¿Qué ha ido mal o bien? (p. ej. «se rindió con el primer no»)">{{ note }}</textarea>
+      <div class="row" style="margin-top:6px"><button class="btn secondary" type="button" id="savenote">Guardar nota</button><a class="small" href="/admin/sim/{{ lead.id }}/export">Descargar (.md)</a><span id="saved" class="small muted"></span></div></div>
     <div class="card" id="failcard" hidden><h3 class="bad">Errores</h3><div id="fails"></div></div>
     <p class="small muted">Mensajes, cita y avisos son simulados. La IA es la real.</p>
   </div>
@@ -44,7 +48,9 @@ const ID = {{ lead.id }};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const hm = iso => new Date(iso).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"});
-const SAMPLES = ["Sí, quiero vender", "¿Cuánto vale mi piso?", "¿Eres un robot?", "¿De dónde sacasteis mi número?", "No me interesa", "BAJA"];
+const COLD = {{ "true" if cold else "false" }};
+const SAMPLES = COLD ? ["¿Quién eres?", "No me interesa", "Ya lo vendo yo, no necesito agencia", "¿Cuánto cobráis?", "¿De dónde sacasteis mi número?", "Dejadme en paz", "Eres un pesado", "BAJA"]
+                     : ["Sí, quiero vender", "¿Cuánto vale mi piso?", "¿Eres un robot?", "¿De dónde sacasteis mi número?", "No me interesa", "BAJA"];
 let last = "", sending = false;
 $("chips").innerHTML = SAMPLES.map(x => `<button type="button">${esc(x)}</button>`).join("");
 $("chips").onclick = e => { if (e.target.tagName === "BUTTON") { $("t").value = e.target.textContent; $("t").focus(); } };
@@ -80,6 +86,20 @@ $("f").onsubmit = async e => {
   try { await fetch(`/admin/sim/${ID}/reply`, {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body:"text=" + encodeURIComponent(text)}); }
   finally { sending = false; $("go").disabled = false; $("t").focus(); poll(); }
 };
+async function loadTurns() {
+  try {
+    const d = await (await fetch(`/admin/sim/${ID}/turns`, {cache:"no-store"})).json();
+    $("turns").innerHTML = d.turns.length ? d.turns.map((t, i) => `<details><summary>Turno ${i+1} · ${t.ms} ms${t.error ? " · ERROR" : ""}${t.tools.length ? " · " + t.tools.map(x => esc(x.tool)).join(", ") : ""}</summary>`
+      + t.tools.map(x => `<div class="small"><b>${esc(x.tool)}</b> ${esc(JSON.stringify(x.input))}<br><span class="muted">→ ${esc(x.result)}</span></div>`).join("") + (t.error ? `<div class="bad small">${esc(t.error)}</div>` : "") + `</details>`).join("") : "Todavía nada";
+    $("prompt").textContent = d.prompt;
+  } catch (e) {}
+}
+$("savenote").onclick = async () => {
+  await fetch(`/admin/sim/${ID}/note`, {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body:"note=" + encodeURIComponent($("note").value)});
+  $("saved").textContent = "guardada ✓"; setTimeout(() => $("saved").textContent = "", 2000);
+};
+let lastTurns = -1;
+const _draw = draw; draw = d => { _draw(d); if (d.ai_turns !== lastTurns) { lastTurns = d.ai_turns; loadTurns(); } };
 poll(); setInterval(poll, 1500);
 </script>
 {% endblock %}
