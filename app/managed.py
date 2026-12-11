@@ -43,7 +43,7 @@ def clean_text(text: str, n: int) -> str:
 
 
 def brand() -> str:
-    return (get_settings().managed_brand_name or "").strip() or "Inmobiliaria Directa"
+    return (get_settings().managed_brand_name or "").strip() or "Sparrow AI"
 
 
 def ready() -> bool:

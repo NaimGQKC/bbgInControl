@@ -759,7 +759,7 @@ def _legal(request: Request, page: str):
     lang = i18n.pick_lang(request)
     return templates.TemplateResponse(request, "legal.html", {
         "lang": lang, "page": page, "contact_email": st.contact_email, "legal_entity": st.legal_entity, "legal_nif": st.legal_nif,
-        "legal_address": st.legal_address, "integration_fee_eur": st.integration_fee_eur, "meeting_fee_eur": st.meeting_fee_eur,
+        "legal_address": st.legal_address, "integration_fee_eur": st.integration_fee_eur, "meeting_fee_eur": st.meeting_fee_eur, "lead_price": st.managed_lead_price_eur,
     })
 
 
