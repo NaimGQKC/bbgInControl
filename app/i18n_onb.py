@@ -252,6 +252,7 @@ EN_FR: dict[str, tuple[str, str]] = {
     "Pisos y casas": ("Flats and houses", "Appartements et maisons"),
     "Precio": ("Price", "Prix"),
     "Propietarios al día": ("Owners per day", "Propriétaires par jour"),
+    "Máximo al día": ("Maximum per day", "Maximum par jour"),
     "Mensaje": ("Message", "Message"),
     "Tus resultados": ("Your results", "Vos résultats"),
     "No he podido guardarlo ahora mismo. Inténtalo otra vez; si se repite, pulsa «Hablar con una persona» arriba.": ("I couldn't save it right now. Try again; if it keeps happening, press “Talk to a person” above.", "Je n'ai pas pu l'enregistrer pour le moment. Réessayez ; si cela se reproduit, cliquez sur « Parler à une personne » en haut."),
