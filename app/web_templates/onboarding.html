@@ -941,25 +941,9 @@ async function prospecting(my, early) {
     };
     ask(); return false;
   }
-  // 3. what to look for
-  const TQ = tr("¿Qué quieres que busque: pisos, casas o los dos?");
-  await bot(TQ);
-  if (d.types) await me(ptypeLabel(d.types));
-  else {
-    buttons(["flats", "houses", "both"].map((k, i) => ({ label: ptypeLabel(k), secondary: i < 2, onClick: () => { pdraft.set({ types: k }); render(); } })));
-    return false;
-  }
-  const priceAsk = (key, ph) => inputRow({ ph, optional: true, skipLabel: tr("Sin límite"), onSubmit: (val, skip) => {
-    if (skip || !val) { pdraft.set({ [key]: null }); return render(); }
-    const v = parsePrice(val);
-    if (v == null) return err(tr("No entiendo esa cifra. Escríbela con números, por ejemplo 150.000 o 150k."));
-    if (key === "max" && d.min && v < d.min) return err(tr("El máximo tiene que ser mayor que el mínimo."));
-    pdraft.set({ [key]: v }); render(); } });
-  await bot(tr("¿Desde qué precio? Puedes escribirlo como 150.000 o 150k. (opcional)"));
-  if (d.min !== undefined) await me(d.min ? eur(d.min) : tr("Sin límite")); else { priceAsk("min", "150.000"); return false; }
-  await bot(tr("¿Y hasta qué precio? (opcional)"));
-  if (d.max !== undefined) await me(d.max ? eur(d.max) : tr("Sin límite")); else { priceAsk("max", "300.000"); return false; }
-  await bot(tr("¿Cuántos propietarios nuevos quieres, como máximo, cada día?"));
+  // 3. no property-type or price questions (founder decision, 11 Dec): every private seller of the zone, flats and houses
+  d.types = d.types || "both";
+  await bot(tr("¿Cuántos propietarios quieres contactar al día?"));
   if (d.cap) await me(tr("{n} al día", { n: d.cap }));
   else {
     await bot(tr("La primera semana empiezo despacio a propósito, para proteger tu número de WhatsApp; luego subo hasta el máximo que elijas."));
@@ -999,7 +983,7 @@ async function prospecting(my, early) {
   // 6. summary and the final tap
   await bot(tr("Esto es lo que voy a activar. ¿Lo dejo en marcha?"));
   const card = document.createElement("div"); card.className = "coach new";
-  const rows = [[tr("Zona"), d.place.name], [tr("Inmuebles"), d.types === "both" ? tr("Pisos y casas") : ptypeLabel(d.types)], [tr("Precio"), priceText(d.min, d.max)], [tr("Máximo al día"), String(d.cap)], [tr("Mensaje"), d.body]];
+  const rows = [[tr("Zona"), d.place.name], [tr("Propietarios al día"), String(d.cap)], [tr("Mensaje"), d.body]];
   if (d.pitch) rows.push([tr("Tus resultados"), d.pitch]);
   card.innerHTML = rows.map(() => `<div class="chip" style="align-items:flex-start"><span class="small muted" style="min-width:112px"></span><span class="sv" style="flex:1;white-space:pre-line;word-break:break-word"></span></div>`).join("");
   card.querySelectorAll(".chip").forEach((el, k) => { el.firstChild.textContent = rows[k][0]; el.querySelector(".sv").textContent = rows[k][1]; });
