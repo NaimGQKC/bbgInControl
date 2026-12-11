@@ -192,9 +192,42 @@ def buyers_for_place(s, *place_ids) -> list[Account]:
             if is_buyer(a) and a.status == "live" and any(int(z["id"]) in wanted for z in (a.settings or {}).get("zones") or [])]
 
 
-def price_for(buyer: Account, lead: Lead) -> int:
+def zone_price(s, lead: Lead) -> int:
+    """The rate of the lead's zone: the operator's table (pool settings["zone_prices"], {CASAFARI place id: euros}), else the default price."""
+    src = (lead.facts or {}).get("_source") or {}
+    pool = s.get(Account, lead.account_id)
+    table = ((pool.settings or {}).get("zone_prices") or {}) if pool is not None else {}
+    for key in (src.get("place_id"), src.get("location_id")):
+        try:
+            if key is not None and int(table.get(str(key)) or 0) > 0:
+                return int(table[str(key)])
+        except (TypeError, ValueError):
+            continue
+    return int(get_settings().managed_lead_price_eur)
+
+
+def price_for(s, buyer: Account, lead: Lead) -> int:
+    """What this agent pays for this lead: their own fixed price if the operator set one; the pilot price for their first MANAGED_PROMO_LEADS
+    accepted leads; then the rate of the lead's zone. Fixed when the offer is sent (see offered_price), so the agent pays what the button showed."""
     custom = (buyer.settings or {}).get("lead_price")
-    return int(custom) if custom else int(get_settings().managed_lead_price_eur)
+    if custom:
+        return int(custom)
+    st = get_settings()
+    if int(st.managed_promo_leads) > 0:
+        bought = len(s.execute(select(Event.id).where(Event.name == "lead_sold", Event.account_id == buyer.id)).all())
+        if bought < int(st.managed_promo_leads):
+            return int(st.managed_promo_price_eur)
+    return zone_price(s, lead)
+
+
+def offered_price(s, buyer: Account, lead: Lead) -> int:
+    """The price in the offer this agent received for this lead (never a different one at the moment of accepting)."""
+    for e in s.execute(select(Event).where(Event.name == "lead_offer", Event.account_id == buyer.id, Event.lead_id == lead.id).order_by(Event.id.desc())).scalars():
+        try:
+            return int((e.data or {})["price"])
+        except (KeyError, TypeError, ValueError):
+            break
+    return price_for(s, buyer, lead)
 
 
 def _property_label(lead: Lead) -> str:
@@ -233,7 +266,7 @@ def send_offer(s, buyer: Account, lead: Lead) -> bool:
     if wa is None or not buyer.personal_whatsapp:
         log_event(s, "offer_not_sent", buyer.id, lead.id, reason="no_number")
         return False
-    price = price_for(buyer, lead)
+    price = price_for(s, buyer, lead)
     values = [first_name(tidy_name(buyer.agent_name)) or "hola", lead.zone or "tu zona", _property_label(lead), str(price)]
     try:
         wid = wa.send_template(buyer.personal_whatsapp, T.LEAD_OFFER, values, language=LANG)
@@ -295,7 +328,7 @@ def accept_offer(s, buyer: Account, lead: Lead, reply) -> str:
         if lead.do_not_contact:
             reply("El propietario ha pedido que no le contacten, así que este lead ya no está disponible.")
             return "late"
-        price = price_for(buyer, lead)
+        price = offered_price(s, buyer, lead)
         won = s.execute(update(Lead).where(Lead.id == lead.id, Lead.status == "qualified").values(status="sold", human_owned=True)).rowcount
         if not won:
             reply("Ese lead ya lo ha cogido otro agente. Te avisamos con el siguiente de tu zona.")

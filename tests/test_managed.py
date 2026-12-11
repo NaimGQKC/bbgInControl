@@ -496,3 +496,31 @@ def test_the_sign_up_rate_limit_uses_the_hop_our_proxy_added(monkeypatch):
             c.post("/api/alta", json={"name": "A", "phone": "611000333", "zones": [], "accept": True}, headers={"x-forwarded-for": f"9.9.9.{i}, 5.5.5.5"})
         r = c.post("/api/alta", json={"name": "A", "phone": "611000333", "zones": [], "accept": True}, headers={"x-forwarded-for": "1.2.3.4, 5.5.5.5"})
         assert r.status_code == 429  # spoofing the first entry does not help
+
+
+def test_first_leads_cost_the_pilot_price_then_the_zone_rate_and_the_agent_pays_what_the_offer_said(clock, monkeypatch):
+    monkeypatch.setenv("MANAGED_PROMO_LEADS", "1")
+    monkeypatch.setenv("MANAGED_PROMO_PRICE_EUR", "30")
+    get_settings.cache_clear()
+    laura = buyer()
+    with db.session_scope() as s:  # the operator's rate for Picarral
+        pool = managed.ensure_pool(s)
+        pool.settings = {**pool.settings, "zone_prices": {str(PICARRAL): 55}}
+    qualified_lead(clock)
+    assert agent_says(LAURA, "Lo quiero", "a1", offers_of(laura)[0]) == "accepted"  # first lead: pilot price
+    with db.session_scope() as s:
+        assert [e.data["price"] for e in s.execute(select(Event).where(Event.name == "lead_sold")).scalars()] == [30]
+    FakeCasafari.listings = [_l(902, "Idealista", "apartment", 190000, 90, "+34600777002", "Pedro Ruiz", loc=PICARRAL, first_seen="2026-09-29")]
+    with db.session_scope() as s:
+        assert P.run_for_account(s, s.get(Account, pool_id()))["created"] == 1
+    clock.advance(seconds=31)
+    run_jobs()
+    FakeBackend.push({"tool": "submit_lead", "input": {"availability": "lunes por la mañana"}}, {"text": "Perfecto, te contactarán."})
+    say(pool_id(), "Sí, me interesa. Lunes por la mañana", "in2", "+34600777002")
+    clock.advance(seconds=120)
+    run_jobs()
+    offer_text = [m for m in sent(LAURA) if m["type"] == "template"][-1]["text"]
+    assert "55" in offer_text  # second lead: the zone's rate
+    assert agent_says(LAURA, "Lo quiero", "a2", offers_of(laura)[-1]) == "accepted"
+    with db.session_scope() as s:
+        assert [e.data["price"] for e in s.execute(select(Event).where(Event.name == "lead_sold").order_by(Event.id)).scalars()] == [30, 55]

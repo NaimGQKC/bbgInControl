@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     managed_waba_id: str = ""
     managed_brand_name: str = "Inmobiliaria Directa"  # the name owners see: an AI-native agency that works with local agents (set the real one in Railway)
     managed_lead_price_eur: int = 30  # what an agent pays for a lead they accept (per-agent override: settings["lead_price"])
+    managed_promo_leads: int = 5  # a new agent's first leads cost the pilot price...
+    managed_promo_price_eur: int = 30  # ...then the zone's own rate (settings["zone_prices"] of the pool), else managed_lead_price_eur
     managed_auto_approve: bool = False  # False: a new agent from /alta waits for the operator's OK before receiving any lead
     managed_offer_hours: int = 24  # a lead nobody accepts in this time is reported to the operator
     default_flow: str = "a"  # "b" = new agents start in the Sparrow-managed flow (/alta); "a" = the agent's own number (chat onboarding)
