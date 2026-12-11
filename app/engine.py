@@ -1433,15 +1433,15 @@ def run_ai_turn(s, account: Account, lead: Lead) -> str:
     if not lead.introduced and not L.has_intro(reply, lang):  # G13
         reply = L.text("intro_phrase", lang, agent_first=agent_first(account, lang)) + reply
     parts = [p.strip() for p in re.split(r"\n\s*\n", reply) if p.strip()][:2]
-    if cold and not (lead.facts or {}).get("_privacy_sent") and parts:  # the first message stays short; the privacy link rides on our first answer (GDPR art. 14)
-        facts = dict(lead.facts or {})
-        facts["_privacy_sent"] = True
-        lead.facts = facts
+    add_privacy = bool(cold and not (lead.facts or {}).get("_privacy_sent") and parts)
+    if add_privacy:  # the first message stays short; the privacy link rides on our first answer (GDPR art. 14)
         parts[-1] = parts[-1] + "\n\n" + L.text("cold_privacy_line", lang, url=cold_privacy_url() + coldmsg.OWNERS_ANCHOR.get(lang, "#propietarios"))
     try:
         for p in parts:
             send_to_lead(s, account, lead, kind="ai_reply", text=p)
             lead.introduced = True
+        if add_privacy:
+            lead.facts = {**(lead.facts or {}), "_privacy_sent": True}  # only once it really went out
     except WhatsAppError as e:
         do_handoff(s, account, lead, L.text("send_failed_reason", L.lead_lang(account), err=e), notify_lead=False)
         return "send_failed_handoff"

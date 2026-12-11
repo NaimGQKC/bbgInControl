@@ -1003,7 +1003,7 @@ async function prospecting(my, early) {
   buttons([{ label: tr("Sí, actívalo"), onClick: activate },
     { label: tr("Cambiar algo"), secondary: true, onClick: () => {
         add(tr("¿Qué quieres cambiar?"), "bot");
-        buttons([change({ place: undefined }, tr("Zona")), change({ types: undefined }, tr("Inmuebles")), change({ min: undefined, max: undefined }, tr("Precio")), change({ cap: undefined }, tr("Máximo al día")),
+        buttons([change({ place: undefined }, tr("Zona")), change({ cap: undefined }, tr("Máximo al día")),
                  change({ body: undefined, ack: undefined }, tr("Mensaje")), change({ pitch: undefined }, tr("Tus resultados")),
                  ...(editing ? [{ label: tr("Dejarlo como estaba"), onClick: () => { store.set("prosp:edit", "0"); pdraft.clear(); render(); } }] : [])]);
       } }]);

@@ -839,12 +839,13 @@ async def api_alta(request: Request):
         for n in names:
             p = zones.resolve(s, n)
             (places if p else missing).append(p or n)
+        lookups = [6]  # CASAFARI lookups this sign-up may spend on drawn areas
         for a in d.get("areas", [])[: zones.MAX_AREAS]:  # areas drawn on the map: polygon + the names the map gave for its centre
             if not isinstance(a, dict):
                 continue
             label = " ".join(str(a.get("name") or "Mi zona").split())[:60] or "Mi zona"
             poly = zones.clean_polygon(a.get("polygon"))
-            place = zones.resolve_area(s, a.get("hints"), str(a.get("province") or "")) if poly else None
+            place = zones.resolve_area(s, a.get("hints"), str(a.get("province") or ""), lookups) if poly else None
             if not place:
                 missing.append(label)
                 continue
@@ -853,6 +854,8 @@ async def api_alta(request: Request):
             acc = managed.create_buyer(s, name=str(d.get("name") or ""), agency=str(d.get("agency") or ""), phone=str(d.get("phone") or ""), zones=places,
                                        email=str(d.get("email") or ""), areas=drawn)
         except ValueError as e:
+            if missing and str(e) == "Elige al menos una zona":
+                return {"ok": False, "error": "No hemos podido situar tu zona (" + ", ".join(missing[:3]) + "). Muévete por el mapa hasta una ciudad o barrio conocido y vuelve a dibujarla, o elige una zona entera."}
             return {"ok": False, "error": str(e)}
         log_event(s, "buyer_signup", acc.id, zones=len(places), areas=len(drawn), missing=len(missing))
         return {"ok": True, "zones": [p["name"] for p in places] + [a["name"] for a in drawn], "missing": missing, "pending": acc.status != "live"}

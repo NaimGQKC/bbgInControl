@@ -318,7 +318,7 @@ def test_a_bad_rating_on_the_shared_number_pauses_the_agency_search(clock):
 def test_the_sign_up_page_creates_an_agent_and_turns_zone_names_into_places():
     with TestClient(app) as c:
         page = c.get("/alta")
-        assert page.status_code == 200 and "Picarral" in page.text and "Casa Directa" in page.text and "const PRICE = 30;" in page.text
+        assert page.status_code == 200 and "Picarral" in page.text and "Casa Directa" in page.text and "const PRICE = 30, PROMO_N = 5, PROMO_PRICE = 30;" in page.text and "/static/vendor/leaflet/leaflet.js" in page.text
         ok = c.post("/api/alta", json={"name": "Diego Ruiz", "agency": "MundoCasa", "phone": "611 000 222", "zones": ["Picarral", "Actur", "Zona Inventada"], "accept": True})
         assert ok.json()["ok"] and ok.json()["zones"] == ["Picarral", "Actur"] and ok.json()["missing"] == ["Zona Inventada"] and ok.json()["pending"] is True
         assert c.post("/api/alta", json=["x"]).status_code == 400 and c.post("/api/alta", json={"zones": "Actur"}).status_code == 400  # not an object / not a list

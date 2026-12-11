@@ -145,7 +145,7 @@ def _lookup(s, name: str, province: str) -> dict | None:
     return {"id": best[1]["id"], "name": best[1]["name"]} if best else None
 
 
-def resolve_area(s, hints: list, province: str) -> dict | None:
+def resolve_area(s, hints: list, province: str, budget: list | None = None) -> dict | None:
     """The smallest CASAFARI place for a drawn area. `hints` are the names the map gave for the area's centre, smallest first
     (neighbourhood, district, town): the first one CASAFARI knows wins."""
     province = " ".join(str(province or "").split())[:60]
@@ -157,8 +157,12 @@ def resolve_area(s, hints: list, province: str) -> dict | None:
         if not name or _norm(name) in seen:
             continue
         seen.add(_norm(name))
-        if len(seen) > 4:
+        if len(seen) > 3:
             break
+        if budget is not None:  # a sign-up may ask CASAFARI only so many times (the Free plan allows few distinct places a day)
+            if budget[0] <= 0:
+                return None
+            budget[0] -= 1
         p = _lookup(s, name, province)
         if p:
             return p

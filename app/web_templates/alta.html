@@ -201,7 +201,7 @@ async function addArea(poly) {
     const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=16&accept-language=es&lat=${lat}&lon=${lon}`);
     const j = await r.json(); const h = hintsOf(j.address);
     a.hints = h.hints; a.province = h.province;
-    if (st.areas.filter((x) => x.name === "Mi zona").length === 1 || a.name === "Mi zona") a.name = (h.hints[0] || "Mi zona");
+    if (a.name === "Mi zona") a.name = (h.hints[0] || "Mi zona");
   } catch (e) { /* the hints of the last search are used below */ }
   if (!a.hints.length && st.ctx) { a.hints = st.ctx.hints; a.province = st.ctx.province; if (a.name === "Mi zona" && a.hints[0]) a.name = a.hints[0]; }
   const same = st.areas.filter((x) => x !== a && norm(x.name) === norm(a.name)).length; if (same) a.name += " " + (same + 1);
@@ -280,6 +280,7 @@ function viewZones() {
   q.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); search(); } };
   document.getElementById("next").onclick = () => {
     if (!st.areas.length && !st.zones.length) return setErr("Elige al menos una zona.");
+    if (st.areas.some((a) => a.polygon.length > 60)) return setErr("Alguna zona tiene demasiadas esquinas. Dibújala con menos puntos.");
     if (drawing) return setErr("Termina de dibujar la zona o cancela.");
     teardownMap(); setStep(2);
   };
