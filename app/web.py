@@ -100,6 +100,8 @@ def home(request: Request):
 
     if _BOT_UA.search(request.headers.get("user-agent", "")):
         return landing(request)
+    if get_settings().default_flow == "b" and request.query_params.get("flow") != "a" and not request.cookies.get("sp_onb"):
+        return RedirectResponse("/alta", status_code=303)  # new agents start in the Sparrow-managed flow; "?flow=a" is the agent's-own-number chat
     lang = request.query_params.get("lang", "")
     suffix = f"?lang={lang}" if lang in i18n.LANGS else ""
     tok = request.cookies.get("sp_onb")
@@ -394,7 +396,7 @@ async def api_prospecting_preview(token: str, request: Request):
         acc = _account_by_token(s, token)
         lang = L.lead_lang(acc)
         problems, warnings = coldmsg.validate(body)
-        text = coldmsg.render(body or coldmsg.default_body(lang), lang, _privacy_url(), coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"]))
+        text = coldmsg.render(body or coldmsg.default_body(lang), lang, _privacy_url(), coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"]), "cold", coldmsg.COLD_FOOTER_V)
         return {"text": text, "problems": problems, "warnings": warnings}
 
 
@@ -784,3 +786,52 @@ def health():
     if late:
         return JSONResponse({"ok": False, "error": "queue", "late_jobs": late}, 503)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- flow B sign-up (Sparrow manages everything)
+_alta_hits: dict[str, list[float]] = {}
+ALTA_PER_HOUR = 12
+
+
+@router.get("/alta", response_class=HTMLResponse)
+def alta_page(request: Request):
+    from . import managed, zones
+
+    st = get_settings()
+    return templates.TemplateResponse(request, "alta.html", {"brand": managed.brand(), "price": st.managed_lead_price_eur, "zones": zones.catalog()})
+
+
+@router.post("/api/alta")
+async def api_alta(request: Request):
+    """Sign-up of a flow B agent: name, agency, mobile, zones. Zone names become CASAFARI places here (remembered), so the agent never waits for it."""
+    import time
+
+    from . import managed, zones
+
+    try:
+        d = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "Datos no válidos"}, 400)
+    if d.get("website"):  # honeypot: a person never fills it
+        return {"ok": True}
+    ip = (request.headers.get("x-forwarded-for", "") or (request.client.host if request.client else "")).split(",")[0].strip()
+    now = time.time()
+    hits = [t for t in _alta_hits.get(ip, []) if now - t < 3600]
+    if len(hits) >= ALTA_PER_HOUR:
+        return JSONResponse({"ok": False, "error": "Demasiados intentos. Prueba más tarde."}, 429)
+    _alta_hits[ip] = hits + [now]
+    if not d.get("accept"):
+        return {"ok": False, "error": "Tienes que aceptar los términos"}
+    names = [str(x).strip()[:80] for x in (d.get("zones") or []) if str(x).strip()][: managed.MAX_ZONES]
+    with session_scope() as s:
+        places, missing = [], []
+        for n in names:
+            p = zones.resolve(s, n)
+            (places if p else missing).append(p or n)
+        try:
+            acc = managed.create_buyer(s, name=str(d.get("name") or ""), agency=str(d.get("agency") or ""), phone=str(d.get("phone") or ""), zones=places,
+                                       email=str(d.get("email") or ""))
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        log_event(s, "buyer_signup", acc.id, zones=len(places), missing=len(missing))
+        return {"ok": True, "zones": [p["name"] for p in places], "missing": missing}

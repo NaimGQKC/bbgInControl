@@ -172,6 +172,9 @@ FAKE_LOCATIONS = [
     {"id": 312416, "name": "Zaragoza capital", "kind": "city", "level": 5, "country_code": "ES", "breadcrumbs": ["España", "Aragón", "Zaragoza"]},
     {"id": 312400, "name": "Zaragoza", "kind": "province", "level": 3, "country_code": "ES", "breadcrumbs": ["España", "Aragón"]},
     {"id": 280796, "name": "Madrid capital", "kind": "city", "level": 5, "country_code": "ES", "breadcrumbs": ["España", "Madrid"]},
+    {"id": 544489, "name": "Actur", "kind": "neighborhood", "level": 7, "country_code": "ES", "breadcrumbs": ["España", "Aragón", "Zaragoza", "Zaragoza capital"]},
+    {"id": 544490, "name": "Picarral", "kind": "neighborhood", "level": 7, "country_code": "ES", "breadcrumbs": ["España", "Aragón", "Zaragoza", "Zaragoza capital"]},
+    {"id": 544491, "name": "Delicias", "kind": "neighborhood", "level": 7, "country_code": "ES", "breadcrumbs": ["España", "Aragón", "Zaragoza", "Zaragoza capital"]},
 ]
 
 
@@ -193,7 +196,7 @@ class FakeCasafari:
         return len(self.calls)
 
     def find_location(self, query: str) -> list[dict]:
-        q = (query or "").strip().lower()
+        q = (query or "").split(",")[0].strip().lower()  # "Picarral, Zaragoza" -> "picarral"
         return [loc for loc in FAKE_LOCATIONS if q and q in loc["name"].lower()]
 
     def search(self, location_id: int, since, until=None, operation=None, property_type=None,

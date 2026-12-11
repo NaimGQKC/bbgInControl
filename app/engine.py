@@ -65,6 +65,24 @@ def is_managed(account: Account) -> bool:
     return bool((account.settings or {}).get("managed"))
 
 
+def is_pool(account: Account) -> bool:
+    """The agency account of flow B: it owns every conversation with the owners and speaks under the brand name."""
+    return bool((account.settings or {}).get("pool"))
+
+
+def is_buyer(account: Account) -> bool:
+    """A flow B agent: has zones and is offered leads; never talks to owners herself."""
+    return bool((account.settings or {}).get("buyer"))
+
+
+def agent_first(account: Account, lang: str | None = None) -> str:
+    """How the assistant names who it works for: the agent's first name, or the whole brand name for the pool."""
+    lang = lang or L.lead_lang(account)
+    if is_pool(account):
+        return account.agent_name or "la inmobiliaria"
+    return first_name(tidy_name(account.agent_name)) or L.text("the_agent", lang)
+
+
 def managed_wa() -> WhatsAppClient:
     st = get_settings()
     if st.whatsapp_mode == "fake":
@@ -307,8 +325,6 @@ def set_warm(account: Account, **kw) -> None:
 def warm_first_message(s, account: Account, lead: Lead) -> tuple[T.Template, list[str]]:
     """The agent's own first message when Meta has approved it (in the current lead language), else the standard one.
     A custom text that is pending or rejected is never sent."""
-    if is_managed(account):
-        return T.LEAD_FIRST_CONTACT_V3, first_contact_values(account, lead.name, lead.zone)
     cfg = warm_cfg(account)
     sub = cfg.get("submitted") or {}
     lang = L.lead_lang(account)
@@ -358,10 +374,10 @@ def cold_template_for(account: Account) -> T.Template | None:
     sub = prospecting_cfg(account).get("cold_submitted") or {}
     if not sub.get("body") or not sub.get("version"):
         return None
-    return T.cold_first_contact(sub["version"], sub.get("lang") or "es", sub["body"], sub.get("privacy_url") or cold_privacy_url())
+    return T.cold_first_contact(sub["version"], sub.get("lang") or "es", sub["body"], sub.get("privacy_url") or cold_privacy_url(), int(sub.get("footer_v") or 1))
 
 
-def cold_values(account: Account, lead: Lead, body: str) -> list[str]:
+def cold_values(account: Account, lead: Lead, body: str, footer_v: int = 1, kind: str = "cold") -> list[str]:
     """Values in coldmsg.used_fields(body) order. Every variable needs a value: a missing name is the neutral greeting."""
     lang = L.lead_lang(account)
     vals = {
@@ -371,24 +387,23 @@ def cold_values(account: Account, lead: Lead, body: str) -> list[str]:
         "agente": first_name(tidy_name(account.agent_name)) or L.text("your_agent", lang),
         "agencia": L.agency_label(account),
     }
-    return [vals[f] for f in coldmsg.used_fields(body)]
+    return [vals[f] for f in coldmsg.used_fields(body, kind, footer_v)]
 
 
 def cold_first_message(account: Account, lead: Lead) -> tuple[T.Template | None, list[str] | str]:
     """(template, values) when the agent's cold template is approved in the current lead language,
     else (None, why): the lead then stays queued until release_cold_queue re-arms it."""
     cfg = prospecting_cfg(account)
-    if is_managed(account):  # one shared, pre-approved template for every managed agent: nobody waits for Meta
+    if is_pool(account):  # the agency's one cold text, approved once on the shared WABA: nobody waits for Meta
         lang = L.lead_lang(account)
-        body = coldmsg.default_body(lang)
-        return T.cold_first_contact(1, lang, body, cold_privacy_url()), cold_values(account, lead, body)
+        return T.managed_cold(lang, cold_privacy_url()), cold_values(account, lead, coldmsg.MANAGED_BODY.get(lang, coldmsg.MANAGED_BODY["es"]), 2, "managed")
     sub = cfg.get("cold_submitted") or {}
     if cfg.get("cold_template_status") != "approved":
         return None, f"cold_template_{cfg.get('cold_template_status') or 'missing'}"
     tpl = cold_template_for(account)
     if tpl is None or sub.get("lang") != L.lead_lang(account) or int(sub.get("version") or 0) != int(cfg.get("cold_version") or 0):
         return None, "cold_template_missing"
-    return tpl, cold_values(account, lead, sub["body"])
+    return tpl, cold_values(account, lead, sub["body"], int(sub.get("footer_v") or 1))
 
 
 def preview_cold_message(account: Account, body: str | None = None) -> str:
@@ -401,7 +416,7 @@ def preview_cold_message(account: Account, body: str | None = None) -> str:
         vals["agente"] = first_name(tidy_name(account.agent_name))
     if account.agency or (account.settings or {}).get("independent"):
         vals["agencia"] = L.agency_label(account)
-    return coldmsg.render(text, lang, cold_privacy_url(), vals)
+    return coldmsg.render(text, lang, cold_privacy_url(), vals, "cold", coldmsg.COLD_FOOTER_V)  # what a NEW submission would say
 
 
 def release_cold_queue(s, account: Account) -> int:
@@ -878,7 +893,8 @@ def handle_managed_inbound(s, from_phone: str, msg: dict) -> str:
 def handle_sparrow_inbound(s, from_phone: str, msg: dict) -> str:
     """An agent wrote to the Sparrow number. v1 command: 'Sigue con Marta' → resume the AI for that lead."""
     p = normalize_phone(from_phone)
-    account = s.execute(select(Account).where(Account.personal_whatsapp == p)).scalars().first() if p else None
+    same = s.execute(select(Account).where(Account.personal_whatsapp == p)).scalars().all() if p else []
+    account = next((a for a in same if is_buyer(a)), None) or (same[0] if same else None)  # a flow B agent who is also an old flow A account: the offers are theirs
     if not account:
         return "unknown_sender"
     if _already_have(s, msg.get("id")):
@@ -894,6 +910,11 @@ def handle_sparrow_inbound(s, from_phone: str, msg: dict) -> str:
         wid = wa.send_text(p, body)
         s.add(Message(account_id=account.id, direction="out", sender="system", type="text", text=body, wa_message_id=wid, status="sent"))
 
+    from . import managed
+
+    handled = managed.handle_agent_reply(s, account, text, msg.get("context_id"), reply)  # "Lo quiero" / "No, gracias" to a lead offer
+    if handled:
+        return handled
     lang = L.lead_lang(account)
     m = re.match(r"^\s*(?:sigue|reprends|reprenez|continue)(?:\s+(?:con|avec|with))?\s+(.+)$", text, re.IGNORECASE)
     if not m:
@@ -964,7 +985,7 @@ def do_handoff(s, account: Account, lead: Lead, reason: str, *, notify_lead: boo
     if notify_lead:
         try:
             send_to_lead(s, account, lead, kind="handoff_notice",
-                         text=L.text("handoff_to_lead", L.lead_lang(account), agent_first_name=first_name(account.agent_name) or L.text("the_agent", L.lead_lang(account))))
+                         text=L.text("handoff_to_lead", L.lead_lang(account), agent_first_name=agent_first(account)))
         except WhatsAppError:
             pass
     why = _clip(reason, 80) + (f' ("{_clip(last_in[0], 80)}")' if last_in else "")
@@ -982,7 +1003,7 @@ def cold_hard_stop_out(s, account: Account, lead: Lead, kind: str) -> str:
     log_event(s, "opted_out", account.id, lead.id, source=f"cold_{kind}")
     try:  # the opt-out confirmation kind is the only one allowed once do_not_contact is set
         send_to_lead(s, account, lead, kind="opt_out_confirmation",
-                     text=L.text("privacy_ack", lang, agent_first=first_name(account.agent_name) or L.text("the_agent", lang)))
+                     text=L.text("privacy_ack", lang, agent_first=agent_first(account, lang)))
     except WhatsAppError:
         pass
     do_handoff(s, account, lead, L.text(f"why_cold_{kind}", lang), notify_lead=False)
@@ -1002,11 +1023,11 @@ def cold_soft_no(s, account: Account, lead: Lead) -> str:
         opt_out(s, account, lead, source="cold_second_no")
         return "opted_out"
     lang = L.lead_lang(account)
-    agent_first = first_name(tidy_name(account.agent_name)) or L.text("the_agent", lang)
+    who = agent_first(account, lang)
     pitch = " ".join(str(prospecting_cfg(account).get("success_pitch") or "").split())
-    text = f"{L.text('cold_soft_no_ack', lang)} {pitch or L.text('cold_door_open', lang, agent_first=agent_first)}"
+    text = f"{L.text('cold_soft_no_ack', lang)} {pitch or L.text('cold_door_open', lang, agent_first=who)}"
     if not lead.introduced:  # G13
-        text = L.text("intro_phrase", lang, agent_first=agent_first) + text
+        text = L.text("intro_phrase", lang, agent_first=who) + text
     lead.status = "not_interested"
     jobs.cancel(s, lead.id, ["ai_turn", "followup", "mark_no_reply"])
     log_event(s, "cold_soft_no", account.id, lead.id, n=1)
@@ -1180,10 +1201,6 @@ def book_slot(s, account: Account, lead: Lead, slot_id: str, meeting_type: str, 
             jobs.schedule(s, "reminder", start - delta, lead_id=lead.id, account_id=account.id,
                           dedupe_key=f"reminder{which}:{lead.id}:{slot_id}", payload={"which": which})
     s.commit()  # the meeting_check and the reminders must survive anything that goes wrong later in this turn
-    if is_managed(account):  # the agent never sees the chat: tell them about the meeting (no Google Calendar either)
-        alert_agent(s, account, T.AGENT_MEETING_BOOKED, [L.agent_hi(account), _short_name(lead), when_label(start, account.timezone, L.lead_lang(account)),
-                                                          where or L.text("ev_call_where", L.lead_lang(account), phone=lead.phone), lead.phone])
-        s.commit()
     return {"ok": True, "when": when_label(start, account.timezone, L.lead_lang(account)), "where": where}
 
 
@@ -1237,7 +1254,7 @@ def _ai_over_limit(s, account: Account, lead: Lead) -> str | None:
         return "lead_day"
     if turns(now - timedelta(days=7)) >= st.ai_max_turns_per_lead_week:
         return "lead_week"
-    if turns(now - timedelta(days=1), whole_account=True) >= st.ai_max_turns_per_account_day:
+    if turns(now - timedelta(days=1), whole_account=True) >= st.ai_max_turns_per_account_day * (10 if is_pool(account) else 1):  # the pool talks to every owner of every agent
         return "account_day"
     return None
 
@@ -1314,6 +1331,22 @@ def run_ai_turn(s, account: Account, lead: Lead) -> str:
             if args.get("address"):
                 lead.address = args["address"]
             return {"ok": True}
+        if name == "submit_lead" and is_pool(account):
+            if lead.status in ("qualified", "sold", "unsold", "no_buyer"):
+                return {"ok": False, "error": "ya_pasado", "hint": "Este propietario ya está pasado a un agente."}
+            avail = " ".join(str(args.get("availability") or "").split())[:300]
+            if not avail:
+                return {"ok": False, "error": "falta_horario", "hint": "Pregunta primero en qué días y franjas le viene bien."}
+            facts = dict(lead.facts or {})
+            facts["availability"] = avail
+            if args.get("address"):
+                facts["address"] = str(args["address"])[:200]
+                lead.address = facts["address"]
+            lead.facts = facts
+            from . import managed
+
+            state["submitted"] = managed.dispatch_offers(s, lead)
+            return {"ok": True, "note": "Dile que buscas al agente de su zona y que le contactará en esos horarios. No des nombres ni plazos."}
         if name == "handoff":
             state["terminal"], state["reason"] = "handoff", args.get("reason", "")
             return {"ok": True, "note": "El sistema avisa al agente y envía el mensaje al lead. No escribas nada más."}
@@ -1328,7 +1361,9 @@ def run_ai_turn(s, account: Account, lead: Lead) -> str:
     reply = ""
     try:
         system = build_system_prompt(account, lead, must_introduce=not lead.introduced)
-        reply, transcript, model = run_tool_loop(system, messages, execute, stop_after=lambda: state["terminal"] is not None)
+        from .llm import TOOLS_POOL
+
+        reply, transcript, model = run_tool_loop(system, messages, execute, stop_after=lambda: state["terminal"] is not None, tools=TOOLS_POOL if is_pool(account) else None)
         turn.transcript, turn.reply, turn.model = transcript, reply, model
     except Exception as e:  # G10: never guess, hand over
         if _is_transient(e) and not state.get("booked"):
@@ -1391,9 +1426,8 @@ def run_ai_turn(s, account: Account, lead: Lead) -> str:
         do_handoff(s, account, lead, L.text("why_unsure", L.lead_lang(account)), notify_lead=False)
         return "second_pitch_blocked"
     lang = L.lead_lang(account)
-    agent_first = first_name(account.agent_name) or L.text("your_agent", lang)
     if not lead.introduced and not L.has_intro(reply, lang):  # G13
-        reply = L.text("intro_phrase", lang, agent_first=agent_first) + reply
+        reply = L.text("intro_phrase", lang, agent_first=agent_first(account, lang)) + reply
     parts = [p.strip() for p in re.split(r"\n\s*\n", reply) if p.strip()][:2]
     try:
         for p in parts:

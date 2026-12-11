@@ -24,6 +24,7 @@ def schedule_daily_jobs() -> None:
         # Prospecting (opt-in, PROSPECTING_ENABLED): the scan queues one run per enabled account at its allowed hours
         jobs.schedule(s, "prospect_scan", utcnow() + timedelta(minutes=15), dedupe_key=f"prospect_scan:{utcnow():%Y-%m-%d}")
         jobs.schedule(s, "prospect_scan", tomorrow, dedupe_key=f"prospect_scan:{tomorrow:%Y-%m-%d}")
+        jobs.schedule(s, "cold_footer_upgrade", utcnow() + timedelta(minutes=25), dedupe_key=f"cold_footer_upgrade:{utcnow():%Y-%m-%d}")
         # CASAFARI storage limit: always runs, even with prospecting off
         jobs.schedule(s, "source_cleanup", utcnow() + timedelta(minutes=20), dedupe_key=f"source_cleanup:{utcnow():%Y-%m-%d}")
         jobs.schedule(s, "source_cleanup", tomorrow, dedupe_key=f"source_cleanup:{tomorrow:%Y-%m-%d}")

@@ -42,6 +42,8 @@ def agency_label(account) -> str:
 
 def agent_hi(account) -> str:
     """The agent's first name for alerts (or a greeting word when we don't have it)."""
+    if (getattr(account, "settings", None) or {}).get("pool"):
+        return "equipo"  # the agency account: its alerts go to the operator
     parts = (getattr(account, "agent_name", "") or "").split()
     return parts[0] if parts else text("agent_hi", lead_lang(account))
 

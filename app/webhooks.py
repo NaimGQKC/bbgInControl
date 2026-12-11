@@ -96,7 +96,7 @@ def _account_for_phone_number_id(s, phone_number_id: str) -> Account | None:
 
 def _msg_fields(m: dict) -> dict:
     t = m.get("type", "text")
-    out = {"id": m.get("id"), "type": t, "text": ""}
+    out = {"id": m.get("id"), "type": t, "text": "", "context_id": (m.get("context") or {}).get("id")}
     if t == "text":
         out["text"] = (m.get("text") or {}).get("body", "")
     elif t == "button":

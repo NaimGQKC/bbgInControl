@@ -250,26 +250,58 @@ def submit_cold_template(s, account: Account, wa: WhatsAppClient | None = None, 
         wa.waba_id = wa.waba_id or (integ.external or {}).get("waba_id", "")
     sub = cfg.get("cold_submitted") or {}
     version, last = int(cfg.get("cold_version") or 0), int(sub.get("version") or 0)
-    if body != sub.get("body") or not last:
+    footer_v = coldmsg.COLD_FOOTER_V
+    nxt = cfg.get("cold_next") or {}
+    if nxt and nxt.get("body") == body and nxt.get("lang") == lang and int(nxt.get("footer_v") or 1) == footer_v:
+        return {"name": T.cold_name(int(nxt["version"])), "language": lang, "ok": True, "status": "unchanged"}
+    # Same text, newer footer, and the current template is approved and in use: submit the new one on the side and switch when Meta approves it,
+    # so the agent's messages never stop while they wait (refresh_cold_status promotes it).
+    upgrade_only = (body == sub.get("body") and sub.get("lang") == lang and int(sub.get("footer_v") or 1) < footer_v
+                    and cfg.get("cold_template_status") == "approved")
+    if upgrade_only:
+        version = max(version, last) + 1
+    elif body != sub.get("body") or not last:
         version = version if version > last else last + 1  # web may already have bumped it when the text was saved
-    elif sub.get("lang") == lang and cfg.get("cold_template_status") in ("pending", "approved"):
+    elif sub.get("lang") == lang and cfg.get("cold_template_status") in ("pending", "approved") and int(sub.get("footer_v") or 1) >= footer_v:
         return {"name": T.cold_name(last), "language": lang, "ok": True, "status": "unchanged"}
     else:
         version = last
     privacy = cold_privacy_url()
-    tpl = T.cold_first_contact(version, lang, body, privacy)
+    tpl = T.cold_first_contact(version, lang, body, privacy, footer_v)
     try:
         r = wa.create_template(tpl, language=lang)
         row = {"name": tpl.name, "language": lang, "ok": True, "status": r.get("status", "")}
     except WhatsAppError as e:
         row = {"name": tpl.name, "language": lang, "ok": False, "error": str(e)}
-    set_prospecting(account, cold_version=version, cold_template_status="pending", cold_template_reason="",
-                    cold_submitted={"version": version, "lang": lang, "body": body, "privacy_url": privacy})
+    snapshot = {"version": version, "lang": lang, "body": body, "privacy_url": privacy, "footer_v": footer_v}
+    if upgrade_only:
+        if row["ok"]:
+            set_prospecting(account, cold_next=snapshot)
+    else:
+        set_prospecting(account, cold_version=version, cold_template_status="pending", cold_template_reason="", cold_submitted=snapshot, cold_next=None)
     log_event(s, "cold_template_submitted", account.id, result=row)
     if schedule_check:
         jobs.schedule(s, "check_templates", utcnow() + timedelta(minutes=1), account_id=account.id,
                       dedupe_key=f"check_templates:{account.id}", reuse=True, payload={"since": utcnow().isoformat()})
     return row
+
+
+@jobs.handler("cold_footer_upgrade")
+def job_cold_footer_upgrade(s, job):
+    """Daily: an agent whose approved cold text still carries the old footer (it said "Te escribe el asistente virtual de…" twice) gets the new footer
+    submitted on the side; the old one keeps sending until Meta approves the new one (refresh_cold_status promotes it)."""
+    from . import coldmsg
+
+    nxt = utcnow() + timedelta(days=1)
+    jobs.schedule(s, "cold_footer_upgrade", nxt, dedupe_key=f"cold_footer_upgrade:{nxt:%Y-%m-%d}")
+    for a in s.execute(select(Account)).scalars().all():
+        cfg = dict((a.settings or {}).get("prospecting") or {})
+        sub = cfg.get("cold_submitted") or {}
+        if (a.settings or {}).get("managed") or (a.settings or {}).get("sandbox") or cfg.get("cold_next"):
+            continue
+        if cfg.get("cold_template_status") == "approved" and sub.get("body") and int(sub.get("footer_v") or 1) < coldmsg.COLD_FOOTER_V:
+            row = submit_cold_template(s, a)
+            log_event(s, "cold_footer_upgrade", a.id, result=row)
 
 
 _COLD_STATUS = {"APPROVED": "approved", "REJECTED": "rejected", "DISABLED": "rejected"}  # PENDING, IN_APPEAL, PAUSED... → pending
@@ -284,13 +316,25 @@ def refresh_cold_status(s, account: Account, status: dict, reasons: dict) -> str
     sub = cfg.get("cold_submitted") or {}
     if not sub.get("version"):
         return None
+    nxt = cfg.get("cold_next") or {}
+    if nxt.get("version"):  # a newer footer is waiting at Meta while the current text keeps working
+        nkey = (T.cold_name(nxt["version"]), nxt.get("lang") or "es")
+        nstate = _COLD_STATUS.get(str(status.get(nkey) or "").upper(), "pending") if nkey in status else "pending"
+        if nstate == "approved":
+            set_prospecting(account, cold_version=int(nxt["version"]), cold_submitted=nxt, cold_template_status="approved", cold_template_reason="", cold_next=None)
+            log_event(s, "cold_template_promoted", account.id, template=nkey[0])
+            return "approved"
+        if nstate == "rejected":
+            set_prospecting(account, cold_next=None)
+            log_event(s, "cold_template_upgrade_rejected", account.id, template=nkey[0], reason=str(reasons.get(nkey) or ""))
+            alert_ops(s, account, T.OPS_NEEDS_HELP, [account.agent_name or "Un agente", "cold_template", account.email or "-", f"Meta rechazó el texto nuevo {nkey[0]}; sigue el anterior"])
     key = (T.cold_name(sub["version"]), sub.get("lang") or "es")
     if key not in status:
-        return cfg.get("cold_template_status")
+        return "pending" if (prospecting_cfg(account).get("cold_next") or {}).get("version") else cfg.get("cold_template_status")
     new = _COLD_STATUS.get(str(status[key] or "").upper(), "pending")
     old = cfg.get("cold_template_status")
     if new == old:
-        return new
+        return "pending" if (prospecting_cfg(account).get("cold_next") or {}).get("version") else new  # keep checking while the newer text waits
     reason = str(reasons.get(key) or "")
     set_prospecting(account, cold_template_status=new, cold_template_reason=reason if new == "rejected" else "")
     log_event(s, f"cold_template_{new}", account.id, template=key[0], reason=reason)

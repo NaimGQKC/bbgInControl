@@ -80,7 +80,7 @@ def locations_for(cfg: dict) -> list[dict]:
             out.append({"id": lid, "name": str(x.get("name") or "")})
     if not out and cfg.get("location_id"):
         out.append({"id": int(cfg["location_id"]), "name": str(cfg.get("zone_name") or "")})
-    return out[:MAX_LOCATIONS]
+    return out[:max(1, int(cfg.get("max_locations") or MAX_LOCATIONS))]  # the agency account of flow B searches the zones of all its agents
 
 
 def config_for(account: Account) -> dict:
@@ -277,6 +277,8 @@ def _blocked_phones(s, account: Account, phones: list[str]) -> tuple[set, set]:
 
 
 def why_not(account: Account, cfg: dict) -> str | None:
+    if (account.settings or {}).get("buyer"):
+        return "buyer_only"  # flow B agents only receive leads; the agency (pool) account does the searching for all of them
     if not get_settings().prospecting_enabled:
         return "kill_switch"
     if get_settings().casafari_mode != "live" and get_settings().whatsapp_mode == "live":
@@ -549,6 +551,7 @@ def run_for_account(s, account: Account, *, client=None) -> dict:
                     continue
                 data = to_lead(item, cfg, today, loc["name"])
                 src = data.pop("_source")
+                src["place_id"] = loc["id"]  # the place we searched: flow B offers the lead to the agents who chose it
                 lead, res = engine.ingest_lead(s, account, data)
                 if lead is None or res == "duplicate":
                     counts["skipped"]["already_lead"] += 1
@@ -654,9 +657,6 @@ def apply_setup(s, account: Account, *, locations: list[dict], cold_body: str | 
     if body != old.get("cold_body"):
         new["cold_version"] = int(old.get("cold_version") or 0) + 1
         new["cold_template_status"] = "pending"
-    if (account.settings or {}).get("managed"):  # the shared, pre-approved first message: no text of their own, no wait for Meta
-        from . import managed
-        new.update(managed.shared_cold_cfg(lang))
     paused = bool(old.get("paused_reason"))
     if paused:
         new["enabled"] = False

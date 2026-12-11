@@ -26,6 +26,25 @@ FOOTER = {
     "en": "This is the virtual assistant of {agente}. I saw your listing published on a property portal. If you don't want me to write again, reply STOP. More information: {privacy}",
 }
 
+# Footer v2 (the text Meta approves from now on): when the agent's own text already says "asistente virtual de {agente}" the footer must not say
+# it again (it read as the same message twice). Without that phrase in the body the disclosure stays in the footer (G13). v1 stays here because
+# templates already approved at Meta keep the text they were approved with.
+COLD_FOOTER_V = 2
+FOOTER_V2 = {
+    "es": "Vi tu anuncio publicado en un portal inmobiliario. Si no quieres que te escriba más, responde BAJA. Más información: {privacy}",
+    "fr": "J'ai vu votre annonce publiée sur un portail immobilier. Pour ne plus recevoir de messages, répondez STOP. Plus d'informations : {privacy}",
+    "en": "I saw your listing published on a property portal. If you don't want me to write again, reply STOP. More information: {privacy}",
+}
+_INTRO_IN_BODY = {"es": r"asistente virtual de \{agente\}", "fr": r"assistant virtuel de \{agente\}", "en": r"virtual assistant of \{agente\}"}
+
+# Flow B (Sparrow-managed): the cold text of the agency that works with local agents. It never names an agent: the lead is offered to the agents of the
+# zone only after the owner has agreed. "asistente virtual" is the AI disclosure (G13); {agencia} is the brand name.
+MANAGED_BODY = {
+    "es": "Hola {nombre}, soy el asistente virtual de {agencia}. Hemos visto tu anuncio de {tipo} en {zona} y trabajamos con agentes de la zona que pueden hacerte una valoración de tu vivienda. ¿Sigues con la venta por tu cuenta?",
+    "fr": "Bonjour {nombre}, je suis l'assistant virtuel de {agencia}. Nous avons vu votre annonce de {tipo} à {zona} et nous travaillons avec des agents de la zone qui peuvent estimer votre bien. Vendez-vous toujours par vous-même ?",
+    "en": "Hi {nombre}, I'm the virtual assistant of {agencia}. We saw your listing for a {tipo} in {zona} and we work with local agents who can value your home. Are you still selling it yourself?",
+}
+
 # Owners who ASKED for a valuation (leads): the agent may rewrite the text; this closing line stays (assistant disclosure + opt-out).
 WARM_FOOTER = {
     "es": "Soy IA. Respeto tu tiempo: si prefieres que no te escriba, respóndeme STOP y no te molesto más.",
@@ -80,11 +99,16 @@ def default_body(lang: str = "es", kind: str = "cold") -> str:
 OWNERS_ANCHOR = {"es": "#propietarios", "fr": "#proprietaires", "en": "#owners"}
 
 
-def footer(lang: str, privacy_url: str, kind: str = "cold") -> str:
+def footer(lang: str, privacy_url: str, kind: str = "cold", v: int = 1, body: str = "") -> str:
     if kind == "warm":
         return WARM_FOOTER.get(lang, WARM_FOOTER["es"])
     url = privacy_url if "#" in privacy_url else privacy_url + OWNERS_ANCHOR.get(lang, OWNERS_ANCHOR["es"])
-    return FOOTER.get(lang, FOOTER["es"]).replace("{privacy}", url)  # {agente} is filled in later, with the other fields
+    base = FOOTER.get(lang, FOOTER["es"])
+    if kind == "managed":
+        base = FOOTER_V2.get(lang, FOOTER_V2["es"])
+    elif v >= 2 and re.search(_INTRO_IN_BODY.get(lang, _INTRO_IN_BODY["es"]), body or "", re.I):
+        base = FOOTER_V2.get(lang, FOOTER_V2["es"])  # the text already introduces the assistant: say it once
+    return base.replace("{privacy}", url)  # {agente} is filled in later, with the other fields
 
 
 def validate(body: str) -> tuple[list[str], list[str]]:
@@ -111,33 +135,33 @@ def validate(body: str) -> tuple[list[str], list[str]]:
     return problems, warnings
 
 
-def full_text(body: str, lang: str, privacy_url: str, kind: str = "cold") -> str:
+def full_text(body: str, lang: str, privacy_url: str, kind: str = "cold", v: int = 1) -> str:
     """Agent text + the mandatory footer (still with {fields})."""
-    return f"{body.strip()}\n\n{footer(lang, privacy_url, kind)}"
+    return f"{body.strip()}\n\n{footer(lang, privacy_url, kind, v, body)}"
 
 
-def to_template_body(body: str, lang: str, privacy_url: str, kind: str = "cold") -> tuple[str, list[str]]:
+def to_template_body(body: str, lang: str, privacy_url: str, kind: str = "cold", v: int = 1) -> tuple[str, list[str]]:
     """Turn the agent text + footer into a Meta template body with {{1}}.. in FIELD_ORDER, plus the example values.
     Only fields actually used get a number (Meta needs every variable to have an example)."""
-    text = full_text(body, lang, privacy_url, kind)
+    text = full_text(body, lang, privacy_url, kind, v)
     used = [f for f in FIELD_ORDER if "{%s}" % f in text]
     for i, f in enumerate(used, start=1):
         text = text.replace("{%s}" % f, "{{%d}}" % i)
     return text, [SAMPLE.get(lang, SAMPLE["es"])[f] for f in used]
 
 
-def used_fields(body: str, kind: str = "cold") -> list[str]:
+def used_fields(body: str, kind: str = "cold", v: int = 1) -> list[str]:
     """Fields of the agent's text plus those of the footer ({agente}), in template order: the order of {{1}}, {{2}}..."""
-    text = body + " " + (WARM_FOOTER["es"] if kind == "warm" else FOOTER["es"])
+    text = body + " " + (WARM_FOOTER["es"] if kind == "warm" else footer("es", "", kind, v, body))
     return [f for f in FIELD_ORDER if "{%s}" % f in text]
 
 
-def render(body: str, lang: str, privacy_url: str, values: dict, kind: str = "cold") -> str:
+def render(body: str, lang: str, privacy_url: str, values: dict, kind: str = "cold", v: int = 1) -> str:
     """What the owner actually reads: agent text + footer with the real values (missing nombre -> neutral greeting)."""
     vals = dict(values)
     if not vals.get("nombre"):
         vals["nombre"] = {"es": "buenas", "fr": "bonjour", "en": "there"}.get(lang, "buenas")
-    text = full_text(body, lang, privacy_url, kind)
-    for k, v in vals.items():
-        text = text.replace("{%s}" % k, str(v))
+    text = full_text(body, lang, privacy_url, kind, v)
+    for k, val in vals.items():
+        text = text.replace("{%s}" % k, str(val))
     return text

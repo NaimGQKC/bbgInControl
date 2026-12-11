@@ -125,20 +125,26 @@ async def cleanup_do(request: Request):
 
 @router.get("/managed", response_class=HTMLResponse)
 def managed_page(request: Request, msg: str = ""):
-    """Flow B (Sparrow manages everything from one shared number): setup status, the common templates and the managed agents."""
+    """Flow B (Sparrow manages everything from one shared number): setup status, the shared template, the agents and the lead pipeline."""
     from . import managed
 
     st = get_settings()
     with session_scope() as s:
-        agents = [a for a in s.execute(select(Account).order_by(Account.id.desc())).scalars() if (a.settings or {}).get("managed")]
+        pool = managed.ensure_pool(s)
+        agents = [a for a in s.execute(select(Account).order_by(Account.id.desc())).scalars() if (a.settings or {}).get("buyer")]
         quality = s.execute(select(Event).where(Event.name == "managed_quality").order_by(Event.id.desc())).scalars().first()
-        rows = [{"a": a, "leads": s.execute(select(func.count()).select_from(Lead).where(Lead.account_id == a.id)).scalar(),
-                 "zones": (a.settings or {}).get("prospecting", {}).get("zone_name", "")} for a in agents]
-        needed = [t.name for t in T.AGENT_TEMPLATES] + ["cold_first_contact_v1"]
+        sold = Counter(e.account_id for e in s.execute(select(Event).where(Event.name == "lead_sold")).scalars())
+        offered = Counter(e.account_id for e in s.execute(select(Event).where(Event.name == "lead_offer")).scalars())
+        pipeline = dict(s.execute(select(Lead.status, func.count()).where(Lead.account_id == pool.id).group_by(Lead.status)).all())
+        rows = [{"a": a, "zones": ", ".join(z["name"] for z in (a.settings or {}).get("zones") or []), "offered": offered.get(a.id, 0), "sold": sold.get(a.id, 0)} for a in agents]
+        needed = [t.name for t in managed.shared_templates()] + [T.LEAD_OFFER.name + " (número de alertas de Sparrow)"]
         statuses = managed.template_statuses() if managed.ready() and st.whatsapp_mode != "fake" else {}
+        pcfg = (pool.settings or {}).get("prospecting") or {}
         return jinja.TemplateResponse(request, "admin_managed.html", {
             "msg": msg, "ready": managed.ready(), "enabled": st.managed_enabled, "number": bool(st.managed_phone_number_id and st.managed_wa_token and st.managed_waba_id),
-            "rows": rows, "needed": needed, "statuses": statuses, "quality": (quality.data or {}).get("rating") if quality else "",
+            "rows": rows, "needed": needed, "statuses": statuses, "quality": (quality.data or {}).get("rating") if quality else "", "brand": managed.brand(),
+            "price": st.managed_lead_price_eur, "pool_on": bool(pcfg.get("enabled")), "n_zones": len(pcfg.get("locations") or []), "pipeline": pipeline,
+            "prospecting_global": st.prospecting_enabled,
         })
 
 
@@ -155,15 +161,20 @@ def managed_templates():
 
 
 @router.post("/managed/accounts")
-def managed_create(agent_name: str = Form(...), agency: str = Form(""), phone: str = Form(...), email: str = Form("")):
-    from . import managed
+def managed_create(agent_name: str = Form(...), agency: str = Form(""), phone: str = Form(...), zones: str = Form(""), email: str = Form("")):
+    """Creates an agent by hand (the public page is /alta). Zones: names separated by commas, turned into CASAFARI places."""
+    from . import managed, zones as zmod
 
     with session_scope() as s:
+        places, missing = [], []
+        for n in [x.strip() for x in zones.split(",") if x.strip()][: managed.MAX_ZONES]:
+            p = zmod.resolve(s, n)
+            (places if p else missing).append(p or n)
         try:
-            acc = managed.create_account(s, name=agent_name, agency=agency, phone=phone, email=email)
+            managed.create_buyer(s, name=agent_name, agency=agency, phone=phone, zones=places, email=email)
         except ValueError as e:
             return _back("/admin/managed", str(e))
-        return _back(f"/admin/accounts/{acc.id}/prospecting_setup", "Agente creada. Elige sus zonas y confirma que acepta los riesgos")
+    return _back("/admin/managed", "Agente creada" + (f". No encontré: {', '.join(missing)}" if missing else ""))
 
 
 @router.post("/accounts")
@@ -393,11 +404,22 @@ def billing_page(month: str = ""):
             total += len(ms) * fee
             rows.append(f"<tr><td><a href='/admin/accounts/{acc.id}'>{e(acc.agent_name or str(acc.id))}</a></td><td><b>{len(ms)}</b></td>"
                         f"<td>{len(deleted)}</td><td>{len(review)}</td><td><b>{len(ms) * fee} €</b></td></tr>")
+    lead_rows, lead_total = [], 0
+    with session_scope() as s2:
+        for acc in s2.execute(select(Account).order_by(Account.id)).scalars():
+            sold = [x for x in s2.execute(select(Event).where(Event.name == "lead_sold", Event.account_id == acc.id, Event.at >= first, Event.at < last)).scalars()]
+            if sold:
+                amount = sum(int((x.data or {}).get("price") or 0) for x in sold)
+                lead_total += amount
+                lead_rows.append(f"<tr><td><a href='/admin/accounts/{acc.id}'>{e(acc.agent_name or str(acc.id))}</a></td><td><b>{len(sold)}</b></td><td><b>{amount} €</b></td></tr>")
+    leads_html = (f"<h2>Leads aceptados por agentes (flujo B)</h2><p>Cada lead que un agente acepta se cobra al precio con el que lo aceptó.</p>"
+                  f"<table border='1' cellpadding='6' cellspacing='0'><tr><th>Agente</th><th>Leads aceptados</th><th>Importe</th></tr>"
+                  f"{''.join(lead_rows) or '<tr><td colspan=3>Ninguno este mes</td></tr>'}</table><p><b>Total leads: {lead_total} €</b></p>")
     head = "<tr><th>Agente</th><th>Reservadas (se cobran)</th><th>Evento borrado por el agente</th><th>Revisar: el lead pidió cancelar/cambiar</th><th>Importe</th></tr>"
     return HTMLResponse(f"<!doctype html><meta charset='utf-8'><title>Facturación · Sparrow Ops</title><p><a href='/admin'>← Ops</a></p>"
                         f"<h1>Facturación {first:%Y-%m}</h1><p>El agente paga cuando la cita se agenda: {fee} € por cada cita reservada en nuestros chats, "
                         f"aunque luego borre o mueva el evento. Citas de prueba excluidas. Mes por fecha de reserva. Otro mes: <code>?month=AAAA-MM</code></p>"
-                        f"<table border='1' cellpadding='6' cellspacing='0'>{head}{''.join(rows) or '<tr><td colspan=5>Ninguna cita este mes</td></tr>'}</table><p><b>Total: {total} €</b></p>")
+                        f"<table border='1' cellpadding='6' cellspacing='0'>{head}{''.join(rows) or '<tr><td colspan=5>Ninguna cita este mes</td></tr>'}</table><p><b>Total: {total} €</b></p>{leads_html}")
 
 
 @router.get("/prospecting", response_class=HTMLResponse)

@@ -1,44 +1,44 @@
 {% extends "base.html" %}
-{% block title %}Sparrow gestiona · Ops{% endblock %}
+{% block title %}Flujo B · Ops{% endblock %}
 {% block body %}
 <div class="wrap">
   <p><a href="/admin">← Ops</a></p>
-  <h1>Agentes gestionados por Sparrow</h1>
-  <p class="muted">Flujo B: los propietarios reciben el WhatsApp desde un número compartido de Sparrow. La agente no conecta nada (ni Meta, ni Google Calendar) y recibe un WhatsApp con cada cita cerrada.</p>
+  <h1>Flujo B: Sparrow gestiona</h1>
+  <p class="muted">Los propietarios hablan con <b>{{ brand }}</b> (asistente virtual) desde un número compartido. Cuando uno quiere valoración y da sus horarios, se ofrece por WhatsApp a los agentes de su zona; el primero que pulsa «Lo quiero» se lo queda ({{ price }} €).</p>
   {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
 
   <div class="card">
     <h2>Estado</h2>
-    <p>{{ "✅" if enabled else "❌" }} Interruptor <code>MANAGED_ENABLED</code> {{ "puesto" if enabled else "sin poner" }}</p>
-    <p>{{ "✅" if number else "❌" }} Número compartido: <code>MANAGED_PHONE_NUMBER_ID</code>, <code>MANAGED_WA_TOKEN</code> y <code>MANAGED_WABA_ID</code> {{ "puestos" if number else "sin poner (en modo de prueba no hacen falta)" }}</p>
-    <p>Calidad del número: <b>{{ quality or "sin datos" }}</b> (si baja, la prospección de todas las agentes gestionadas se pausa)</p>
-    <h3>Plantillas comunes</h3>
+    <p>{{ "✅" if enabled else "❌" }} <code>MANAGED_ENABLED</code> · {{ "✅" if number else "❌" }} número compartido (<code>MANAGED_PHONE_NUMBER_ID</code>, <code>MANAGED_WA_TOKEN</code>, <code>MANAGED_WABA_ID</code>) · {{ "✅" if prospecting_global else "❌" }} <code>PROSPECTING_ENABLED</code></p>
+    <p>Nombre que ven los propietarios: <b>{{ brand }}</b> (<code>MANAGED_BRAND_NAME</code>) · Precio por lead: <b>{{ price }} €</b> (<code>MANAGED_LEAD_PRICE_EUR</code>) · Calidad del número: <b>{{ quality or "sin datos" }}</b></p>
+    <p>Búsqueda diaria: {{ "activa" if pool_on else "parada" }}, {{ n_zones }} zonas (las de todos los agentes juntos).</p>
+    <p>Propietarios: {% for k, v in pipeline.items() %}<span class="pill">{{ k }}: {{ v }}</span> {% else %}ninguno todavía{% endfor %}</p>
+    <h3>Plantillas</h3>
     <table><tr><th>Plantilla</th><th>Estado en Meta</th></tr>
     {% for n in needed %}<tr><td class="small">{{ n }}</td><td class="small">{{ statuses.get(n, "—") }}</td></tr>{% endfor %}
     </table>
-    <form method="post" action="/admin/managed/templates"><button class="btn secondary">Enviar plantillas al número compartido</button></form>
-    <p class="small muted">También hay que enviar <code>agent_meeting_booked_v1</code> desde la ficha de cuenta del número de alertas de Sparrow («Enviar plantillas del número Sparrow»).</p>
+    <form method="post" action="/admin/managed/templates"><button class="btn secondary">Enviar plantilla al número compartido</button></form>
+    <p class="small muted">La oferta a los agentes (<code>agent_lead_offer_v1</code>) sale del número de alertas: se envía con «Enviar plantillas del número Sparrow» en la ficha de cualquier cuenta.</p>
   </div>
 
   <div class="card">
-    <h2>Nueva agente</h2>
-    <form method="post" action="/admin/managed/accounts" style="display:grid; gap:8px; max-width:420px">
-      <input name="agent_name" placeholder="Nombre de la agente" required>
-      <input name="agency" placeholder="Inmobiliaria">
-      <input name="phone" placeholder="Su móvil (recibe el aviso de cada cita)" required>
-      <input name="email" placeholder="Email (opcional)">
-      <button class="btn">Crear y elegir zonas</button>
+    <h2>Alta a mano</h2>
+    <form method="post" action="/admin/managed/accounts" style="display:grid; gap:8px; max-width:460px">
+      <input name="agent_name" placeholder="Nombre del agente" required>
+      <input name="agency" placeholder="Inmobiliaria (opcional)">
+      <input name="phone" placeholder="Su móvil" required>
+      <input name="zones" placeholder="Zonas separadas por comas: Picarral, Actur, Utebo" required>
+      <button class="btn">Crear</button>
     </form>
-    <p class="small muted">Queda activa al momento. Horario de citas por defecto: lunes a viernes, 10:00–14:00 y 16:00–19:00.</p>
+    <p class="small muted">Los agentes se dan de alta solos en <a href="/alta">/alta</a>.</p>
   </div>
 
   <div class="card">
-    <h2>Agentes gestionadas</h2>
-    <table><tr><th>#</th><th>Agente</th><th>Zonas</th><th>Leads</th><th></th></tr>
+    <h2>Agentes</h2>
+    <table><tr><th>#</th><th>Agente</th><th>Zonas</th><th>Ofertas</th><th>Aceptados</th></tr>
     {% for r in rows %}<tr><td>{{ r.a.id }}</td><td><a href="/admin/accounts/{{ r.a.id }}">{{ r.a.agent_name }}</a><div class="small muted">{{ r.a.agency }}</div></td>
-      <td class="small">{{ r.zones or "sin zonas" }}</td><td class="small">{{ r.leads }}</td>
-      <td class="small"><a href="/admin/accounts/{{ r.a.id }}/prospecting_setup">zonas</a></td></tr>
-    {% else %}<tr><td colspan="5" class="muted">Ninguna todavía</td></tr>{% endfor %}
+      <td class="small">{{ r.zones }}</td><td class="small">{{ r.offered }}</td><td class="small">{{ r.sold }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">Ninguno todavía</td></tr>{% endfor %}
     </table>
   </div>
 </div>
