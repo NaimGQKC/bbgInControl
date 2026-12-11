@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Propietarios que quieren vender, en tu zona · {{ brand }}</title>
+<meta name="description" content="Hablamos con propietarios de tu zona y te pasamos solo los que quieren una valoración. Pagas únicamente los que aceptes.">
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.draw.css">
+<style>
+  :root {
+    --bg:#f5f3ee; --card:#fff; --ink:#17201c; --muted:#66706a; --line:#e3dfd6; --soft:#efece4;
+    --accent:#14724a; --accent-2:#0e5638; --accent-ink:#fff; --tint:#e6f2eb; --bad:#b3261e; --warn:#8a5a00;
+    --shadow:0 1px 2px rgba(20,30,25,.06), 0 8px 24px rgba(20,30,25,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#101412; --card:#181d1b; --ink:#eef1ee; --muted:#9aa49e; --line:#29302d; --soft:#212825; --accent:#46b583; --accent-2:#6fcaa0; --accent-ink:#07130d; --tint:#17302441; --bad:#ff8a80; --warn:#f0c36a;
+            --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); }
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:620px; margin:0 auto; padding:0 16px calc(104px + env(safe-area-inset-bottom)); }
+  .top { display:flex; align-items:center; justify-content:space-between; padding:18px 0 10px; }
+  .brand { font-weight:750; letter-spacing:-.01em; font-size:17px; display:flex; align-items:center; gap:9px; }
+  .mark { width:28px; height:28px; border-radius:9px; background:var(--accent); display:grid; place-items:center; }
+  .mark svg { width:16px; height:16px; fill:none; stroke:var(--accent-ink); stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+  .step-label { font-size:13px; color:var(--muted); font-weight:600; }
+  .bar { height:4px; background:var(--line); border-radius:4px; overflow:hidden; margin:2px 0 22px; }
+  .bar i { display:block; height:100%; background:var(--accent); border-radius:4px; transition:width .35s ease; }
+  h1 { font-size:clamp(26px,7vw,34px); line-height:1.12; letter-spacing:-.025em; margin:6px 0 10px; font-weight:780; }
+  h2 { font-size:22px; line-height:1.2; letter-spacing:-.02em; margin:4px 0 6px; font-weight:750; }
+  p.lead { color:var(--muted); font-size:17px; margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; box-shadow:var(--shadow); }
+  .card + .card { margin-top:14px; }
+  .field { display:block; margin-bottom:14px; } .field:last-child { margin-bottom:0; }
+  .field > span { display:block; font-weight:650; font-size:14px; margin-bottom:6px; }
+  .field > span em { font-weight:500; color:var(--muted); font-style:normal; }
+  input[type=text], input[type=tel], input[type=search] { width:100%; font:inherit; font-size:17px; padding:14px 14px; border:1.5px solid var(--line); border-radius:13px; background:var(--bg); color:var(--ink); transition:border-color .15s, box-shadow .15s; }
+  input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+  .foot { position:fixed; left:0; right:0; bottom:0; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); background:color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border-top:1px solid var(--line); z-index:900; }
+  .foot > div { max-width:620px; margin:0 auto; display:flex; gap:10px; }
+  button { font:inherit; font-weight:650; border:0; border-radius:13px; padding:15px 18px; cursor:pointer; transition:transform .06s, opacity .15s, background .15s; }
+  button:active { transform:scale(.985); }
+  .go { background:var(--accent); color:var(--accent-ink); flex:1; font-size:17px; }
+  .go:hover { background:var(--accent-2); } .go[disabled] { opacity:.45; cursor:default; }
+  .ghost { background:var(--card); color:var(--ink); border:1.5px solid var(--line); }
+  .mini { padding:9px 13px; font-size:14px; border-radius:11px; }
+  .err { color:var(--bad); font-size:15px; margin:12px 0 0; min-height:0; } .err:empty { display:none; }
+  .perks { display:grid; gap:10px; margin:0 0 22px; padding:0; list-style:none; }
+  .perks li { display:flex; gap:12px; align-items:flex-start; font-size:16px; }
+  .perks b { display:block; font-weight:700; }
+  .ico { flex:none; width:34px; height:34px; border-radius:11px; background:var(--tint); display:grid; place-items:center; }
+  .ico svg { width:18px; height:18px; fill:none; stroke:var(--accent); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  /* map */
+  .mapbox { position:relative; border-radius:18px; overflow:hidden; border:1px solid var(--line); box-shadow:var(--shadow); background:var(--soft); }
+  #map { height:min(48vh,420px); min-height:280px; width:100%; z-index:1; }
+  .search { position:absolute; z-index:500; top:10px; left:10px; right:10px; }
+  .search input { box-shadow:0 4px 18px rgba(0,0,0,.18); background:var(--card); padding-left:42px; }
+  .search svg { position:absolute; left:14px; top:15px; width:18px; height:18px; stroke:var(--muted); fill:none; stroke-width:2; stroke-linecap:round; }
+  .results { margin-top:6px; background:var(--card); border:1px solid var(--line); border-radius:13px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,.2); }
+  .results button { display:block; width:100%; text-align:left; background:transparent; color:var(--ink); border-radius:0; padding:11px 14px; font-weight:500; font-size:15px; border-bottom:1px solid var(--line); }
+  .results button:last-child { border-bottom:0; } .results small { color:var(--muted); display:block; font-weight:400; }
+  .tools { display:flex; gap:8px; flex-wrap:wrap; padding:10px; background:var(--card); border-top:1px solid var(--line); }
+  .draw { background:var(--accent); color:var(--accent-ink); } .tools button { flex:1; white-space:nowrap; padding:12px 14px; font-size:15px; }
+  .hint { background:var(--tint); color:var(--accent); border-radius:11px; padding:9px 12px; font-size:14.5px; font-weight:600; width:100%; }
+  .zlist { margin-top:14px; display:grid; gap:10px; }
+  .z { display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line); border-radius:15px; padding:10px 10px 10px 12px; }
+  .z .dot { flex:none; width:12px; height:12px; border-radius:4px; background:var(--accent); opacity:.85; }
+  .z input { border:0; background:transparent; padding:6px 4px; font-weight:650; font-size:16px; min-width:0; box-shadow:none !important; }
+  .z input:focus { background:var(--soft); border-radius:8px; }
+  .z .meta { font-size:13px; color:var(--muted); white-space:nowrap; }
+  .z .x { flex:none; background:transparent; color:var(--muted); padding:8px 10px; font-size:20px; line-height:1; border-radius:10px; }
+  .z .x:hover { background:var(--soft); color:var(--bad); }
+  details { margin-top:14px; } summary { cursor:pointer; font-weight:650; color:var(--accent); padding:6px 0; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 4px; }
+  .chip { background:var(--card); color:var(--ink); border:1.5px solid var(--line); border-radius:99px; padding:8px 14px; font-weight:550; font-size:15px; }
+  .chip.on { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  .empty { text-align:center; color:var(--muted); padding:18px 10px; border:1.5px dashed var(--line); border-radius:15px; font-size:15px; }
+  /* summary + done */
+  .sum { display:grid; gap:0; } .sum > div { display:flex; justify-content:space-between; gap:14px; padding:12px 0; border-bottom:1px solid var(--line); font-size:16px; } .sum > div:last-child { border-bottom:0; }
+  .sum span:first-child { color:var(--muted); } .sum span:last-child { font-weight:650; text-align:right; }
+  .price { background:var(--tint); border-radius:15px; padding:14px 16px; margin-top:14px; font-size:15.5px; }
+  .price b { font-size:18px; }
+  .terms { display:flex; gap:12px; align-items:flex-start; margin:16px 2px 0; font-size:15px; cursor:pointer; }
+  .terms input { margin-top:3px; width:21px; height:21px; flex:none; accent-color:var(--accent); }
+  .done { text-align:center; padding:26px 4px 6px; }
+  .tick { width:84px; height:84px; border-radius:50%; background:var(--accent); margin:0 auto 18px; display:grid; place-items:center; animation:pop .5s cubic-bezier(.2,1.4,.4,1) both; }
+  .tick svg { width:42px; height:42px; fill:none; stroke:var(--accent-ink); stroke-width:3.2; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:40; stroke-dashoffset:40; animation:draw .5s .25s ease forwards; }
+  @keyframes pop { from { transform:scale(.4); opacity:0 } to { transform:scale(1); opacity:1 } } @keyframes draw { to { stroke-dashoffset:0 } }
+  .tl { list-style:none; margin:18px 0 0; padding:0; text-align:left; }
+  .tl li { display:flex; gap:14px; padding:0 0 18px; position:relative; }
+  .tl li:not(:last-child)::before { content:""; position:absolute; left:15px; top:32px; bottom:2px; width:2px; background:var(--line); }
+  .tl .n { flex:none; width:32px; height:32px; border-radius:50%; background:var(--tint); color:var(--accent); font-weight:750; display:grid; place-items:center; font-size:15px; }
+  .tl b { display:block; } .tl span { color:var(--muted); font-size:15px; }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:12px 0 0; }
+  .pill { background:var(--tint); color:var(--accent); font-weight:650; border-radius:99px; padding:6px 13px; font-size:14.5px; }
+  .note { font-size:14px; color:var(--muted); margin-top:18px; } .note a { color:var(--accent); }
+  .warn { color:var(--warn); font-size:15px; margin-top:12px; }
+  .hp { position:absolute; left:-9999px; }
+  .leaflet-container { font-family:inherit; }
+  .leaflet-tooltip.zt { background:var(--card); color:var(--ink); border:1px solid var(--line); font-weight:650; box-shadow:0 2px 8px rgba(0,0,0,.2); }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } .tick svg { stroke-dashoffset:0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand"><span class="mark"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>{{ brand }}</div>
+    <div class="step-label" id="steplabel"></div>
+  </div>
+  <div class="bar"><i id="bar" style="width:0"></i></div>
+  <div id="app"></div>
+</div>
+<div class="foot" id="foot"><div id="footin"></div></div>
+<input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="/static/vendor/leaflet/leaflet.draw.js"></script>
+<script>
+const PRICE = {{ price }}, PROMO_N = {{ promo_n }}, PROMO_PRICE = {{ promo_price }};
+const CATALOG = {{ zones | tojson }};
+const st = { step: 0, name: "", agency: "", phone: "", zones: [], areas: [], accept: false, busy: false, error: "", ctx: null, done: null };
+const $app = document.getElementById("app"), $foot = document.getElementById("footin");
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const ICON = {
+  chat: '<svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  euro: '<svg viewBox="0 0 24 24"><path d="M17 6.5A6.5 6.5 0 1 0 17 17.5M4 10h9M4 14h9"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  tick: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+};
+const price1 = PROMO_N > 0 ? `Tus primeros <b>${PROMO_N} leads a ${PROMO_PRICE} €</b> cada uno. Después, el precio de cada zona: te lo enseñamos en cada oferta, antes de que aceptes.` : `<b>${PRICE} € por lead aceptado.</b> Te lo enseñamos en cada oferta, antes de que aceptes.`;
+const STEPS = 3;
+let map = null, layer = null, drawer = null, drawing = false;
+
+function setStep(n) { st.step = n; st.error = ""; render(); window.scrollTo({ top: 0 }); }
+function footer(back, label, disabled, id = "next") {
+  $foot.innerHTML = `${back ? '<button class="ghost" id="back" type="button">Atrás</button>' : ""}<button class="go" id="${id}" type="button" ${disabled ? "disabled" : ""}>${label}</button>`;
+  const b = document.getElementById("back"); if (b) b.onclick = () => setStep(st.step - 1);
+}
+function header() {
+  document.getElementById("bar").style.width = (st.done ? 100 : ((st.step + 1) / STEPS) * 100) + "%";
+  document.getElementById("steplabel").textContent = st.done ? "" : `Paso ${st.step + 1} de ${STEPS}`;
+}
+function setErr(msg) { st.error = msg; const e = document.getElementById("err"); if (e) e.textContent = msg; }
+
+// ------------------------------------------------------------------ step 1: who you are
+function viewData() {
+  $app.innerHTML = `<h1>Propietarios que quieren vender, en tu zona</h1>
+    <p class="lead">Hablamos con ellos por ti. Te pasamos solo los que quieren una valoración, con sus horarios, y pagas únicamente los que aceptes.</p>
+    <ul class="perks">
+      <li><span class="ico">${ICON.chat}</span><div><b>Nosotros hacemos la primera conversación</b>Un asistente virtual contacta, pregunta y acuerda horarios.</div></li>
+      <li><span class="ico">${ICON.pin}</span><div><b>Eliges tu zona en un mapa</b>Dibuja tu zona como en un portal. Solo recibes ofertas de ahí.</div></li>
+      <li><span class="ico">${ICON.euro}</span><div><b>Sin cuotas ni permanencia</b>Pagas por cada lead que aceptes. Si no lo quieres, no pagas.</div></li>
+    </ul>
+    <div class="card">
+      <label class="field"><span>Tu nombre</span><input id="name" type="text" autocomplete="name" placeholder="Nombre y apellidos" value="${esc(st.name)}"></label>
+      <label class="field"><span>Tu móvil <em>(te escribimos por WhatsApp)</em></span><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="600 123 456" value="${esc(st.phone)}"></label>
+      <label class="field"><span>Inmobiliaria <em>(opcional)</em></span><input id="agency" type="text" autocomplete="organization" placeholder="Si trabajas por tu cuenta, déjalo en blanco" value="${esc(st.agency)}"></label>
+      <div class="err" id="err">${esc(st.error)}</div>
+    </div>`;
+  footer(false, "Elegir mi zona");
+  document.getElementById("next").onclick = () => {
+    st.name = document.getElementById("name").value.trim(); st.phone = document.getElementById("phone").value.trim(); st.agency = document.getElementById("agency").value.trim();
+    if (st.name.length < 2) return setErr("Escribe tu nombre.");
+    if (st.phone.replace(/\D/g, "").replace(/^(0034|34)/, "").length !== 9) return setErr("Escribe tu móvil con 9 cifras, por ejemplo 600 123 456.");
+    setStep(1);
+  };
+}
+
+// ------------------------------------------------------------------ step 2: zones on a map
+const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+function polyLayer(a) {
+  const pl = L.polygon(a.polygon, { color: "#14724a", weight: 3, fillColor: "#14724a", fillOpacity: 0.18 });
+  pl.bindTooltip(esc(a.name), { permanent: true, direction: "center", className: "zt" });
+  return pl;
+}
+function redrawAreas() {
+  if (!map) return;
+  layer.clearLayers(); st.areas.forEach((a) => polyLayer(a).addTo(layer));
+}
+function circle(lat, lon, m) {
+  const out = [], k = Math.cos(lat * Math.PI / 180);
+  for (let i = 0; i < 28; i++) { const t = (i / 28) * 2 * Math.PI; out.push([+(lat + (m / 111320) * Math.sin(t)).toFixed(5), +(lon + (m / (111320 * k)) * Math.cos(t)).toFixed(5)]); }
+  return out;
+}
+function centre(poly) { return [poly.reduce((s, p) => s + p[0], 0) / poly.length, poly.reduce((s, p) => s + p[1], 0) / poly.length]; }
+function hintsOf(addr) {
+  addr = addr || {};
+  const names = [addr.neighbourhood, addr.quarter, addr.suburb, addr.city_district, addr.borough, addr.village, addr.town, addr.city, addr.municipality];
+  const seen = new Set(), out = [];
+  names.forEach((n) => { if (n && !seen.has(norm(n))) { seen.add(norm(n)); out.push(n); } });
+  return { hints: out, province: addr.province || addr.county || addr.state_district || "" };
+}
+async function addArea(poly) {
+  const a = { id: Date.now() + Math.random(), name: "Mi zona", polygon: poly.map((p) => [+p[0].toFixed(5), +p[1].toFixed(5)]), hints: [], province: "", looking: true };
+  st.areas.push(a); renderZones(); redrawAreas();
+  try {
+    const [lat, lon] = centre(a.polygon);
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=16&accept-language=es&lat=${lat}&lon=${lon}`);
+    const j = await r.json(); const h = hintsOf(j.address);
+    a.hints = h.hints; a.province = h.province;
+    if (a.name === "Mi zona") a.name = (h.hints[0] || "Mi zona");
+  } catch (e) { /* the hints of the last search are used below */ }
+  if (!a.hints.length && st.ctx) { a.hints = st.ctx.hints; a.province = st.ctx.province; if (a.name === "Mi zona" && a.hints[0]) a.name = a.hints[0]; }
+  const same = st.areas.filter((x) => x !== a && norm(x.name) === norm(a.name)).length; if (same) a.name += " " + (same + 1);
+  a.looking = false; renderZones(); redrawAreas();
+}
+function renderZones() {
+  const box = document.getElementById("zlist"); if (!box) return;
+  const rows = [];
+  st.areas.forEach((a) => rows.push(`<div class="z" data-a="${a.id}"><span class="dot"></span><input aria-label="Nombre de la zona" value="${esc(a.name)}" maxlength="40" data-name="${a.id}"><span class="meta">${a.looking ? "buscando…" : "dibujada"}</span><button class="x" aria-label="Quitar zona" data-del="${a.id}" type="button">×</button></div>`));
+  st.zones.forEach((z) => rows.push(`<div class="z"><span class="dot" style="background:#7a8a82"></span><span style="flex:1;font-weight:650;padding:6px 4px">${esc(z)}</span><span class="meta">zona entera</span><button class="x" aria-label="Quitar zona" data-delz="${esc(z)}" type="button">×</button></div>`));
+  box.innerHTML = rows.length ? rows.join("") : `<div class="empty">Aún no has elegido ninguna zona.<br>Busca tu ciudad o barrio y dibuja tu zona en el mapa.</div>`;
+  box.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { st.areas = st.areas.filter((a) => String(a.id) !== b.dataset.del); renderZones(); redrawAreas(); });
+  box.querySelectorAll("[data-delz]").forEach((b) => b.onclick = () => { st.zones = st.zones.filter((z) => z !== b.dataset.delz); renderZones(); chips(); });
+  box.querySelectorAll("[data-name]").forEach((i) => { i.oninput = () => { const a = st.areas.find((x) => String(x.id) === i.dataset.name); if (a) { a.name = i.value; } }; i.onchange = redrawAreas; });
+  box.querySelectorAll("[data-a]").forEach((r) => r.onclick = (e) => { if (e.target.closest("input,button")) return; const a = st.areas.find((x) => String(x.id) === r.dataset.a); if (a && map) map.fitBounds(L.polygon(a.polygon).getBounds(), { padding: [30, 30] }); });
+  const n = st.areas.length + st.zones.length; const nx = document.getElementById("next"); if (nx) nx.disabled = !n || st.areas.some((a) => a.looking);
+}
+function chips() {
+  const el = document.getElementById("chips"); if (!el) return;
+  el.innerHTML = [...CATALOG.ciudad, ...CATALOG.barrios, ...CATALOG.pueblos].map((z) => `<button type="button" class="chip ${st.zones.includes(z) ? "on" : ""}" data-z="${esc(z)}">${esc(z)}</button>`).join("");
+  el.querySelectorAll("[data-z]").forEach((b) => b.onclick = () => { const z = b.dataset.z; st.zones = st.zones.includes(z) ? st.zones.filter((x) => x !== z) : [...st.zones, z]; renderZones(); chips(); });
+}
+function setDrawing(on, msg) {
+  drawing = on; const t = document.getElementById("tools"); if (!t) return;
+  t.innerHTML = on
+    ? `<div class="hint" id="dhint">${esc(msg || "Toca el mapa para marcar las esquinas de tu zona")}</div><button class="draw" id="finish" type="button">Terminar zona</button><button class="ghost" id="undo" type="button">Deshacer punto</button><button class="ghost" id="cancel" type="button">Cancelar</button>`
+    : `<button class="draw" id="start" type="button">✏️ Dibujar mi zona</button><button class="ghost" id="circ" type="button">Círculo de 1 km</button>`;
+  const $ = (id) => document.getElementById(id);
+  if (on) {
+    $("finish").onclick = () => { try { drawer.completeShape(); } catch (e) {} const h = $("dhint"); if (drawing && h) h.textContent = "Marca al menos 3 esquinas."; };
+    $("undo").onclick = () => { try { drawer.deleteLastVertex(); } catch (e) {} };
+    $("cancel").onclick = () => { try { drawer.disable(); } catch (e) {} setDrawing(false); };
+  } else {
+    $("start").onclick = () => { drawer.enable(); setDrawing(true); };
+    $("circ").onclick = () => { const c = map.getCenter(); addArea(circle(c.lat, c.lng, 1000)); };
+  }
+}
+async function search() {
+  const q = document.getElementById("q").value.trim(); const box = document.getElementById("results");
+  if (q.length < 3) return;
+  box.innerHTML = `<div class="results"><button type="button" disabled>Buscando…</button></div>`;
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=es&accept-language=es&q=${encodeURIComponent(q)}`);
+    const j = await r.json();
+    if (!j.length) { box.innerHTML = `<div class="results"><button type="button" disabled>No encuentro ese sitio. Prueba con otro nombre.</button></div>`; return; }
+    box.innerHTML = `<div class="results">${j.map((x, i) => `<button type="button" data-i="${i}">${esc((x.name || x.display_name.split(",")[0]))}<small>${esc(x.display_name.split(",").slice(1, 4).join(","))}</small></button>`).join("")}</div>`;
+    box.querySelectorAll("[data-i]").forEach((b) => b.onclick = () => {
+      const x = j[+b.dataset.i]; const bb = x.boundingbox.map(Number);
+      map.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 16 });
+      st.ctx = hintsOf(x.address); if (!st.ctx.hints.length) st.ctx.hints = [x.name]; box.innerHTML = "";
+    });
+  } catch (e) { box.innerHTML = `<div class="results"><button type="button" disabled>No he podido buscar ahora. Mueve el mapa a mano.</button></div>`; }
+}
+function viewZones() {
+  $app.innerHTML = `<h2>¿Dónde quieres recibir propietarios?</h2>
+    <p class="lead" style="font-size:16px;margin-bottom:14px">Busca tu barrio o ciudad y dibuja tu zona en el mapa, como en un portal. Puedes tener varias.</p>
+    <div class="mapbox">
+      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Busca una ciudad o un barrio" enterkeyhint="search" autocomplete="off"><div id="results"></div></div>
+      <div id="map"></div>
+      <div class="tools" id="tools"></div>
+    </div>
+    <div class="zlist" id="zlist"></div>
+    <details><summary>O elige zonas enteras de Zaragoza</summary><div class="chips" id="chips"></div></details>
+    <div class="err" id="err">${esc(st.error)}</div>`;
+  footer(true, "Revisar y terminar", true);
+  map = L.map("map", { zoomControl: false, attributionControl: true }).setView([41.6488, -0.8891], 12);
+  L.control.zoom({ position: "bottomright" }).addTo(map);
+  L.tileLayer(TILE, { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+  layer = L.featureGroup().addTo(map);
+  L.drawLocal.draw.handlers.polygon.tooltip = { start: "Toca el mapa para empezar", cont: "Toca para añadir otra esquina", end: "Toca la primera esquina para cerrar la zona" };
+  drawer = new L.Draw.Polygon(map, { allowIntersection: false, showArea: false, shapeOptions: { color: "#14724a", weight: 3, fillOpacity: 0.18 } });
+  map.on(L.Draw.Event.CREATED, (e) => { setDrawing(false); addArea(e.layer.getLatLngs()[0].map((p) => [p.lat, p.lng])); });
+  setDrawing(false); redrawAreas(); renderZones(); chips();
+  if (st.areas.length) map.fitBounds(layer.getBounds(), { padding: [30, 30] });
+  const q = document.getElementById("q");
+  q.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); search(); } };
+  document.getElementById("next").onclick = () => {
+    if (!st.areas.length && !st.zones.length) return setErr("Elige al menos una zona.");
+    if (st.areas.some((a) => a.polygon.length > 60)) return setErr("Alguna zona tiene demasiadas esquinas. Dibújala con menos puntos.");
+    if (drawing) return setErr("Termina de dibujar la zona o cancela.");
+    teardownMap(); setStep(2);
+  };
+  document.getElementById("back").onclick = () => { teardownMap(); setStep(0); };
+  setTimeout(() => map && map.invalidateSize(), 50);
+}
+function teardownMap() { if (map) { try { drawer.disable(); } catch (e) {} map.remove(); map = null; } }
+
+// ------------------------------------------------------------------ step 3: review
+function viewReview() {
+  const names = [...st.areas.map((a) => a.name), ...st.zones];
+  $app.innerHTML = `<h2>Revisa y empezamos</h2><p class="lead" style="font-size:16px">Esto es lo que activamos. Puedes cambiarlo escribiéndonos.</p>
+    <div class="card"><div class="sum">
+      <div><span>Nombre</span><span>${esc(st.name)}</span></div>
+      ${st.agency ? `<div><span>Inmobiliaria</span><span>${esc(st.agency)}</span></div>` : ""}
+      <div><span>WhatsApp</span><span>${esc(st.phone)}</span></div>
+      <div><span>Zonas</span><span>${names.map(esc).join(", ")}</span></div>
+    </div>
+    <div class="price">${price1}<br><span class="small" style="color:var(--muted);font-size:14px">Sin cuota fija ni permanencia. Si rechazas una oferta, no pagas nada.</span></div></div>
+    <label class="terms"><input type="checkbox" id="acc" ${st.accept ? "checked" : ""}><span>Acepto los <a href="/terminos" target="_blank" rel="noopener">términos</a> y la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>. Entiendo que los datos del propietario son solo para contactarle sobre su venta.</span></label>
+    <div class="err" id="err">${esc(st.error)}</div>`;
+  footer(true, st.busy ? "Enviando…" : "Terminar mi alta", st.busy);
+  document.getElementById("acc").onchange = (e) => { st.accept = e.target.checked; };
+  document.getElementById("next").onclick = submit;
+}
+async function submit() {
+  if (!st.accept) return setErr("Tienes que aceptar los términos para continuar.");
+  st.busy = true; render();
+  try {
+    const r = await fetch("/api/alta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      name: st.name, agency: st.agency, phone: st.phone, zones: st.zones, accept: true, website: document.getElementById("website").value,
+      areas: st.areas.map((a) => ({ name: a.name, polygon: a.polygon, hints: a.hints, province: a.province })) }) });
+    const j = await r.json(); st.busy = false;
+    if (!j.ok) { st.error = j.error || "No he podido guardar tu alta. Inténtalo otra vez."; return render(); }
+    st.done = j; render();
+  } catch (e) { st.busy = false; st.error = "No hay conexión. Inténtalo otra vez."; render(); }
+}
+
+// ------------------------------------------------------------------ done
+function viewDone() {
+  const j = st.done;
+  $app.innerHTML = `<div class="done"><div class="tick">${ICON.tick}</div>
+    <h1 style="margin-bottom:6px">¡Listo, ${esc(st.name.split(" ")[0])}!</h1>
+    <p class="lead" style="margin-bottom:6px">${j.pending ? "Hemos recibido tu alta. La revisamos y te avisamos por WhatsApp." : "Ya estás dentro. Te avisaremos por WhatsApp."}</p>
+    ${j.zones && j.zones.length ? `<div class="pills">${j.zones.map((z) => `<span class="pill">${esc(z)}</span>`).join("")}</div>` : ""}
+    ${j.missing && j.missing.length ? `<p class="warn">No hemos podido situar: ${j.missing.map(esc).join(", ")}. Te escribiremos para ajustarlo.</p>` : ""}</div>
+    <div class="card" style="margin-top:22px"><b style="font-size:17px">Qué pasa ahora</b>
+      <ol class="tl" style="margin-top:16px">
+        <li><span class="n">1</span><div><b>Revisamos tu alta</b><span>Normalmente el mismo día. Te escribimos por WhatsApp al ${esc(st.phone)}.</span></div></li>
+        <li><span class="n">2</span><div><b>Hablamos con propietarios de tu zona</b><span>Cuando uno quiere una valoración y nos da sus horarios, te llega una oferta por WhatsApp.</span></div></li>
+        <li><span class="n">3</span><div><b>Tú decides</b><span>Pulsa «Lo quiero» y te enviamos su nombre, teléfono y horarios. Si no, no pagas nada.</span></div></li>
+      </ol>
+      <div class="price" style="margin-top:4px">${price1}</div></div>
+    <p class="note">¿Prefieres que escribamos desde tu propio número de WhatsApp? <a href="/?flow=a">Usa la otra opción</a> (requiere conectar WhatsApp Business y puede llevar más tiempo).</p>`;
+  $foot.parentElement.style.display = "none";
+}
+
+function render() {
+  header();
+  $foot.parentElement.style.display = "";
+  if (st.done) return viewDone();
+  if (st.step === 0) viewData(); else if (st.step === 1) viewZones(); else viewReview();
+}
+render();
+</script>
+</body>
+</html>

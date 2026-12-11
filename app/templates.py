@@ -20,6 +20,7 @@ class Template:
     example: tuple[str, ...]
     number: str = "agent"  # "agent" = sent from the agent's number, "sparrow" = from the Sparrow number
     texts: dict = field(default_factory=dict, hash=False, compare=False)
+    buttons: tuple[str, ...] = ()  # quick-reply buttons (the reply comes back with the id of the message it answers)
 
     def body_for(self, lang: str = "es") -> str:
         return self.texts.get(lang, (self.body, self.example))[0]
@@ -34,7 +35,10 @@ class Template:
         return text
 
     def components_for_submit(self, lang: str = "es") -> list[dict]:
-        return [{"type": "BODY", "text": self.body_for(lang), "example": {"body_text": [list(self.example_for(lang))]}}]
+        comps = [{"type": "BODY", "text": self.body_for(lang), "example": {"body_text": [list(self.example_for(lang))]}}]
+        if self.buttons:
+            comps.append({"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": b} for b in self.buttons]})
+        return comps
 
 
 LEAD_FIRST_CONTACT = Template(
@@ -208,6 +212,27 @@ AGENT_LIVE = Template(
     },
 )
 
+# Flow B: a qualified owner is offered to the agents of the zone; the first one to accept gets the owner's details (and is billed).
+LEAD_OFFER = Template(
+    name="agent_lead_offer_v1",
+    category="UTILITY",
+    body="Hola {{1}}, tenemos un propietario en {{2}} ({{3}}) que quiere una valoración de su vivienda y ya ha dado sus horarios. Precio de este lead: {{4}} €. Si lo quieres, pulsa «Lo quiero» y te paso sus datos.",
+    params=("agent_first_name", "zone", "property", "price"),
+    example=("Laura", "Delicias", "piso, 185.000 €", "30"),
+    number="sparrow",
+    buttons=("Lo quiero", "No, gracias"),
+)
+
+# Flow B: the one cold first message of the agency that works with local agents (the same for every owner, so it is approved once).
+MANAGED_COLD_NAME = "cold_managed_v1"
+
+
+def managed_cold(lang: str, privacy_url: str) -> Template:
+    text, example = coldmsg.to_template_body(coldmsg.MANAGED_BODY.get(lang, coldmsg.MANAGED_BODY["es"]), lang, privacy_url, "managed", 2)
+    return Template(name=MANAGED_COLD_NAME, category="MARKETING", body=text, params=tuple(coldmsg.used_fields(coldmsg.MANAGED_BODY["es"], "managed", 2)),
+                    example=tuple(example), texts={lang: (text, tuple(example))})
+
+
 # To you (the operator), not to agents: always Spanish
 OPS_NEEDS_HELP = Template(
     name="ops_needs_help_v1",
@@ -228,14 +253,14 @@ def cold_name(version: int) -> str:
     return f"{COLD_PREFIX}{int(version)}"
 
 
-def cold_first_contact(version: int, lang: str, body: str, privacy_url: str) -> Template:
-    """The per-agent template, only in the agent's lead language. {{n}} follow coldmsg.used_fields(body)."""
-    text, example = coldmsg.to_template_body(body, lang, privacy_url)
+def cold_first_contact(version: int, lang: str, body: str, privacy_url: str, footer_v: int = 1) -> Template:
+    """The per-agent template, only in the agent's lead language. {{n}} follow coldmsg.used_fields(body, "cold", footer_v)."""
+    text, example = coldmsg.to_template_body(body, lang, privacy_url, "cold", footer_v)
     return Template(
         name=cold_name(version),
         category="MARKETING",
         body=text,
-        params=tuple(coldmsg.used_fields(body)),
+        params=tuple(coldmsg.used_fields(body, "cold", footer_v)),
         example=tuple(example),
         texts={lang: (text, tuple(example))},
     )
@@ -263,7 +288,7 @@ AGENT_TEMPLATES = [
     MEETING_REMINDER_24H,
     MEETING_REMINDER_2H,
 ]
-SPARROW_TEMPLATES = [AGENT_NEEDS_YOU, AGENT_ACTION_REQUIRED, AGENT_PHONE_INACTIVE, AGENT_ONBOARDING_NUDGE, AGENT_LIVE, OPS_NEEDS_HELP]
+SPARROW_TEMPLATES = [AGENT_NEEDS_YOU, AGENT_ACTION_REQUIRED, AGENT_PHONE_INACTIVE, AGENT_ONBOARDING_NUDGE, AGENT_LIVE, LEAD_OFFER, OPS_NEEDS_HELP]
 ALL = {t.name: t for t in AGENT_TEMPLATES + SPARROW_TEMPLATES + [LEAD_FIRST_CONTACT]}  # v2 stays known: accounts that already have it keep using it until v3 is approved
 
 # Free-form texts (only inside the 24h window), in the lead's language: see app/lang.py (`text(key, lang)`).

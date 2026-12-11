@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Flujo B · Ops{% endblock %}
+{% block body %}
+<div class="wrap">
+  <p><a href="/admin">← Ops</a></p>
+  <h1>Flujo B: Sparrow gestiona</h1>
+  <p class="muted">Los propietarios hablan con <b>{{ brand }}</b> (asistente virtual) desde un número compartido. Cuando uno quiere valoración y da sus horarios, se ofrece por WhatsApp a los agentes de su zona; el primero que pulsa «Lo quiero» se lo queda ({{ price }} €).</p>
+  {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+
+  <div class="card">
+    <h2>Estado</h2>
+    <p>{{ "✅" if enabled else "❌" }} <code>MANAGED_ENABLED</code> · {{ "✅" if number else "❌" }} número compartido (<code>MANAGED_PHONE_NUMBER_ID</code>, <code>MANAGED_WA_TOKEN</code>, <code>MANAGED_WABA_ID</code>) · {{ "✅" if prospecting_global else "❌" }} <code>PROSPECTING_ENABLED</code></p>
+    <p>Nombre que ven los propietarios: <b>{{ brand }}</b> (<code>MANAGED_BRAND_NAME</code>) · Precio por lead: <b>{{ price }} €</b> (<code>MANAGED_LEAD_PRICE_EUR</code>) · Calidad del número: <b>{{ quality or "sin datos" }}</b></p>
+    <p>Búsqueda diaria: {{ "activa" if pool_on else "parada" }}, {{ n_zones }} zonas (las de todos los agentes juntos).</p>
+    <p>Propietarios: {% for k, v in pipeline.items() %}<span class="pill">{{ k }}: {{ v }}</span> {% else %}ninguno todavía{% endfor %}</p>
+    <h3>Plantillas</h3>
+    <table><tr><th>Plantilla</th><th>Estado en Meta</th></tr>
+    {% for n in needed %}<tr><td class="small">{{ n }}</td><td class="small">{{ statuses.get(n, "—") }}</td></tr>{% endfor %}
+    </table>
+    <form method="post" action="/admin/managed/templates"><button class="btn secondary">Enviar plantilla y activar los avisos del número compartido</button></form>
+    <p class="small muted">La oferta a los agentes (<code>agent_lead_offer_v1</code>) sale del número de alertas: se envía con «Enviar plantillas del número Sparrow» en la ficha de cualquier cuenta.</p>
+  </div>
+
+  <div class="card">
+    <h2>Alta a mano</h2>
+    <form method="post" action="/admin/managed/accounts" style="display:grid; gap:8px; max-width:460px">
+      <input name="agent_name" placeholder="Nombre del agente" required>
+      <input name="agency" placeholder="Inmobiliaria (opcional)">
+      <input name="phone" placeholder="Su móvil" required>
+      <input name="zones" placeholder="Zonas separadas por comas: Picarral, Actur, Utebo" required>
+      <button class="btn">Crear</button>
+    </form>
+    <p class="small muted">Los agentes se dan de alta solos en <a href="/alta">/alta</a>.</p>
+  </div>
+
+  <div class="card">
+    <h2>Precio por zona</h2>
+    <p class="small muted">Los {{ promo_n }} primeros leads de cada agente cuestan {{ promo_price }} €. Después: el precio de la zona donde se encontró el propietario, o {{ price }} € si la zona no está aquí. Una zona por línea: <code>id de zona = euros</code>.</p>
+    <form method="post" action="/admin/managed/prices" style="display:grid; gap:8px; max-width:460px">
+      <textarea name="prices" rows="5" placeholder="312416 = 40">{{ prices_text }}</textarea>
+      <button class="btn">Guardar precios</button>
+    </form>
+    {% if zone_names %}<p class="small muted">Zonas que se buscan ahora: {{ zone_names }}</p>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Agentes</h2>
+    <table><tr><th>#</th><th>Agente</th><th>Zonas</th><th>Ofertas</th><th>Aceptados</th></tr>
+    {% for r in rows %}<tr><td>{{ r.a.id }}</td><td><a href="/admin/accounts/{{ r.a.id }}">{{ r.a.agent_name }}</a><div class="small muted">{{ r.a.agency }}</div></td>
+      <td class="small">{{ r.zones }}</td><td class="small">{{ r.offered }}</td><td class="small">{{ r.sold }}{% if r.pending %} <form method="post" action="/admin/managed/approve/{{ r.a.id }}" style="display:inline"><button class="btn">Aprobar</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">Ninguno todavía</td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

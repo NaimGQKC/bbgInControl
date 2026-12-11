@@ -17,8 +17,27 @@ from .whatsapp import WhatsAppError, get_phone_number
 log = logging.getLogger("sparrow.quality")
 
 
+def refresh_managed(s) -> str | None:
+    """The shared number of the managed agents: one rating for all of them (stored as an event, read by prospecting.wa_quality)."""
+    st = get_settings()
+    if st.whatsapp_mode == "fake" or not (st.managed_phone_number_id and st.managed_wa_token):
+        return None
+    try:
+        info = get_phone_number(st.managed_phone_number_id, st.managed_wa_token)
+    except Exception as e:
+        log.warning("quality refresh failed for the shared number: %s", e)
+        return None
+    rating = str(info.get("quality_rating") or "").upper()
+    last = s.execute(select(Event).where(Event.name == "managed_quality").order_by(Event.id.desc())).scalars().first()
+    if rating and (last is None or (last.data or {}).get("rating") != rating):
+        s.add(Event(name="managed_quality", data={"rating": rating}))
+    return rating or None
+
+
 def refresh(s, account: Account) -> str | None:
     """Store and return the current quality rating of the account's number (None if it could not be read)."""
+    if (account.settings or {}).get("managed"):
+        return refresh_managed(s)
     if get_settings().whatsapp_mode == "fake":
         return None
     integ = s.execute(select(Integration).where(Integration.account_id == account.id, Integration.provider == "meta")).scalar_one_or_none()

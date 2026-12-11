@@ -80,7 +80,7 @@ def locations_for(cfg: dict) -> list[dict]:
             out.append({"id": lid, "name": str(x.get("name") or "")})
     if not out and cfg.get("location_id"):
         out.append({"id": int(cfg["location_id"]), "name": str(cfg.get("zone_name") or "")})
-    return out[:MAX_LOCATIONS]
+    return out[:max(1, int(cfg.get("max_locations") or MAX_LOCATIONS))]  # the agency account of flow B searches the zones of all its agents
 
 
 def config_for(account: Account) -> dict:
@@ -122,6 +122,11 @@ def mask_phone(p: str | None) -> str:
     if not p:
         return "-"
     return f"{p[:3]} {p[3]}** *** *{p[-2:]}" if len(p) >= 6 else "***"
+
+
+def _managed():
+    from . import managed  # late: managed imports the engine, which imports this module
+    return managed
 
 
 def filter_listings(listings: list[dict], cfg: dict, since: date, *, seen: dict | None = None) -> tuple[list[dict], Counter]:
@@ -208,6 +213,8 @@ def to_lead(item: dict, cfg: dict, today: date, zone: str = "") -> dict:
             "portal": str(x.get("portal") or ""),
             "area": _num(x.get("area")),
             "location_id": x.get("location_id"),
+            "lat": _num((x.get("coordinates") or {}).get("lat")) if isinstance(x.get("coordinates"), dict) else None,  # rounded by CASAFARI; code-only
+            "lon": _num((x.get("coordinates") or {}).get("lon")) if isinstance(x.get("coordinates"), dict) else None,
             "first_seen": str(x.get("first_seen") or "")[:10],
             "expires": expiry_date(today).isoformat(),
         },
@@ -277,6 +284,8 @@ def _blocked_phones(s, account: Account, phones: list[str]) -> tuple[set, set]:
 
 
 def why_not(account: Account, cfg: dict) -> str | None:
+    if (account.settings or {}).get("buyer"):
+        return "buyer_only"  # flow B agents only receive leads; the agency (pool) account does the searching for all of them
     if not get_settings().prospecting_enabled:
         return "kill_switch"
     if get_settings().casafari_mode != "live" and get_settings().whatsapp_mode == "live":
@@ -336,6 +345,9 @@ PAUSE_TEXT_OPS = {
 def wa_quality(s, account: Account) -> str:
     """The Meta quality rating of the agent's number as stored on the meta integration (`external["quality_rating"]`:
     GREEN / YELLOW / RED / FLAGGED ...). Read only: this module never calls Meta. Empty = unknown = healthy."""
+    if (account.settings or {}).get("managed"):  # the shared number: one rating for every managed agent
+        last = s.execute(select(Event).where(Event.name == "managed_quality").order_by(Event.id.desc())).scalars().first()
+        return str((last.data or {}).get("rating") or "").strip().upper() if last else ""
     integ = s.execute(select(Integration).where(Integration.account_id == account.id, Integration.provider == "meta")).scalar_one_or_none()
     return str(((integ.external or {}) if integ else {}).get("quality_rating") or "").strip().upper()
 
@@ -546,6 +558,10 @@ def run_for_account(s, account: Account, *, client=None) -> dict:
                     continue
                 data = to_lead(item, cfg, today, loc["name"])
                 src = data.pop("_source")
+                if (account.settings or {}).get("pool") and not _managed().wanted_by_anyone(s, loc["id"], src.get("lat"), src.get("lon")):
+                    counts["skipped"]["outside_agent_zones"] += 1  # inside the searched place but outside every area an agent drew
+                    continue
+                src["place_id"] = loc["id"]  # the place we searched: flow B offers the lead to the agents who chose it
                 lead, res = engine.ingest_lead(s, account, data)
                 if lead is None or res == "duplicate":
                     counts["skipped"]["already_lead"] += 1
@@ -649,7 +665,8 @@ def apply_setup(s, account: Account, *, locations: list[dict], cold_body: str | 
            "daily_cap": daily_cap, "cold_body": body, "decided_at": old.get("decided_at") or now_iso, "ack_at": now_iso,
            "ack_text_version": ACK_TEXT_VERSION, "ack_by": "operator"}
     if body != old.get("cold_body"):
-        new["cold_version"] = int(old.get("cold_version") or 0) + 1
+        new["cold_version"] = max(int(old.get("cold_version") or 0), int((old.get("cold_next") or {}).get("version") or 0)) + 1
+        new["cold_next"] = None
         new["cold_template_status"] = "pending"
     paused = bool(old.get("paused_reason"))
     if paused:

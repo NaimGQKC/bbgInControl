@@ -84,6 +84,20 @@ TOOLS = [
 ]
 
 
+SUBMIT_LEAD = {
+    "name": "submit_lead",
+    "description": (
+        "Pasa al propietario a un agente de su zona. Úsala SOLO cuando el propietario ya ha dicho que sigue vendiendo y quiere una valoración, "
+        "y te ha dado al menos un horario en el que le viene bien que le llamen o le visiten. No la uses antes."
+    ),
+    "input_schema": {"type": "object", "properties": {
+        "availability": {"type": "string", "description": "Los horarios que ha dado el propietario, con sus palabras (días y franjas)"},
+        "address": {"type": "string", "description": "Dirección o calle de la vivienda, si la ha dado"},
+    }, "required": ["availability"]},
+}
+TOOLS_POOL = [t for t in TOOLS if t["name"] in ("handoff", "stop", "save_facts")] + [SUBMIT_LEAD]
+
+
 class RealBackend:
     def __init__(self):
         import anthropic
@@ -224,6 +238,7 @@ def run_tool_loop(
     *,
     max_steps: int = 6,
     stop_after: Callable[[], bool] = lambda: False,
+    tools: list[dict] | None = None,
 ) -> tuple[str, list[dict], str]:
     """Runs the model until it answers with text. Returns (final_text, transcript, model)."""
     backend = get_backend()
@@ -231,7 +246,7 @@ def run_tool_loop(
     msgs = list(messages)
     final_text = ""
     for _ in range(max_steps):
-        out = backend.complete(system, msgs, TOOLS)
+        out = backend.complete(system, msgs, tools or TOOLS)
         transcript.append({"assistant": out["content"]})
         texts = [c["text"] for c in out["content"] if c["type"] == "text"]
         tool_uses = [c for c in out["content"] if c["type"] == "tool_use"]

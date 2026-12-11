@@ -219,7 +219,7 @@ def test_preview_renders_with_sample_values_and_the_footer(account, client):
     r = client.post(f"/api/o/{token(account)}/prospecting/preview", json={"cold_body": GOOD_BODY}).json()
     assert set(r) == {"text", "problems", "warnings"} and r["problems"] == [] and r["warnings"] == []
     assert "Hola Marta, soy el asistente virtual de Laura (Inmobiliaria Sur)" in r["text"]
-    assert "BAJA" in r["text"] and r["text"].endswith("/privacidad#propietarios") and "{" not in r["text"]
+    assert "BAJA" in r["text"] and r["text"].endswith("responde BAJA.") and "{" not in r["text"]
 
 
 def test_preview_reports_problems_and_warnings(account, client):

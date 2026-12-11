@@ -96,7 +96,7 @@ def _account_for_phone_number_id(s, phone_number_id: str) -> Account | None:
 
 def _msg_fields(m: dict) -> dict:
     t = m.get("type", "text")
-    out = {"id": m.get("id"), "type": t, "text": ""}
+    out = {"id": m.get("id"), "type": t, "text": "", "context_id": (m.get("context") or {}).get("id")}
     if t == "text":
         out["text"] = (m.get("text") or {}).get("body", "")
     elif t == "button":
@@ -142,6 +142,9 @@ def _refresh_quality_for_waba(s, waba_id: str) -> None:
     from . import quality
     if not waba_id:
         return
+    if waba_id == get_settings().managed_waba_id:
+        quality.refresh_managed(s)
+        return
     for integ in s.execute(select(Integration).where(Integration.provider == "meta")).scalars():
         if (integ.external or {}).get("waba_id") == waba_id:
             account = s.get(Account, integ.account_id)
@@ -167,6 +170,17 @@ def _process(s, payload: dict) -> None:
                 known = s.execute(select(Integration).where(Integration.provider == "meta")).scalars().all()
                 mine = next((i.account_id for i in known if waba and (i.external or {}).get("waba_id") == waba), None)
                 s.add(Event(name=f"webhook_{field}", account_id=mine, data={"phone_number_id": pnid, "waba_id": waba[:30], "event": str(value.get("event") or "")[:60]}))
+                continue
+            if pnid and st.managed_phone_number_id and pnid == st.managed_phone_number_id:  # the shared number of the managed agents
+                if field == "messages":
+                    for m in value.get("messages", []):
+                        engine.handle_managed_inbound(s, m.get("from", ""), _msg_fields(m))
+                    for stt in value.get("statuses", []):
+                        err = ""
+                        if stt.get("errors"):
+                            e0 = stt["errors"][0]
+                            err = f"{e0.get('code')}: {e0.get('title') or e0.get('message')}"
+                        engine.handle_status(s, stt.get("id", ""), stt.get("status", ""), err)
                 continue
             if pnid and pnid == st.sparrow_phone_number_id:
                 for m in value.get("messages", []):

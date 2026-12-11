@@ -3,7 +3,10 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from . import admin, engine, jobs, onboarding, prospecting, web, webhooks  # noqa: F401  (engine/onboarding/prospecting register job handlers)
 from .config import get_settings
@@ -24,6 +27,7 @@ def schedule_daily_jobs() -> None:
         # Prospecting (opt-in, PROSPECTING_ENABLED): the scan queues one run per enabled account at its allowed hours
         jobs.schedule(s, "prospect_scan", utcnow() + timedelta(minutes=15), dedupe_key=f"prospect_scan:{utcnow():%Y-%m-%d}")
         jobs.schedule(s, "prospect_scan", tomorrow, dedupe_key=f"prospect_scan:{tomorrow:%Y-%m-%d}")
+        jobs.schedule(s, "cold_footer_upgrade", utcnow() + timedelta(minutes=25), dedupe_key=f"cold_footer_upgrade:{utcnow():%Y-%m-%d}")
         # CASAFARI storage limit: always runs, even with prospecting off
         jobs.schedule(s, "source_cleanup", utcnow() + timedelta(minutes=20), dedupe_key=f"source_cleanup:{utcnow():%Y-%m-%d}")
         jobs.schedule(s, "source_cleanup", tomorrow, dedupe_key=f"source_cleanup:{tomorrow:%Y-%m-%d}")
@@ -40,6 +44,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Sparrow AI", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")  # Leaflet (map of the sign-up page), self-hosted
 app.include_router(webhooks.router)
 app.include_router(web.router)
 app.include_router(admin.router)

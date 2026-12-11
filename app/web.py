@@ -100,6 +100,8 @@ def home(request: Request):
 
     if _BOT_UA.search(request.headers.get("user-agent", "")):
         return landing(request)
+    if get_settings().default_flow == "b" and request.query_params.get("flow") != "a" and not request.cookies.get("sp_onb"):
+        return RedirectResponse("/alta", status_code=303)  # new agents start in the Sparrow-managed flow; "?flow=a" is the agent's-own-number chat
     lang = request.query_params.get("lang", "")
     suffix = f"?lang={lang}" if lang in i18n.LANGS else ""
     tok = request.cookies.get("sp_onb")
@@ -270,20 +272,25 @@ def _prospecting_state(acc: Account) -> dict:
     }
 
 
+def _crumb(c) -> str:
+    """CASAFARI's breadcrumbs are objects ({"id": ..., "name": ...}); the fake's are plain names."""
+    return str(c.get("name") or "") if isinstance(c, dict) else str(c)
+
+
 def _is_spain(loc: dict) -> bool:
     cc = str(loc.get("country_code") or loc.get("country") or "").upper()
     if cc:
         return cc == "ES"
     crumbs = loc.get("breadcrumbs") or []
-    return bool(crumbs) and str(crumbs[0]).strip().lower() in ("españa", "spain")
+    return bool(crumbs) and _crumb(crumbs[0]).strip().lower() in ("españa", "spain")
 
 
 def _place(loc: dict) -> dict | None:
     kind = str(loc.get("kind") or "").lower()
     if not _is_spain(loc) or (kind and kind not in PLACE_KINDS) or not isinstance(loc.get("id"), int) or isinstance(loc.get("id"), bool):
         return None
-    crumbs = [str(c) for c in (loc.get("breadcrumbs") or [])][1:]  # drop the country
-    return {"id": loc["id"], "name": str(loc.get("name") or "")[:120], "detail": ", ".join(crumbs) or kind}
+    crumbs = [_crumb(c) for c in (loc.get("breadcrumbs") or [])][1:]  # drop the country
+    return {"id": loc["id"], "name": str(loc.get("name") or "")[:120], "detail": ", ".join(c for c in crumbs if c) or kind}
 
 
 @router.get("/api/o/{token}/places")
@@ -394,7 +401,7 @@ async def api_prospecting_preview(token: str, request: Request):
         acc = _account_by_token(s, token)
         lang = L.lead_lang(acc)
         problems, warnings = coldmsg.validate(body)
-        text = coldmsg.render(body or coldmsg.default_body(lang), lang, _privacy_url(), coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"]))
+        text = coldmsg.render(body or coldmsg.default_body(lang), lang, _privacy_url(), coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"]), "cold", coldmsg.COLD_FOOTER_V)
         return {"text": text, "problems": problems, "warnings": warnings}
 
 
@@ -483,7 +490,8 @@ async def api_prospecting(token: str, request: Request):
         if declined:
             new.pop("cold_body", None)
         elif body != old.get("cold_body"):
-            new["cold_version"] = int(old.get("cold_version") or 0) + 1
+            new["cold_version"] = max(int(old.get("cold_version") or 0), int((old.get("cold_next") or {}).get("version") or 0)) + 1
+            new["cold_next"] = None  # the new text replaces any footer upgrade waiting at Meta
             new["cold_template_status"] = "pending"  # another job submits it to Meta and updates this
         reason = None
         if want_on and old.get("paused_reason"):
@@ -784,3 +792,70 @@ def health():
     if late:
         return JSONResponse({"ok": False, "error": "queue", "late_jobs": late}, 503)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- flow B sign-up (Sparrow manages everything)
+_alta_hits: dict[str, list[float]] = {}
+ALTA_PER_HOUR = 12
+
+
+@router.get("/alta", response_class=HTMLResponse)
+def alta_page(request: Request):
+    from . import managed, zones
+
+    st = get_settings()
+    return templates.TemplateResponse(request, "alta.html", {"brand": managed.brand(), "price": st.managed_lead_price_eur, "promo_n": st.managed_promo_leads, "promo_price": st.managed_promo_price_eur, "zones": zones.catalog()})
+
+
+@router.post("/api/alta")
+async def api_alta(request: Request):
+    """Sign-up of a flow B agent: name, agency, mobile, zones. Zone names become CASAFARI places here (remembered), so the agent never waits for it."""
+    import time
+
+    from . import managed, zones
+
+    try:
+        d = await request.json()
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "Datos no válidos"}, 400)
+    if not isinstance(d, dict) or not isinstance(d.get("zones", []), list) or not isinstance(d.get("areas", []), list):
+        return JSONResponse({"ok": False, "error": "Datos no válidos"}, 400)
+    if d.get("website"):  # honeypot: a person never fills it
+        return {"ok": True}
+    ip = ((request.headers.get("x-forwarded-for", "") or "").split(",")[-1].strip() or (request.client.host if request.client else ""))  # the hop our proxy added
+    now = time.time()
+    if len(_alta_hits) > 5000:
+        for k in [k for k, v in _alta_hits.items() if not v or now - v[-1] > 3600]:
+            _alta_hits.pop(k, None)
+    hits = [t for t in _alta_hits.get(ip, []) if now - t < 3600]
+    if len(hits) >= ALTA_PER_HOUR:
+        return JSONResponse({"ok": False, "error": "Demasiados intentos. Prueba más tarde."}, 429)
+    _alta_hits[ip] = hits + [now]
+    if not d.get("accept"):
+        return {"ok": False, "error": "Tienes que aceptar los términos"}
+    names = [x.strip()[:80] for x in d.get("zones", []) if isinstance(x, str) and x.strip()][: managed.MAX_ZONES]
+    with session_scope() as s:
+        places, missing, drawn = [], [], []
+        for n in names:
+            p = zones.resolve(s, n)
+            (places if p else missing).append(p or n)
+        lookups = [6]  # CASAFARI lookups this sign-up may spend on drawn areas
+        for a in d.get("areas", [])[: zones.MAX_AREAS]:  # areas drawn on the map: polygon + the names the map gave for its centre
+            if not isinstance(a, dict):
+                continue
+            label = " ".join(str(a.get("name") or "Mi zona").split())[:60] or "Mi zona"
+            poly = zones.clean_polygon(a.get("polygon"))
+            place = zones.resolve_area(s, a.get("hints"), str(a.get("province") or ""), lookups) if poly else None
+            if not place:
+                missing.append(label)
+                continue
+            drawn.append({"name": label, "polygon": poly, "place": place})
+        try:
+            acc = managed.create_buyer(s, name=str(d.get("name") or ""), agency=str(d.get("agency") or ""), phone=str(d.get("phone") or ""), zones=places,
+                                       email=str(d.get("email") or ""), areas=drawn)
+        except ValueError as e:
+            if missing and str(e) == "Elige al menos una zona":
+                return {"ok": False, "error": "No hemos podido situar tu zona (" + ", ".join(missing[:3]) + "). Muévete por el mapa hasta una ciudad o barrio conocido y vuelve a dibujarla, o elige una zona entera."}
+            return {"ok": False, "error": str(e)}
+        log_event(s, "buyer_signup", acc.id, zones=len(places), areas=len(drawn), missing=len(missing))
+        return {"ok": True, "zones": [p["name"] for p in places] + [a["name"] for a in drawn], "missing": missing, "pending": acc.status != "live"}

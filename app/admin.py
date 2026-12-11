@@ -123,6 +123,98 @@ async def cleanup_do(request: Request):
     return _back("/admin/cleanup", f"Borradas {len(ids)} cuentas ({total} leads)")
 
 
+@router.get("/managed", response_class=HTMLResponse)
+def managed_page(request: Request, msg: str = ""):
+    """Flow B (Sparrow manages everything from one shared number): setup status, the shared template, the agents and the lead pipeline."""
+    from . import managed
+
+    st = get_settings()
+    with session_scope() as s:
+        pool = managed.ensure_pool(s)
+        agents = [a for a in s.execute(select(Account).order_by(Account.id.desc())).scalars() if (a.settings or {}).get("buyer")]
+        quality = s.execute(select(Event).where(Event.name == "managed_quality").order_by(Event.id.desc())).scalars().first()
+        sold = Counter(e.account_id for e in s.execute(select(Event).where(Event.name == "lead_sold")).scalars())
+        offered = Counter(e.account_id for e in s.execute(select(Event).where(Event.name == "lead_offer")).scalars())
+        pipeline = dict(s.execute(select(Lead.status, func.count()).where(Lead.account_id == pool.id).group_by(Lead.status)).all())
+        rows = [{"a": a, "zones": ", ".join(z["name"] for z in (a.settings or {}).get("zones") or []), "offered": offered.get(a.id, 0), "sold": sold.get(a.id, 0),
+                 "pending": a.status != "live"} for a in agents]
+        needed = [t.name for t in managed.shared_templates()] + [T.LEAD_OFFER.name + " (número de alertas de Sparrow)"]
+        statuses = managed.template_statuses() if managed.ready() and st.whatsapp_mode != "fake" else {}
+        pcfg = (pool.settings or {}).get("prospecting") or {}
+        return jinja.TemplateResponse(request, "admin_managed.html", {
+            "msg": msg, "ready": managed.ready(), "enabled": st.managed_enabled, "number": bool(st.managed_phone_number_id and st.managed_wa_token and st.managed_waba_id),
+            "rows": rows, "needed": needed, "statuses": statuses, "quality": (quality.data or {}).get("rating") if quality else "", "brand": managed.brand(),
+            "price": st.managed_lead_price_eur, "pool_on": bool(pcfg.get("enabled")), "n_zones": len(pcfg.get("locations") or []), "pipeline": pipeline,
+            "prospecting_global": st.prospecting_enabled,
+            "promo_n": st.managed_promo_leads, "promo_price": st.managed_promo_price_eur,
+            "prices_text": "\n".join(f"{k} = {v}" for k, v in ((pool.settings or {}).get("zone_prices") or {}).items()),
+            "zone_names": ", ".join(f"{l['name']} ({l['id']})" for l in pcfg.get("locations") or []),
+        })
+
+
+@router.post("/managed/prices")
+def managed_prices(prices: str = Form("")):
+    """Zone rates for flow B: one `place id = euros` per line (see managed.price_for)."""
+    from . import managed
+
+    table, bad = {}, []
+    for line in (prices or "").splitlines():
+        if not line.strip():
+            continue
+        try:
+            k, v = [x.strip() for x in line.replace(":", "=").split("=", 1)]
+            if not k.isdigit() or not 0 < int(v) <= 500:
+                raise ValueError
+            table[str(int(k))] = int(v)
+        except ValueError:
+            bad.append(line.strip()[:40])
+    if bad:
+        return _back("/admin/managed", "No entiendo: " + "; ".join(bad) + ". Usa «id = euros», máximo 500.")
+    with session_scope() as s:
+        pool = managed.ensure_pool(s)
+        pool.settings = {**(pool.settings or {}), "zone_prices": table}
+    return _back("/admin/managed", f"Precios guardados ({len(table)} zonas)")
+
+
+@router.post("/managed/templates")
+def managed_templates():
+    from . import managed
+
+    try:
+        rows = managed.submit_shared_templates()
+    except WhatsAppError as e:
+        return _back("/admin/managed", f"No se pudo: {e}")
+    ok = sum(1 for r in rows if r["ok"])
+    hook = managed.subscribe_shared_number()
+    return _back("/admin/managed", f"Plantillas enviadas a Meta: {ok} de {len(rows)}" + ("" if ok == len(rows) else " (las que ya existían no se repiten)") + f" · Avisos del número: {hook}")
+
+
+@router.post("/managed/approve/{account_id}")
+def managed_approve(account_id: int):
+    from . import managed
+
+    with session_scope() as s:
+        ok = managed.approve_buyer(s, account_id)
+    return _back("/admin/managed", "Agente aprobada: ya recibe ofertas" if ok else "No encontrada")
+
+
+@router.post("/managed/accounts")
+def managed_create(agent_name: str = Form(...), agency: str = Form(""), phone: str = Form(...), zones: str = Form(""), email: str = Form("")):
+    """Creates an agent by hand (the public page is /alta). Zones: names separated by commas, turned into CASAFARI places."""
+    from . import managed, zones as zmod
+
+    with session_scope() as s:
+        places, missing = [], []
+        for n in [x.strip() for x in zones.split(",") if x.strip()][: managed.MAX_ZONES]:
+            p = zmod.resolve(s, n)
+            (places if p else missing).append(p or n)
+        try:
+            managed.create_buyer(s, name=agent_name, agency=agency, phone=phone, zones=places, email=email, approved=True)
+        except ValueError as e:
+            return _back("/admin/managed", str(e))
+    return _back("/admin/managed", "Agente creada" + (f". No encontré: {', '.join(missing)}" if missing else ""))
+
+
 @router.post("/accounts")
 def create_account(agent_name: str = Form(...), agency: str = Form(""), zones: str = Form(""), personal_whatsapp: str = Form("")):
     with session_scope() as s:
@@ -350,11 +442,22 @@ def billing_page(month: str = ""):
             total += len(ms) * fee
             rows.append(f"<tr><td><a href='/admin/accounts/{acc.id}'>{e(acc.agent_name or str(acc.id))}</a></td><td><b>{len(ms)}</b></td>"
                         f"<td>{len(deleted)}</td><td>{len(review)}</td><td><b>{len(ms) * fee} €</b></td></tr>")
+    lead_rows, lead_total = [], 0
+    with session_scope() as s2:
+        for acc in s2.execute(select(Account).order_by(Account.id)).scalars():
+            sold = [x for x in s2.execute(select(Event).where(Event.name == "lead_sold", Event.account_id == acc.id, Event.at >= first, Event.at < last)).scalars()]
+            if sold:
+                amount = sum(int((x.data or {}).get("price") or 0) for x in sold)
+                lead_total += amount
+                lead_rows.append(f"<tr><td><a href='/admin/accounts/{acc.id}'>{e(acc.agent_name or str(acc.id))}</a></td><td><b>{len(sold)}</b></td><td><b>{amount} €</b></td></tr>")
+    leads_html = (f"<h2>Leads aceptados por agentes (flujo B)</h2><p>Cada lead que un agente acepta se cobra al precio con el que lo aceptó.</p>"
+                  f"<table border='1' cellpadding='6' cellspacing='0'><tr><th>Agente</th><th>Leads aceptados</th><th>Importe</th></tr>"
+                  f"{''.join(lead_rows) or '<tr><td colspan=3>Ninguno este mes</td></tr>'}</table><p><b>Total leads: {lead_total} €</b></p>")
     head = "<tr><th>Agente</th><th>Reservadas (se cobran)</th><th>Evento borrado por el agente</th><th>Revisar: el lead pidió cancelar/cambiar</th><th>Importe</th></tr>"
     return HTMLResponse(f"<!doctype html><meta charset='utf-8'><title>Facturación · Sparrow Ops</title><p><a href='/admin'>← Ops</a></p>"
                         f"<h1>Facturación {first:%Y-%m}</h1><p>El agente paga cuando la cita se agenda: {fee} € por cada cita reservada en nuestros chats, "
                         f"aunque luego borre o mueva el evento. Citas de prueba excluidas. Mes por fecha de reserva. Otro mes: <code>?month=AAAA-MM</code></p>"
-                        f"<table border='1' cellpadding='6' cellspacing='0'>{head}{''.join(rows) or '<tr><td colspan=5>Ninguna cita este mes</td></tr>'}</table><p><b>Total: {total} €</b></p>")
+                        f"<table border='1' cellpadding='6' cellspacing='0'>{head}{''.join(rows) or '<tr><td colspan=5>Ninguna cita este mes</td></tr>'}</table><p><b>Total: {total} €</b></p>{leads_html}")
 
 
 @router.get("/prospecting", response_class=HTMLResponse)
