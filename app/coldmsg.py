@@ -26,14 +26,20 @@ FOOTER = {
     "en": "This is the virtual assistant of {agente}. I saw your listing published on a property portal. If you don't want me to write again, reply STOP. More information: {privacy}",
 }
 
-# Footer v2 (the text Meta approves from now on): when the agent's own text already says "asistente virtual de {agente}" the footer must not say
-# it again (it read as the same message twice). Without that phrase in the body the disclosure stays in the footer (G13). v1 stays here because
-# templates already approved at Meta keep the text they were approved with.
+# Footer v2 (the text Meta approves from now on): ONE short line, no link, no domain (a long footer with a web address reads like a scam to a private
+# seller). It still says it is an AI (G13) and gives the opt-out word. When the agent's own text already says "asistente virtual de {agente}" the footer
+# must not say it again; without that phrase the disclosure stays in the footer. The privacy information (GDPR art. 14) goes in the second message
+# (see engine: privacy line appended to the AI's first reply). v1 stays above because templates already approved at Meta keep the text they were approved with.
 COLD_FOOTER_V = 2
 FOOTER_V2 = {
-    "es": "Vi tu anuncio publicado en un portal inmobiliario. Si no quieres que te escriba más, responde BAJA. Más información: {privacy}",
-    "fr": "J'ai vu votre annonce publiée sur un portail immobilier. Pour ne plus recevoir de messages, répondez STOP. Plus d'informations : {privacy}",
-    "en": "I saw your listing published on a property portal. If you don't want me to write again, reply STOP. More information: {privacy}",
+    "es": "Vi tu anuncio en un portal inmobiliario. Soy una IA: si prefieres que no te escriba más, responde BAJA.",
+    "fr": "J'ai vu votre annonce sur un portail immobilier. Je suis une IA : si vous préférez que je ne vous écrive plus, répondez STOP.",
+    "en": "I saw your listing on a property portal. I'm an AI: if you'd rather I didn't write again, reply STOP.",
+}
+FOOTER_V2_INTRO = {  # when the agent's text does not introduce the assistant itself
+    "es": "Te escribe el asistente virtual de {agente}. ",
+    "fr": "C'est l'assistant virtuel de {agente} qui vous écrit. ",
+    "en": "This is the virtual assistant of {agente}. ",
 }
 _INTRO_IN_BODY = {"es": r"asistente virtual de \{agente\}", "fr": r"assistant virtuel de \{agente\}", "en": r"virtual assistant of \{agente\}"}
 
@@ -103,11 +109,14 @@ def footer(lang: str, privacy_url: str, kind: str = "cold", v: int = 1, body: st
     if kind == "warm":
         return WARM_FOOTER.get(lang, WARM_FOOTER["es"])
     url = privacy_url if "#" in privacy_url else privacy_url + OWNERS_ANCHOR.get(lang, OWNERS_ANCHOR["es"])
-    base = FOOTER.get(lang, FOOTER["es"])
     if kind == "managed":
         base = FOOTER_V2.get(lang, FOOTER_V2["es"])
-    elif v >= 2 and re.search(_INTRO_IN_BODY.get(lang, _INTRO_IN_BODY["es"]), body or "", re.I):
-        base = FOOTER_V2.get(lang, FOOTER_V2["es"])  # the text already introduces the assistant: say it once
+    elif v >= 2:
+        base = FOOTER_V2.get(lang, FOOTER_V2["es"])
+        if not re.search(_INTRO_IN_BODY.get(lang, _INTRO_IN_BODY["es"]), body or "", re.I):
+            base = FOOTER_V2_INTRO.get(lang, FOOTER_V2_INTRO["es"]) + base  # G13: say who writes, once
+    else:
+        base = FOOTER.get(lang, FOOTER["es"])
     return base.replace("{privacy}", url)  # {agente} is filled in later, with the other fields
 
 

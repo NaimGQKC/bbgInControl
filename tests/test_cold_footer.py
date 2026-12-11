@@ -17,7 +17,7 @@ def test_the_footer_does_not_repeat_the_introduction_the_text_already_makes():
     new = coldmsg.render(body, "es", PRIV, coldmsg.SAMPLE["es"], "cold", 2)
     old = coldmsg.render(body, "es", PRIV, coldmsg.SAMPLE["es"])
     assert new.count("asistente virtual") == 1 and old.count("asistente virtual") == 2
-    assert "responde BAJA" in new and "#propietarios" in new
+    assert "responde BAJA" in new and "Soy una IA" in new and "http" not in new and "privacidad" not in new  # short, no link, no domain
 
 
 def test_without_the_phrase_in_the_text_the_footer_still_discloses_the_assistant():  # G13
@@ -102,15 +102,14 @@ def test_a_pending_template_with_the_old_footer_is_never_touched(account):
     assert len(FakeWhatsApp.created_templates) == before and "footer_v" not in _cfg(account)["cold_submitted"]
 
 
-def test_a_text_without_the_introduction_phrase_needs_no_new_template(account):
+def test_a_text_without_the_introduction_phrase_is_upgraded_too_to_drop_the_link(account):
     configure(account)
     _old_footer(account, body="Hola {nombre}, vimos tu {tipo} en {zona}. ¿Sigues vendiendo?")  # the footer carries the introduction either way
-    before = len(FakeWhatsApp.created_templates)
     with db.session_scope() as s:
         onboarding.job_cold_footer_upgrade(s, None)
-    assert len(FakeWhatsApp.created_templates) == before
     cfg = _cfg(account)
-    assert cfg["cold_submitted"]["footer_v"] == 2 and not cfg.get("cold_next") and cfg["cold_template_status"] == "approved"
+    assert cfg["cold_next"]["version"] == 2 and cfg["cold_template_status"] == "approved" and cfg["cold_version"] == 1  # v1 keeps sending until Meta approves v2
+    assert coldmsg.footer("es", PRIV, "cold", 2, "Hola {nombre}.").startswith("Te escribe el asistente virtual de {agente}.")
 
 
 def test_a_rejected_upgrade_is_not_resubmitted_every_day_and_the_old_text_keeps_working(account, monkeypatch):

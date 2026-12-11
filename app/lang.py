@@ -99,6 +99,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "agent_wrote": {"es": "[Mensaje escrito en persona por {agent_first}, no por ti]", "fr": "[Message écrit en personne par {agent_first}, pas par vous]", "en": "[Message written in person by {agent_first}, not by you]"},
     "msg_clipped": {"es": "… [mensaje recortado]", "fr": "… [message tronqué]", "en": "… [message cut]"},
     "intro_phrase": {"es": "Soy el asistente de inteligencia artificial de {agent_first}. ", "fr": "Je suis l'assistant IA de {agent_first}. ", "en": "I'm {agent_first}'s AI assistant. "},
+    "cold_privacy_line": {"es": "Por cierto, aquí explicamos de dónde sale tu contacto y cómo borrarlo: {url}", "fr": "Au fait, voici d'où vient votre contact et comment le faire effacer : {url}", "en": "By the way, here is where your contact comes from and how to have it deleted: {url}"},
     "intro_marker": {"es": "inteligencia artificial", "fr": "assistant ia", "en": "ai assistant"},
     "agent_hi": {"es": "hola", "fr": "bonjour", "en": "hello"},
     "resume_ambiguous": {"es": "No he encontrado a una sola persona con ese nombre. Conversaciones en pausa: {names}", "fr": "Je n'ai pas trouvé une seule personne avec ce nom. Conversations en pause : {names}", "en": "I didn't find exactly one person with that name. Paused conversations: {names}"},

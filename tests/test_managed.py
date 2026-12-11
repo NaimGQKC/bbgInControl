@@ -119,7 +119,7 @@ def test_the_owner_hears_from_the_agency_not_from_an_agent_and_not_from_sparrow(
     out = sent(OWNER)
     assert len(out) == 1 and out[0]["from"] == "managed" and out[0]["template"] == "cold_managed_v1"
     text = out[0]["text"]
-    assert "asistente virtual de Casa Directa" in text and "Hola Marta" in text and "BAJA" in text and "privacidad" in text  # AI disclosure (G13) + opt-out
+    assert "asistente virtual de Casa Directa" in text and "Hola Marta" in text and "BAJA" in text and "IA" in text and "http" not in text  # AI disclosure (G13) + opt-out
     assert "Laura" not in text and "Remax" not in text and "Sparrow" not in text
     with db.session_scope() as s:
         lead = s.get(Lead, lead_by_phone())

@@ -207,7 +207,7 @@ def test_preview_is_the_sample_with_the_footer(account):
     with db.session_scope() as s:
         text = engine.preview_cold_message(s.get(Account, account))
     assert text.startswith("Hola Marta, soy el asistente virtual de Laura (RE/MAX Confort). He visto tu piso en Zaragoza.")
-    assert "responde BAJA" in text and "/privacidad" in text
+    assert "responde BAJA" in text and "Soy una IA" in text and "/privacidad" not in text and "sparrowai" not in text
 
 
 # ------------------------------------------------------------------ the cold prompt
@@ -280,6 +280,20 @@ def test_the_model_cannot_send_the_pitch_twice(account, clock):
     clock.advance(seconds=61)
     run_jobs()
     assert len(sent(OWNER)) == n and get_lead_status(account) == "handoff"
+
+
+def test_the_privacy_link_comes_with_our_first_answer_once_not_in_the_first_message(account, clock):
+    contacted(account, clock)
+    assert "privacidad" not in sent(OWNER)[0]["text"] and "http" not in sent(OWNER)[0]["text"]
+    reply(account, "Sí, sigo vendiéndolo yo")
+    FakeBackend.push({"text": "Genial, ¿en qué precio lo tienes?"}, {"text": "Gracias, ¿y cuántos metros tiene?"})
+    clock.advance(seconds=61)
+    run_jobs()
+    assert "privacidad#propietarios" in sent(OWNER)[-1]["text"]
+    reply(account, "150.000")
+    clock.advance(seconds=61)
+    run_jobs()
+    assert "privacidad" not in sent(OWNER)[-1]["text"]  # only once
 
 
 def get_lead_status(account_id):
