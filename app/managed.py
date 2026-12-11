@@ -146,6 +146,22 @@ def shared_templates() -> list:
     return [T.managed_cold(LANG, cold_privacy_url())]
 
 
+def subscribe_shared_number() -> str:
+    """Makes Meta send the shared number's messages (owners' replies, delivery status) to our webhook. Safe to repeat."""
+    from .whatsapp import subscribe_app_to_waba
+
+    st = get_settings()
+    if st.whatsapp_mode == "fake":
+        return "ok (fake)"
+    if not (st.managed_waba_id and st.managed_wa_token):
+        return "faltan MANAGED_WABA_ID / MANAGED_WA_TOKEN"
+    try:
+        subscribe_app_to_waba(st.managed_waba_id, st.managed_wa_token)
+        return "ok"
+    except WhatsAppError as e:
+        return f"Meta dice: {str(e)[:120]}"
+
+
 def submit_shared_templates() -> list[dict]:
     wa = managed_wa()
     rows = []

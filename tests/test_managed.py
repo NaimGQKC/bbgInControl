@@ -132,6 +132,12 @@ def test_nothing_is_searched_when_no_agent_has_chosen_a_zone():
         assert P.why_not(pool, P.config_for(pool)) == "no_location"
 
 
+def test_the_shared_number_is_subscribed_to_our_webhook_with_the_template_button():
+    with TestClient(app) as c:
+        r = c.post("/admin/managed/templates", auth=AUTH, follow_redirects=False)
+    assert "Avisos del n" in r.headers["location"].replace("%C3%BA", "ú").replace("%20", " ")
+
+
 def test_the_shared_template_is_the_only_one_submitted_to_the_shared_number():
     rows = managed.submit_shared_templates()
     assert [r["name"] for r in rows] == ["cold_managed_v1"] and all(r["ok"] for r in rows)

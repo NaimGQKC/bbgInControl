@@ -158,7 +158,8 @@ def managed_templates():
     except WhatsAppError as e:
         return _back("/admin/managed", f"No se pudo: {e}")
     ok = sum(1 for r in rows if r["ok"])
-    return _back("/admin/managed", f"Plantillas enviadas a Meta: {ok} de {len(rows)}" + ("" if ok == len(rows) else " (las que ya existían no se repiten)"))
+    hook = managed.subscribe_shared_number()
+    return _back("/admin/managed", f"Plantillas enviadas a Meta: {ok} de {len(rows)}" + ("" if ok == len(rows) else " (las que ya existían no se repiten)") + f" · Avisos del número: {hook}")
 
 
 @router.post("/managed/approve/{account_id}")

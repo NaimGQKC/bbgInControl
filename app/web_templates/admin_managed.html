@@ -17,7 +17,7 @@
     <table><tr><th>Plantilla</th><th>Estado en Meta</th></tr>
     {% for n in needed %}<tr><td class="small">{{ n }}</td><td class="small">{{ statuses.get(n, "—") }}</td></tr>{% endfor %}
     </table>
-    <form method="post" action="/admin/managed/templates"><button class="btn secondary">Enviar plantilla al número compartido</button></form>
+    <form method="post" action="/admin/managed/templates"><button class="btn secondary">Enviar plantilla y activar los avisos del número compartido</button></form>
     <p class="small muted">La oferta a los agentes (<code>agent_lead_offer_v1</code>) sale del número de alertas: se envía con «Enviar plantillas del número Sparrow» en la ficha de cualquier cuenta.</p>
   </div>
 
