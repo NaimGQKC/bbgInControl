@@ -655,7 +655,8 @@ def apply_setup(s, account: Account, *, locations: list[dict], cold_body: str | 
            "daily_cap": daily_cap, "cold_body": body, "decided_at": old.get("decided_at") or now_iso, "ack_at": now_iso,
            "ack_text_version": ACK_TEXT_VERSION, "ack_by": "operator"}
     if body != old.get("cold_body"):
-        new["cold_version"] = int(old.get("cold_version") or 0) + 1
+        new["cold_version"] = max(int(old.get("cold_version") or 0), int((old.get("cold_next") or {}).get("version") or 0)) + 1
+        new["cold_next"] = None
         new["cold_template_status"] = "pending"
     paused = bool(old.get("paused_reason"))
     if paused:

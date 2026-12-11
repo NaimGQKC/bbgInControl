@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     managed_waba_id: str = ""
     managed_brand_name: str = "Inmobiliaria Directa"  # the name owners see: an AI-native agency that works with local agents (set the real one in Railway)
     managed_lead_price_eur: int = 30  # what an agent pays for a lead they accept (per-agent override: settings["lead_price"])
+    managed_auto_approve: bool = False  # False: a new agent from /alta waits for the operator's OK before receiving any lead
     managed_offer_hours: int = 24  # a lead nobody accepts in this time is reported to the operator
     default_flow: str = "a"  # "b" = new agents start in the Sparrow-managed flow (/alta); "a" = the agent's own number (chat onboarding)
     run_worker_in_web: bool = True  # one web app runs both the web server and the job worker

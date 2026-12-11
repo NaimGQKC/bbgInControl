@@ -73,3 +73,85 @@ def test_an_approved_template_with_the_old_footer_is_upgraded_without_a_pause(ac
     run_jobs()
     second = sent("+34600555002")
     assert len(second) == 1 and second[0]["template"] == "cold_first_contact_v2" and second[0]["text"].count("asistente virtual") == 1
+
+
+# ---------------------------------------------------------------- review findings: the upgrade must never hurt a working or pending template
+
+def _old_footer(account, status="approved", body=None):
+    with db.session_scope() as s:
+        a = s.get(Account, account)
+        cfg = dict(a.settings["prospecting"])
+        cfg["cold_submitted"] = {k: v for k, v in cfg["cold_submitted"].items() if k != "footer_v"}
+        if body:
+            cfg["cold_body"] = cfg["cold_submitted"]["body"] = body
+        cfg["cold_template_status"] = status
+        a.settings = {**a.settings, "prospecting": cfg}
+
+
+def _cfg(account):
+    with db.session_scope() as s:
+        return P.config_for(s.get(Account, account))
+
+
+def test_a_pending_template_with_the_old_footer_is_never_touched(account):
+    configure(account)
+    _old_footer(account, status="pending")
+    before = len(FakeWhatsApp.created_templates)
+    with db.session_scope() as s:
+        assert onboarding.submit_cold_template(s, s.get(Account, account))["status"] == "unchanged"
+    assert len(FakeWhatsApp.created_templates) == before and "footer_v" not in _cfg(account)["cold_submitted"]
+
+
+def test_a_text_without_the_introduction_phrase_needs_no_new_template(account):
+    configure(account)
+    _old_footer(account, body="Hola {nombre}, vimos tu {tipo} en {zona}. ¿Sigues vendiendo?")  # the footer carries the introduction either way
+    before = len(FakeWhatsApp.created_templates)
+    with db.session_scope() as s:
+        onboarding.job_cold_footer_upgrade(s, None)
+    assert len(FakeWhatsApp.created_templates) == before
+    cfg = _cfg(account)
+    assert cfg["cold_submitted"]["footer_v"] == 2 and not cfg.get("cold_next") and cfg["cold_template_status"] == "approved"
+
+
+def test_a_rejected_upgrade_is_not_resubmitted_every_day_and_the_old_text_keeps_working(account, monkeypatch):
+    configure(account)
+    _old_footer(account)
+    with db.session_scope() as s:
+        onboarding.job_cold_footer_upgrade(s, None)
+    assert _cfg(account)["cold_next"]["version"] == 2
+    monkeypatch.setattr(FakeWhatsApp, "list_templates", lambda self: [{"name": "cold_first_contact_v1", "status": "APPROVED", "language": "es"},
+                                                                       {"name": "cold_first_contact_v2", "status": "REJECTED", "language": "es", "rejected_reason": "TAG_CONTENT_MISMATCH"}])
+    with db.session_scope() as s:
+        job = jobs.schedule(s, "check_templates", db.utcnow(), account_id=account, dedupe_key=f"check_templates:{account}", reuse=True, replace_run_at=True)
+        job.status = "pending"
+    run_jobs()
+    cfg = _cfg(account)
+    assert not cfg.get("cold_next") and cfg["cold_upgrade_rejected"] and cfg["cold_template_status"] == "approved" and cfg["cold_version"] == 1
+    n = len(FakeWhatsApp.created_templates)
+    with db.session_scope() as s:
+        onboarding.job_cold_footer_upgrade(s, None)
+    assert len(FakeWhatsApp.created_templates) == n  # not again
+
+
+def test_editing_the_text_while_an_upgrade_waits_does_not_reuse_its_version_number(account):
+    configure(account)
+    _old_footer(account)
+    with db.session_scope() as s:
+        onboarding.job_cold_footer_upgrade(s, None)
+    assert _cfg(account)["cold_next"]["version"] == 2
+    with db.session_scope() as s:
+        res = P.apply_setup(s, s.get(Account, account), locations=[{"id": ZGZ, "name": "Zaragoza"}], cold_body="Hola {nombre}, soy el asistente virtual de {agente}. ¿Vendes tu {tipo} en {zona}?", acknowledged=True)
+        assert res["ok"]
+    cfg = _cfg(account)
+    assert cfg["cold_version"] == 3 and not cfg.get("cold_next") and FakeWhatsApp.created_templates[-1]["name"] == "cold_first_contact_v3"
+
+
+def test_a_stuck_upgrade_keeps_being_checked(account):
+    configure(account)
+    _old_footer(account)
+    with db.session_scope() as s:
+        onboarding.job_cold_footer_upgrade(s, None)
+        s.execute(__import__("sqlalchemy").delete(jobs.Job).where(jobs.Job.type == "check_templates"))
+    with db.session_scope() as s:
+        onboarding.job_cold_footer_upgrade(s, None)  # the daily run notices a waiting upgrade and re-arms the check
+        assert s.execute(select(jobs.Job).where(jobs.Job.type == "check_templates", jobs.Job.account_id == account, jobs.Job.status == "pending")).first()

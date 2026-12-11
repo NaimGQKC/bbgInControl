@@ -31,7 +31,7 @@ const rec = (name, ok, detail = '') => console.log('RESULT ' + JSON.stringify({ 
     await p.click('#next');
     rec('alta: terms must be accepted', (await p.textContent('#err')).includes('términos'));
     await p.check('#acc'); await p.click('#next');
-    await p.waitForSelector('text=Ya estás dentro', { timeout: 15000 });
+    await p.waitForSelector('text=Revisamos tu alta', { timeout: 15000 });
     const done = await p.evaluate(() => document.body.innerText);
     rec('alta: done screen names the zones found and the ones that were not', /Picarral/.test(done) && /Utebo/.test(done) && /Zona Inventada/.test(done) && /Lo quiero/.test(done), done.slice(0, 200));
     rec('alta: the offer to use their own number is on the page', (await p.content()).includes('/?flow=a'));

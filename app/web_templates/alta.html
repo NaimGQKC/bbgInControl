@@ -64,7 +64,7 @@ function view() {
     const chip = n => `<button type="button" class="chip ${st.zones.includes(n) ? "on" : ""}" data-z="${esc(n)}">${esc(n)}</button>`;
     return `<h1>¿En qué zonas trabajas?</h1><p class="sub">Elige todas las que quieras (hasta 12).</p>
     <div class="card"><input id="q" type="text" placeholder="Busca tu barrio o pueblo" autocomplete="off">
-    <div id="chips"><h3>Barrios de Zaragoza</h3><div class="chips">${ZONES.barrios.map(chip).join("")}</div><h3>Pueblos y alrededores</h3><div class="chips">${ZONES.pueblos.map(chip).join("")}</div></div>
+    <div id="chips"><div class="chips">${ZONES.ciudad.map(chip).join("")}</div><h3>Barrios de Zaragoza</h3><div class="chips">${ZONES.barrios.map(chip).join("")}</div><h3>Pueblos y alrededores</h3><div class="chips">${ZONES.pueblos.map(chip).join("")}</div></div>
     <div class="sel" id="sel"></div>
     <div class="row" style="margin-top:8px"><input id="other" type="text" placeholder="¿Otra zona? Escríbela" autocomplete="off"><button class="back" id="add" type="button">Añadir</button></div>${nav(true, "Siguiente", st.zones.length === 0)}</div>`;
   }
@@ -111,7 +111,8 @@ async function submit() {
 function done(d) {
   [...$dots.children].forEach(x => x.classList.add("on"));
   const miss = (d.missing || []).length ? `<p class="small">No he encontrado estas zonas y no están incluidas: ${d.missing.map(esc).join(", ")}. Escríbenos y las añadimos.</p>` : "";
-  $app.innerHTML = `<h1>Listo, ${esc((st.name || "").split(" ")[0])} ✅</h1><p class="sub">Ya estás dentro. Cuando un propietario de ${d.zones.map(esc).join(", ")} quiera una valoración, te escribimos por WhatsApp. Si lo quieres, pulsa «Lo quiero» y te pasamos sus datos y sus horarios.</p>
+  const intro = d.pending ? "Revisamos tu alta y te avisamos por WhatsApp cuando esté activa (suele ser rápido). " : "Ya estás dentro. ";
+  $app.innerHTML = `<h1>Listo, ${esc((st.name || "").split(" ")[0])} ✅</h1><p class="sub"><b>${intro}</b>Cuando un propietario de ${d.zones.map(esc).join(", ")} quiera una valoración, te escribimos por WhatsApp. Si lo quieres, pulsa «Lo quiero» y te pasamos sus datos y sus horarios.</p>
   <div class="card"><b>Qué pasa ahora</b><ol style="padding-left:20px;margin:8px 0 0"><li>Hablamos con propietarios de tus zonas por ti.</li><li>Cuando uno quiere valoración, te lo ofrecemos con su precio (${PRICE} €).</li><li>El primero que lo acepta se lo queda. Pagas a fin de mes solo lo aceptado.</li></ol></div>${miss}`;
 }
 function render() { $app.innerHTML = view(); bind(); }

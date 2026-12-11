@@ -37,7 +37,7 @@
     <h2>Agentes</h2>
     <table><tr><th>#</th><th>Agente</th><th>Zonas</th><th>Ofertas</th><th>Aceptados</th></tr>
     {% for r in rows %}<tr><td>{{ r.a.id }}</td><td><a href="/admin/accounts/{{ r.a.id }}">{{ r.a.agent_name }}</a><div class="small muted">{{ r.a.agency }}</div></td>
-      <td class="small">{{ r.zones }}</td><td class="small">{{ r.offered }}</td><td class="small">{{ r.sold }}</td></tr>
+      <td class="small">{{ r.zones }}</td><td class="small">{{ r.offered }}</td><td class="small">{{ r.sold }}{% if r.pending %} <form method="post" action="/admin/managed/approve/{{ r.a.id }}" style="display:inline"><button class="btn">Aprobar</button></form>{% endif %}</td></tr>
     {% else %}<tr><td colspan="5" class="muted">Ninguno todavía</td></tr>{% endfor %}
     </table>
   </div>

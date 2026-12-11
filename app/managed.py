@@ -15,7 +15,7 @@ import re
 import threading
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from . import coldmsg, jobs, templates as T
 from . import lang as L
@@ -30,6 +30,15 @@ log = logging.getLogger("sparrow.managed")
 LANG = "es"  # managed agents start in Spain, in Spanish
 MAX_ZONES = 12  # per agent
 _locks: dict[int, threading.Lock] = {}
+
+
+_SAFE = re.compile(r"[^\w .,&'’\-ºª]", re.U)
+_LINK = re.compile(r"(https?://|www\.)\S*", re.I)
+
+
+def clean_text(text: str, n: int) -> str:
+    """Free text typed by an agent that an owner will read: letters, digits and a few signs only (no links, no markup), one line."""
+    return " ".join(_SAFE.sub(" ", _LINK.sub(" ", str(text or ""))).split())[:n]
 
 
 def brand() -> str:
@@ -81,12 +90,15 @@ def sync_pool_locations(s) -> list[dict]:
     return locs
 
 
-def create_buyer(s, *, name: str, agency: str, phone: str, zones: list[dict], email: str = "") -> Account:
-    """An agent, live at once. `zones` = [{"id": CASAFARI place id, "name": ...}]. Raises ValueError with a message for the agent."""
+def create_buyer(s, *, name: str, agency: str, phone: str, zones: list[dict], email: str = "", approved: bool = False, update_existing: bool = False) -> Account:
+    """An agent. `zones` = [{"id": CASAFARI place id, "name": ...}]. Raises ValueError with a message for the agent.
+    Not live until the operator approves (nobody gets owners' phones just by typing a number) unless `approved` (the operator creates them) or
+    MANAGED_AUTO_APPROVE is on. A second sign-up with the same mobile never edits the first one."""
     p = normalize_phone(phone)
     if not p:
         raise ValueError("El móvil no es válido")
-    if not (name or "").strip():
+    name, agency = clean_text(name, 80), clean_text(agency, 80)
+    if not name:
         raise ValueError("Falta tu nombre")
     clean = []
     for z in zones or []:
@@ -98,18 +110,34 @@ def create_buyer(s, *, name: str, agency: str, phone: str, zones: list[dict], em
     if not clean:
         raise ValueError("Elige al menos una zona")
     existing = next((a for a in s.execute(select(Account).where(Account.personal_whatsapp == p)).scalars() if is_buyer(a)), None)
-    if existing is not None:  # the same mobile signing up again just updates their zones
-        existing.agent_name, existing.agency = name.strip()[:80], (agency or "").strip()[:120]
-        existing.settings = {**(existing.settings or {}), "zones": clean}
-        sync_pool_locations(s)
-        return existing
-    acc = Account(agent_name=name.strip()[:80], agency=(agency or "").strip()[:120], city="Zaragoza", email=(email or "").strip()[:200], personal_whatsapp=p,
-                  status="live", onboarding_step="done", settings={"managed": True, "buyer": True, "lang": LANG, "zones": clean, "terms_at": utcnow().isoformat()})
+    if existing is not None:
+        if update_existing:  # only the operator edits an existing agent
+            existing.agent_name, existing.agency = name, agency
+            existing.settings = {**(existing.settings or {}), "zones": clean}
+            sync_pool_locations(s)
+            return existing
+        raise ValueError("Ese móvil ya está registrado. Si quieres cambiar tus zonas, escríbenos.")
+    live = approved or bool(get_settings().managed_auto_approve)
+    acc = Account(agent_name=name, agency=agency, city="Zaragoza", email=(email or "").strip()[:200], personal_whatsapp=p,
+                  status="live" if live else "onboarding", onboarding_step="done", settings={"managed": True, "buyer": True, "lang": LANG, "zones": clean, "terms_at": utcnow().isoformat()})
     s.add(acc)
     s.flush()
-    log_event(s, "buyer_created", acc.id, zones=len(clean))
+    log_event(s, "buyer_created", acc.id, zones=len(clean), approved=live)
     sync_pool_locations(s)
+    if not live:
+        pool = ensure_pool(s)
+        alert_ops(s, pool, T.OPS_NEEDS_HELP, [name, "alta de agente", p, "Aprueba en /admin/managed"])
     return acc
+
+
+def approve_buyer(s, account_id: int) -> bool:
+    acc = s.get(Account, account_id)
+    if acc is None or not is_buyer(acc):
+        return False
+    acc.status = "live"
+    log_event(s, "buyer_approved", acc.id)
+    sync_pool_locations(s)
+    return True
 
 
 # ---------------------------------------------------------------- templates (once, on the shared WABA)
@@ -139,14 +167,13 @@ def template_statuses() -> dict[str, str]:
 
 # ---------------------------------------------------------------- offers
 
-def buyers_for_place(s, place_id) -> list[Account]:
-    if place_id is None:
+def buyers_for_place(s, *place_ids) -> list[Account]:
+    """The agents who chose any of these places (the one we searched and the listing's own)."""
+    wanted = {int(p) for p in place_ids if p is not None}
+    if not wanted:
         return []
-    out = []
-    for a in s.execute(select(Account).order_by(Account.id)).scalars():
-        if is_buyer(a) and a.status == "live" and any(int(z["id"]) == int(place_id) for z in (a.settings or {}).get("zones") or []):
-            out.append(a)
-    return out
+    return [a for a in s.execute(select(Account).order_by(Account.id)).scalars()
+            if is_buyer(a) and a.status == "live" and any(int(z["id"]) in wanted for z in (a.settings or {}).get("zones") or [])]
 
 
 def price_for(buyer: Account, lead: Lead) -> int:
@@ -164,8 +191,9 @@ def _property_label(lead: Lead) -> str:
 def dispatch_offers(s, lead: Lead) -> dict:
     """The owner agreed and gave their hours: offer the lead to every agent of the zone."""
     pool = s.get(Account, lead.account_id)
-    place = ((lead.facts or {}).get("_source") or {}).get("place_id")
-    buyers = buyers_for_place(s, place)
+    src = (lead.facts or {}).get("_source") or {}
+    place = src.get("place_id")
+    buyers = buyers_for_place(s, place, src.get("location_id"))
     lead.status = "qualified"
     jobs.cancel(s, lead.id, ["followup", "mark_no_reply"])
     log_event(s, "lead_qualified", pool.id, lead.id, buyers=len(buyers))
@@ -202,8 +230,8 @@ def send_offer(s, buyer: Account, lead: Lead) -> bool:
     return True
 
 
-_ACCEPT = re.compile(r"^\s*(lo quiero|quiero|acepto|me lo quedo)\b", re.I)  # explicit words only: a plain "sí" to something else must never buy a lead
-_DECLINE = re.compile(r"^\s*(no|no,? gracias|paso|no me interesa)\b", re.I)
+_ACCEPT = re.compile(r"^\s*(lo quiero|quiero|acepto|me lo quedo)\s*[.!]*\s*$", re.I)  # the whole message, explicit words: a loose phrase must never buy a lead
+_DECLINE = re.compile(r"^\s*(no|no,? gracias|paso)\s*[.!]*\s*$", re.I)
 
 
 def _open_offers(s, buyer: Account) -> list[Event]:
@@ -221,7 +249,16 @@ def handle_agent_reply(s, buyer: Account, text: str, context_id: str | None, rep
     if not (wants or refuses):
         return None
     offers = _open_offers(s, buyer)
-    offer = next((e for e in offers if context_id and (e.data or {}).get("wamid") == context_id), None) or (offers[0] if offers else None)
+    if context_id:  # a button answers ONE specific offer; if that one is closed, nothing else is touched
+        offer = next((e for e in offers if (e.data or {}).get("wamid") == context_id), None)
+        if offer is None:
+            known = any((e.data or {}).get("wamid") == context_id for e in s.execute(select(Event).where(Event.name == "lead_offer", Event.account_id == buyer.id)).scalars())
+            if known:
+                reply("Ese lead ya está cerrado. Te avisamos con el siguiente de tu zona.")
+                return "closed"
+            return None  # an answer to some other message
+    else:
+        offer = offers[0] if offers else None
     if offer is None:
         if wants:
             reply("Ahora mismo no tienes ningún lead pendiente de aceptar. Te avisamos en cuanto haya uno en tu zona.")
@@ -237,16 +274,18 @@ def handle_agent_reply(s, buyer: Account, text: str, context_id: str | None, rep
 
 def accept_offer(s, buyer: Account, lead: Lead, reply) -> str:
     lock = _locks.setdefault(lead.id, threading.Lock())
-    with lock:  # first come, first served
+    with lock:  # first come, first served (the conditional UPDATE below also holds across several processes)
         s.refresh(lead)
-        taken = s.execute(select(Event).where(Event.name == "lead_sold", Event.lead_id == lead.id)).scalars().first()
-        if lead.status != "qualified" or taken is not None:
-            reply("Ese lead ya lo ha cogido otro agente. Te avisamos con el siguiente de tu zona.")
+        if lead.do_not_contact:
+            reply("El propietario ha pedido que no le contacten, así que este lead ya no está disponible.")
             return "late"
         price = price_for(buyer, lead)
-        lead.status = "sold"
-        lead.human_owned = True  # the AI is out: the agent takes it by phone
-        jobs.cancel(s, lead.id, ["ai_turn", "followup", "mark_no_reply", "offer_expire"])
+        won = s.execute(update(Lead).where(Lead.id == lead.id, Lead.status == "qualified").values(status="sold", human_owned=True)).rowcount
+        if not won:
+            reply("Ese lead ya lo ha cogido otro agente. Te avisamos con el siguiente de tu zona.")
+            return "late"
+        s.refresh(lead)
+        jobs.cancel(s, lead.id, ["ai_turn", "followup", "mark_no_reply", "offer_expire"])  # the AI is out: the agent takes it by phone
         log_event(s, "lead_sold", buyer.id, lead.id, price=price, zone=lead.zone, owner_account=lead.account_id)
         s.commit()  # sold is sold: never lose (or repeat) it
     facts = {k: v for k, v in (lead.facts or {}).items() if not str(k).startswith("_")}
@@ -258,11 +297,16 @@ def accept_offer(s, buyer: Account, lead: Lead, reply) -> str:
     if extra:
         lines.append(extra)
     lines.append(f"Llámale tú: ya sabe que le contactará un agente de la zona. Precio: {price} € (se factura a fin de mes).")
-    reply("\n".join(lines))
-    who = first_name(tidy_name(buyer.agent_name)) or "un agente"
-    notice = f"Perfecto{', ' + first_name(tidy_name(lead.name)) if first_name(tidy_name(lead.name)) else ''}: {who}" + (f" de {buyer.agency}" if buyer.agency else "") \
-            + " ya tiene tu caso y te contactará en los horarios que me has dado. ¡Gracias!"
     pool = s.get(Account, lead.account_id)
+    try:
+        reply("\n".join(lines))
+    except Exception as e:  # the sale stands: the operator passes the details on by hand
+        log.warning("could not send the lead details to buyer %s: %r", buyer.id, e)
+        alert_ops(s, pool, T.OPS_NEEDS_HELP, [buyer.agent_name or "Un agente", "lead vendido sin datos enviados", buyer.personal_whatsapp,
+                                                f"Pásale a mano: {lead.name} {lead.phone} · horarios: {facts.get('availability') or '-'}"[:150]])
+    who = clean_text(first_name(tidy_name(buyer.agent_name)), 30) or "un agente"
+    notice = f"Perfecto{', ' + first_name(tidy_name(lead.name)) if first_name(tidy_name(lead.name)) else ''}: {who}" + (f" de {clean_text(buyer.agency, 60)}" if buyer.agency else "") \
+            + " ya tiene tu caso y te contactará en los horarios que me has dado. ¡Gracias!"
     try:
         send_to_lead(s, pool, lead, kind="handoff_notice", text=notice)
     except WhatsAppError:

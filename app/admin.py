@@ -136,7 +136,8 @@ def managed_page(request: Request, msg: str = ""):
         sold = Counter(e.account_id for e in s.execute(select(Event).where(Event.name == "lead_sold")).scalars())
         offered = Counter(e.account_id for e in s.execute(select(Event).where(Event.name == "lead_offer")).scalars())
         pipeline = dict(s.execute(select(Lead.status, func.count()).where(Lead.account_id == pool.id).group_by(Lead.status)).all())
-        rows = [{"a": a, "zones": ", ".join(z["name"] for z in (a.settings or {}).get("zones") or []), "offered": offered.get(a.id, 0), "sold": sold.get(a.id, 0)} for a in agents]
+        rows = [{"a": a, "zones": ", ".join(z["name"] for z in (a.settings or {}).get("zones") or []), "offered": offered.get(a.id, 0), "sold": sold.get(a.id, 0),
+                 "pending": a.status != "live"} for a in agents]
         needed = [t.name for t in managed.shared_templates()] + [T.LEAD_OFFER.name + " (número de alertas de Sparrow)"]
         statuses = managed.template_statuses() if managed.ready() and st.whatsapp_mode != "fake" else {}
         pcfg = (pool.settings or {}).get("prospecting") or {}
@@ -160,6 +161,15 @@ def managed_templates():
     return _back("/admin/managed", f"Plantillas enviadas a Meta: {ok} de {len(rows)}" + ("" if ok == len(rows) else " (las que ya existían no se repiten)"))
 
 
+@router.post("/managed/approve/{account_id}")
+def managed_approve(account_id: int):
+    from . import managed
+
+    with session_scope() as s:
+        ok = managed.approve_buyer(s, account_id)
+    return _back("/admin/managed", "Agente aprobada: ya recibe ofertas" if ok else "No encontrada")
+
+
 @router.post("/managed/accounts")
 def managed_create(agent_name: str = Form(...), agency: str = Form(""), phone: str = Form(...), zones: str = Form(""), email: str = Form("")):
     """Creates an agent by hand (the public page is /alta). Zones: names separated by commas, turned into CASAFARI places."""
@@ -171,7 +181,7 @@ def managed_create(agent_name: str = Form(...), agency: str = Form(""), phone: s
             p = zmod.resolve(s, n)
             (places if p else missing).append(p or n)
         try:
-            managed.create_buyer(s, name=agent_name, agency=agency, phone=phone, zones=places, email=email)
+            managed.create_buyer(s, name=agent_name, agency=agency, phone=phone, zones=places, email=email, approved=True)
         except ValueError as e:
             return _back("/admin/managed", str(e))
     return _back("/admin/managed", "Agente creada" + (f". No encontré: {', '.join(missing)}" if missing else ""))

@@ -31,7 +31,7 @@ def env(monkeypatch):
 
 def buyer(name="Laura García", phone=LAURA, zones=((PICARRAL, "Picarral"),), agency="Remax Zaragoza"):
     with db.session_scope() as s:
-        return managed.create_buyer(s, name=name, agency=agency, phone=phone, zones=[{"id": i, "name": n} for i, n in zones]).id
+        return managed.create_buyer(s, name=name, agency=agency, phone=phone, zones=[{"id": i, "name": n} for i, n in zones], approved=True).id
 
 
 def pool_id():
@@ -101,10 +101,12 @@ def test_sign_up_needs_a_valid_mobile_a_name_and_a_zone_and_the_same_mobile_upda
             with pytest.raises(ValueError):
                 managed.create_buyer(s, **args)
     a = buyer()
-    again = buyer(zones=((ACTUR, "Actur"),))
-    assert a == again
     with db.session_scope() as s:
-        assert [z["id"] for z in s.get(Account, a).settings["zones"]] == [ACTUR]
+        with pytest.raises(ValueError):  # the same mobile never edits an existing agent (anyone could overwrite them)
+            managed.create_buyer(s, name="Impostor", agency="X", phone=LAURA, zones=[{"id": ACTUR, "name": "Actur"}])
+    with db.session_scope() as s:
+        acc = s.get(Account, a)
+        assert acc.agent_name == "Laura García" and [z["id"] for z in acc.settings["zones"]] == [PICARRAL]
 
 
 # ---------------------------------------------------------------- the agency talks to the owners
@@ -209,7 +211,7 @@ def test_a_lead_in_a_zone_nobody_chose_goes_to_the_operator(clock):
     pull(place=ACTUR)  # the agent is in Actur...
     with db.session_scope() as s:  # ...but the pool searched a place nobody covers anymore
         lead = s.execute(select(Lead)).scalar_one()
-        lead.facts = {**lead.facts, "_source": {**lead.facts["_source"], "place_id": PICARRAL}}
+        lead.facts = {**lead.facts, "_source": {**lead.facts["_source"], "place_id": PICARRAL, "location_id": None}}
     clock.advance(seconds=31)
     run_jobs()
     FakeBackend.push({"tool": "submit_lead", "input": {"availability": "lunes"}})
@@ -312,13 +314,24 @@ def test_the_sign_up_page_creates_an_agent_and_turns_zone_names_into_places():
         page = c.get("/alta")
         assert page.status_code == 200 and "Picarral" in page.text and "Casa Directa" in page.text and "const PRICE = 30;" in page.text
         ok = c.post("/api/alta", json={"name": "Diego Ruiz", "agency": "MundoCasa", "phone": "611 000 222", "zones": ["Picarral", "Actur", "Zona Inventada"], "accept": True})
-        assert ok.json()["ok"] and ok.json()["zones"] == ["Picarral", "Actur"] and ok.json()["missing"] == ["Zona Inventada"]
+        assert ok.json()["ok"] and ok.json()["zones"] == ["Picarral", "Actur"] and ok.json()["missing"] == ["Zona Inventada"] and ok.json()["pending"] is True
+        assert c.post("/api/alta", json=["x"]).status_code == 400 and c.post("/api/alta", json={"zones": "Actur"}).status_code == 400  # not an object / not a list
+        assert not c.post("/api/alta", json={"name": "Z", "phone": "611000444", "zones": ["Zaragoza"], "accept": True}).json()["ok"]  # the whole province/city is not a barrio
+        assert c.post("/api/alta", json={"name": "Whole", "phone": "611000555", "zones": ["Toda Zaragoza capital"], "accept": True}).json()["zones"] == ["Toda Zaragoza capital"]
+        assert not c.post("/api/alta", json={"name": "Dup", "phone": "611 000 222", "zones": ["Actur"], "accept": True}).json()["ok"]  # same mobile again
         assert not c.post("/api/alta", json={"name": "X", "phone": "611000333", "zones": ["Picarral"], "accept": False}).json()["ok"]  # terms
         assert not c.post("/api/alta", json={"name": "X", "phone": "611000333", "zones": ["Zona Inventada"], "accept": True}).json()["ok"]  # no zone found
         assert c.post("/api/alta", json={"website": "spam"}).json() == {"ok": True}  # honeypot: nothing created
     with db.session_scope() as s:
         accs = [a for a in s.execute(select(Account)).scalars() if engine.is_buyer(a)]
-        assert [a.agent_name for a in accs] == ["Diego Ruiz"] and {z["id"] for z in accs[0].settings["zones"]} == {PICARRAL, ACTUR}
+        diego = next(a for a in accs if a.agent_name == "Diego Ruiz")
+        assert diego.status == "onboarding" and {z["id"] for z in diego.settings["zones"]} == {PICARRAL, ACTUR}  # waits for the operator
+        assert not P.locations_for(P.config_for(managed.ensure_pool(s)))  # a pending agent adds nothing to the search
+        assert any("alta de agente" in m["text"] for m in sent("+34699000111"))  # the operator is told
+    with TestClient(app) as c:
+        assert c.post(f"/admin/managed/approve/{diego.id}", auth=AUTH, follow_redirects=False).status_code == 303
+    with db.session_scope() as s:
+        assert s.get(Account, diego.id).status == "live" and {l["id"] for l in P.locations_for(P.config_for(managed.ensure_pool(s)))} == {PICARRAL, ACTUR}
 
 
 def test_home_sends_new_agents_to_flow_b_only_when_switched_on_and_flow_a_stays_reachable(monkeypatch):
@@ -373,3 +386,107 @@ def test_a_flow_a_agent_who_also_signs_up_as_an_agent_still_gets_their_offers(cl
     assert agent_says(LAURA, "Lo quiero", "x1", offers_of(laura)[0]) == "accepted"
     with db.session_scope() as s:
         assert s.get(Lead, lid).status == "sold"
+
+
+# ---------------------------------------------------------------- review findings
+
+def test_an_old_button_never_buys_or_declines_another_lead(clock):
+    laura = buyer()
+    qualified_lead(clock)
+    pull(phone="+34600777002", listing=902)
+    clock.advance(seconds=300)
+    run_jobs()
+    FakeBackend.push({"tool": "submit_lead", "input": {"availability": "mañanas"}})
+    FakeBackend.push({"text": "Hecho."})
+    say(pool_id(), "Sí, por las mañanas", "in2", phone="+34600777002")
+    clock.advance(seconds=120)
+    run_jobs()
+    first, second = offers_of(laura)
+    assert agent_says(LAURA, "Lo quiero", "c1", first) == "accepted"
+    assert agent_says(LAURA, "Lo quiero", "c2", first) == "closed"  # the same (now closed) button again
+    assert agent_says(LAURA, "No, gracias", "c3", first) == "closed"
+    with db.session_scope() as s:
+        assert [e.lead_id for e in s.execute(select(Event).where(Event.name == "lead_sold")).scalars()] == [lead_by_phone()]  # the second lead was not touched
+
+
+def test_loose_phrases_never_buy_or_decline(clock):
+    laura = buyer()
+    qualified_lead(clock)
+    assert agent_says(LAURA, "Quiero darme de baja", "l1") not in ("accepted", "declined")
+    assert agent_says(LAURA, "No me llega el teléfono", "l2") not in ("accepted", "declined")
+    with db.session_scope() as s:
+        assert not s.execute(select(Event).where(Event.name.in_(("lead_sold", "lead_declined")))).first()
+    assert offers_of(laura)
+
+
+def test_offers_survive_a_failed_final_reply_and_are_not_sent_twice(clock, monkeypatch):
+    laura = buyer()
+    pull()
+    clock.advance(seconds=31)
+    run_jobs()
+    calls = {"n": 0}
+    real = FakeBackend.complete
+
+    def flaky(self, system, messages, tools):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise TimeoutError("the model timed out after the tool call")
+        return real(self, system, messages, tools)
+
+    monkeypatch.setattr(FakeBackend, "complete", flaky)
+    FakeBackend.push({"tool": "submit_lead", "input": {"availability": "martes"}})
+    say(pool_id(), "Sí, martes", "in1")
+    clock.advance(seconds=120)
+    run_jobs()
+    clock.advance(seconds=300)
+    run_jobs()
+    assert len(offers_of(laura)) == 1  # sent once, not on every retry
+    assert any("busco al agente" in m["text"] for m in sent(OWNER))  # and the owner still got an answer
+
+
+def test_the_sale_survives_a_failed_confirmation_and_the_operator_gets_the_details(clock):
+    laura = buyer()
+    lid = qualified_lead(clock)
+    def boom(text):
+        raise RuntimeError("meta down")
+
+    with db.session_scope() as s:
+        assert managed.accept_offer(s, s.get(Account, laura), s.get(Lead, lid), boom) == "accepted"
+    with db.session_scope() as s:
+        assert s.get(Lead, lid).status == "sold" and len(s.execute(select(Event).where(Event.name == "lead_sold")).scalars().all()) == 1
+    assert any("sin datos enviados" in m["text"] for m in sent("+34699000111"))
+
+
+def test_free_text_from_an_agent_is_cleaned_before_an_owner_reads_it(clock):
+    laura = buyer(name="Laura <b>García</b>", agency="Remax http://evil.example/x?a=1 Zaragoza")
+    qualified_lead(clock)
+    agent_says(LAURA, "Lo quiero", "a1", offers_of(laura)[0])
+    notice = sent(OWNER)[-1]["text"]
+    assert "http" not in notice and "<" not in notice and "evil" not in notice and "//" not in notice and "Laura" in notice
+
+
+def test_a_lead_found_under_a_parent_place_still_reaches_the_barrio_agent(clock):
+    barrio = buyer(zones=((PICARRAL, "Picarral"),))
+    city_agent = buyer("Pepe", "+34633000222", zones=((312416, "Zaragoza capital"),))
+    pull(place=312416)  # searched under the whole city...
+    with db.session_scope() as s:
+        lead = s.execute(select(Lead)).scalar_one()
+        lead.facts = {**lead.facts, "_source": {**lead.facts["_source"], "location_id": PICARRAL}}  # ...but the listing says Picarral
+    clock.advance(seconds=31)
+    run_jobs()
+    FakeBackend.push({"tool": "submit_lead", "input": {"availability": "lunes"}})
+    FakeBackend.push({"text": "Perfecto."})
+    say(pool_id(), "Sí, lunes", "in1")
+    clock.advance(seconds=120)
+    run_jobs()
+    assert offers_of(barrio) and offers_of(city_agent)
+
+
+def test_the_sign_up_rate_limit_uses_the_hop_our_proxy_added(monkeypatch):
+    from app import web
+    web._alta_hits.clear()
+    with TestClient(app) as c:
+        for i in range(web.ALTA_PER_HOUR):
+            c.post("/api/alta", json={"name": "A", "phone": "611000333", "zones": [], "accept": True}, headers={"x-forwarded-for": f"9.9.9.{i}, 5.5.5.5"})
+        r = c.post("/api/alta", json={"name": "A", "phone": "611000333", "zones": [], "accept": True}, headers={"x-forwarded-for": "1.2.3.4, 5.5.5.5"})
+        assert r.status_code == 429  # spoofing the first entry does not help

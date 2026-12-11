@@ -8,7 +8,7 @@ from . import coldmsg, gcal, jobs, lang as L, templates as T
 from .config import get_settings
 from .crypto import decrypt, encrypt
 from .db import utcnow
-from .engine import alert_agent, alert_ops, first_name, log_event
+from .engine import alert_agent, alert_ops, first_name, log_event, set_prospecting
 from .guards import normalize_phone, tidy_name
 from .models import Account, Integration
 from .whatsapp import (
@@ -262,8 +262,8 @@ def submit_cold_template(s, account: Account, wa: WhatsAppClient | None = None, 
         version = max(version, last) + 1
     elif body != sub.get("body") or not last:
         version = version if version > last else last + 1  # web may already have bumped it when the text was saved
-    elif sub.get("lang") == lang and cfg.get("cold_template_status") in ("pending", "approved") and int(sub.get("footer_v") or 1) >= footer_v:
-        return {"name": T.cold_name(last), "language": lang, "ok": True, "status": "unchanged"}
+    elif sub.get("lang") == lang and cfg.get("cold_template_status") in ("pending", "approved"):
+        return {"name": T.cold_name(last), "language": lang, "ok": True, "status": "unchanged"}  # pending/approved text: Meta has it, never touch it
     else:
         version = last
     privacy = cold_privacy_url()
@@ -273,7 +273,8 @@ def submit_cold_template(s, account: Account, wa: WhatsAppClient | None = None, 
         row = {"name": tpl.name, "language": lang, "ok": True, "status": r.get("status", "")}
     except WhatsAppError as e:
         row = {"name": tpl.name, "language": lang, "ok": False, "error": str(e)}
-    snapshot = {"version": version, "lang": lang, "body": body, "privacy_url": privacy, "footer_v": footer_v}
+    snapshot = {"version": version, "lang": lang, "body": body, "privacy_url": privacy,
+                "footer_v": footer_v if row["ok"] else int(sub.get("footer_v") or 1)}  # a failed create must not claim the new footer
     if upgrade_only:
         if row["ok"]:
             set_prospecting(account, cold_next=snapshot)
@@ -297,9 +298,19 @@ def job_cold_footer_upgrade(s, job):
     for a in s.execute(select(Account)).scalars().all():
         cfg = dict((a.settings or {}).get("prospecting") or {})
         sub = cfg.get("cold_submitted") or {}
-        if (a.settings or {}).get("managed") or (a.settings or {}).get("sandbox") or cfg.get("cold_next"):
+        if (a.settings or {}).get("managed") or (a.settings or {}).get("sandbox"):
             continue
-        if cfg.get("cold_template_status") == "approved" and sub.get("body") and int(sub.get("footer_v") or 1) < coldmsg.COLD_FOOTER_V:
+        if cfg.get("cold_next"):  # waiting at Meta: make sure somebody keeps asking (the check stops after 3 days)
+            jobs.schedule(s, "check_templates", utcnow() + timedelta(minutes=1), account_id=a.id, dedupe_key=f"check_templates:{a.id}", reuse=True,
+                          payload={"since": utcnow().isoformat()})
+            continue
+        if cfg.get("cold_template_status") == "approved" and sub.get("body") and int(sub.get("footer_v") or 1) < coldmsg.COLD_FOOTER_V and not cfg.get("cold_upgrade_rejected"):
+            lang, priv = sub.get("lang") or "es", sub.get("privacy_url") or ""
+            old_text = coldmsg.to_template_body(sub["body"], lang, priv, "cold", int(sub.get("footer_v") or 1))[0]
+            new_text = coldmsg.to_template_body(sub["body"], lang, priv, "cold", coldmsg.COLD_FOOTER_V)[0]
+            if old_text == new_text:  # the text says it once already: nothing new to approve
+                set_prospecting(a, cold_submitted={**sub, "footer_v": coldmsg.COLD_FOOTER_V})
+                continue
             row = submit_cold_template(s, a)
             log_event(s, "cold_footer_upgrade", a.id, result=row)
 
@@ -325,7 +336,7 @@ def refresh_cold_status(s, account: Account, status: dict, reasons: dict) -> str
             log_event(s, "cold_template_promoted", account.id, template=nkey[0])
             return "approved"
         if nstate == "rejected":
-            set_prospecting(account, cold_next=None)
+            set_prospecting(account, cold_next=None, cold_upgrade_rejected=True)  # never resubmitted by the daily job
             log_event(s, "cold_template_upgrade_rejected", account.id, template=nkey[0], reason=str(reasons.get(nkey) or ""))
             alert_ops(s, account, T.OPS_NEEDS_HELP, [account.agent_name or "Un agente", "cold_template", account.email or "-", f"Meta rechazó el texto nuevo {nkey[0]}; sigue el anterior"])
     key = (T.cold_name(sub["version"]), sub.get("lang") or "es")

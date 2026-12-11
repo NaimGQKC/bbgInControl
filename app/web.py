@@ -485,7 +485,8 @@ async def api_prospecting(token: str, request: Request):
         if declined:
             new.pop("cold_body", None)
         elif body != old.get("cold_body"):
-            new["cold_version"] = int(old.get("cold_version") or 0) + 1
+            new["cold_version"] = max(int(old.get("cold_version") or 0), int((old.get("cold_next") or {}).get("version") or 0)) + 1
+            new["cold_next"] = None  # the new text replaces any footer upgrade waiting at Meta
             new["cold_template_status"] = "pending"  # another job submits it to Meta and updates this
         reason = None
         if want_on and old.get("paused_reason"):
@@ -812,17 +813,22 @@ async def api_alta(request: Request):
         d = await request.json()
     except ValueError:
         return JSONResponse({"ok": False, "error": "Datos no válidos"}, 400)
+    if not isinstance(d, dict) or not isinstance(d.get("zones", []), list):
+        return JSONResponse({"ok": False, "error": "Datos no válidos"}, 400)
     if d.get("website"):  # honeypot: a person never fills it
         return {"ok": True}
-    ip = (request.headers.get("x-forwarded-for", "") or (request.client.host if request.client else "")).split(",")[0].strip()
+    ip = ((request.headers.get("x-forwarded-for", "") or "").split(",")[-1].strip() or (request.client.host if request.client else ""))  # the hop our proxy added
     now = time.time()
+    if len(_alta_hits) > 5000:
+        for k in [k for k, v in _alta_hits.items() if not v or now - v[-1] > 3600]:
+            _alta_hits.pop(k, None)
     hits = [t for t in _alta_hits.get(ip, []) if now - t < 3600]
     if len(hits) >= ALTA_PER_HOUR:
         return JSONResponse({"ok": False, "error": "Demasiados intentos. Prueba más tarde."}, 429)
     _alta_hits[ip] = hits + [now]
     if not d.get("accept"):
         return {"ok": False, "error": "Tienes que aceptar los términos"}
-    names = [str(x).strip()[:80] for x in (d.get("zones") or []) if str(x).strip()][: managed.MAX_ZONES]
+    names = [x.strip()[:80] for x in d.get("zones", []) if isinstance(x, str) and x.strip()][: managed.MAX_ZONES]
     with session_scope() as s:
         places, missing = [], []
         for n in names:
@@ -834,4 +840,4 @@ async def api_alta(request: Request):
         except ValueError as e:
             return {"ok": False, "error": str(e)}
         log_event(s, "buyer_signup", acc.id, zones=len(places), missing=len(missing))
-        return {"ok": True, "zones": [p["name"] for p in places], "missing": missing}
+        return {"ok": True, "zones": [p["name"] for p in places], "missing": missing, "pending": acc.status != "live"}
