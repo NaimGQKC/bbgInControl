@@ -336,6 +336,9 @@ PAUSE_TEXT_OPS = {
 def wa_quality(s, account: Account) -> str:
     """The Meta quality rating of the agent's number as stored on the meta integration (`external["quality_rating"]`:
     GREEN / YELLOW / RED / FLAGGED ...). Read only: this module never calls Meta. Empty = unknown = healthy."""
+    if (account.settings or {}).get("managed"):  # the shared number: one rating for every managed agent
+        last = s.execute(select(Event).where(Event.name == "managed_quality").order_by(Event.id.desc())).scalars().first()
+        return str((last.data or {}).get("rating") or "").strip().upper() if last else ""
     integ = s.execute(select(Integration).where(Integration.account_id == account.id, Integration.provider == "meta")).scalar_one_or_none()
     return str(((integ.external or {}) if integ else {}).get("quality_rating") or "").strip().upper()
 
@@ -651,6 +654,9 @@ def apply_setup(s, account: Account, *, locations: list[dict], cold_body: str | 
     if body != old.get("cold_body"):
         new["cold_version"] = int(old.get("cold_version") or 0) + 1
         new["cold_template_status"] = "pending"
+    if (account.settings or {}).get("managed"):  # the shared, pre-approved first message: no text of their own, no wait for Meta
+        from . import managed
+        new.update(managed.shared_cold_cfg(lang))
     paused = bool(old.get("paused_reason"))
     if paused:
         new["enabled"] = False

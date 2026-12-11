@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     sparrow_phone_number_id: str = ""
     sparrow_wa_token: str = ""
     sparrow_waba_id: str = ""
+    # The shared number for agents who let Sparrow manage everything (flow B): owners are messaged from it, never from the agent's own phone.
+    # Kept apart from the Sparrow alert number above so a quality problem from cold messages never silences the alerts.
+    managed_enabled: bool = False
+    managed_phone_number_id: str = ""
+    managed_wa_token: str = ""
+    managed_waba_id: str = ""
     run_worker_in_web: bool = True  # one web app runs both the web server and the job worker
     template_language: str = "es"
 

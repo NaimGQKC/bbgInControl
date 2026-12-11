@@ -59,10 +59,27 @@ def is_sandbox(account: Account) -> bool:
     return bool((account.settings or {}).get("sandbox"))
 
 
+def is_managed(account: Account) -> bool:
+    """Flow B: the agent lets Sparrow manage everything. Owners are messaged from Sparrow's shared number, there is no Google Calendar
+    and the agent never sees the chat (they get a WhatsApp with each booked meeting)."""
+    return bool((account.settings or {}).get("managed"))
+
+
+def managed_wa() -> WhatsAppClient:
+    st = get_settings()
+    if st.whatsapp_mode == "fake":
+        return FakeWhatsApp(phone_number_id="managed")
+    if not (st.managed_phone_number_id and st.managed_wa_token):
+        raise WhatsAppError("The shared number is not configured (MANAGED_PHONE_NUMBER_ID / MANAGED_WA_TOKEN)")
+    return WhatsAppClient(st.managed_wa_token, st.managed_phone_number_id, st.managed_waba_id)
+
+
 def agent_wa(s, account: Account) -> WhatsAppClient:
     """Client that sends from the agent's own number (Coexistence) or, in dev, the test number."""
     if is_sandbox(account):
         return SandboxWhatsApp()
+    if is_managed(account):
+        return managed_wa()
     st = get_settings()
     integ = s.execute(select(Integration).where(Integration.account_id == account.id, Integration.provider == "meta")).scalar_one_or_none()
     if st.whatsapp_mode == "fake":
@@ -290,6 +307,8 @@ def set_warm(account: Account, **kw) -> None:
 def warm_first_message(s, account: Account, lead: Lead) -> tuple[T.Template, list[str]]:
     """The agent's own first message when Meta has approved it (in the current lead language), else the standard one.
     A custom text that is pending or rejected is never sent."""
+    if is_managed(account):
+        return T.LEAD_FIRST_CONTACT_V3, first_contact_values(account, lead.name, lead.zone)
     cfg = warm_cfg(account)
     sub = cfg.get("submitted") or {}
     lang = L.lead_lang(account)
@@ -359,6 +378,10 @@ def cold_first_message(account: Account, lead: Lead) -> tuple[T.Template | None,
     """(template, values) when the agent's cold template is approved in the current lead language,
     else (None, why): the lead then stays queued until release_cold_queue re-arms it."""
     cfg = prospecting_cfg(account)
+    if is_managed(account):  # one shared, pre-approved template for every managed agent: nobody waits for Meta
+        lang = L.lead_lang(account)
+        body = coldmsg.default_body(lang)
+        return T.cold_first_contact(1, lang, body, cold_privacy_url()), cold_values(account, lead, body)
     sub = cfg.get("cold_submitted") or {}
     if cfg.get("cold_template_status") != "approved":
         return None, f"cold_template_{cfg.get('cold_template_status') or 'missing'}"
@@ -669,6 +692,8 @@ def job_phone_health(s, job):
     nxt = utcnow() + timedelta(days=1)
     jobs.schedule(s, "phone_health", nxt, dedupe_key=f"phone_health:{nxt:%Y-%m-%d}")
     for account in s.execute(select(Account).where(Account.status == "live")).scalars():
+        if is_managed(account):
+            continue  # no WhatsApp Business app on their phone to keep open: Sparrow's shared number does the sending
         last = account.last_agent_activity_at or account.created_at
         if utcnow() - last > timedelta(days=12):
             if not account.phone_inactive_alerted_at or account.phone_inactive_alerted_at < last:
@@ -830,6 +855,24 @@ def handle_status(s, wa_message_id: str, status: str, error: str = "") -> None:
                 _delivery_failed(s, account, lead, error)
     elif status in order and order.index(status) > (order.index(m.status) if m.status in order else 0):
         m.status = status
+
+
+def handle_managed_inbound(s, from_phone: str, msg: dict) -> str:
+    """An owner wrote to the shared number of the managed agents. Whose lead is it? The agent whose assistant wrote to them last."""
+    p = normalize_phone(from_phone)
+    if not p:
+        return "unknown_sender"
+    best, best_id = None, 0
+    for lead in s.execute(select(Lead).where(Lead.phone == p)).scalars().all():
+        account = s.get(Account, lead.account_id)
+        if account is None or not is_managed(account):
+            continue
+        last = s.execute(select(func.max(Message.id)).where(Message.lead_id == lead.id, Message.direction == "out")).scalar() or 0
+        if best is None or last > best_id:
+            best, best_id = account, last
+    if best is None:
+        return "unknown_sender"  # G1: never read or answer anyone who is not a lead
+    return handle_inbound(s, best, from_phone, msg)
 
 
 def handle_sparrow_inbound(s, from_phone: str, msg: dict) -> str:
@@ -1137,6 +1180,10 @@ def book_slot(s, account: Account, lead: Lead, slot_id: str, meeting_type: str, 
             jobs.schedule(s, "reminder", start - delta, lead_id=lead.id, account_id=account.id,
                           dedupe_key=f"reminder{which}:{lead.id}:{slot_id}", payload={"which": which})
     s.commit()  # the meeting_check and the reminders must survive anything that goes wrong later in this turn
+    if is_managed(account):  # the agent never sees the chat: tell them about the meeting (no Google Calendar either)
+        alert_agent(s, account, T.AGENT_MEETING_BOOKED, [L.agent_hi(account), _short_name(lead), when_label(start, account.timezone, L.lead_lang(account)),
+                                                          where or L.text("ev_call_where", L.lead_lang(account), phone=lead.phone), lead.phone])
+        s.commit()
     return {"ok": True, "when": when_label(start, account.timezone, L.lead_lang(account)), "where": where}
 
 

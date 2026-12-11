@@ -208,6 +208,19 @@ AGENT_LIVE = Template(
     },
 )
 
+AGENT_MEETING_BOOKED = Template(
+    name="agent_meeting_booked_v1",
+    category="UTILITY",
+    body="Hola {{1}}, cita cerrada con {{2}}: {{3}}, {{4}}. Teléfono: {{5}}. Llámale o preséntate a la hora acordada. Gracias.",
+    params=("agent_first_name", "owner", "when", "where", "owner_phone"),
+    example=("Laura", "Marta", "miércoles 16 de diciembre a las 11:00", "Calle Delicias 12", "+34600000000"),
+    number="sparrow",
+    texts={
+        "fr": ("Bonjour {{1}}, rendez-vous confirmé avec {{2}} : {{3}}, {{4}}. Téléphone : {{5}}. Appelez ou présentez-vous à l'heure convenue. Merci.", ("Laura", "Marta", "mercredi 16 décembre à 11h00", "12 rue Delicias", "+34600000000")),
+        "en": ("Hi {{1}}, meeting booked with {{2}}: {{3}}, {{4}}. Phone: {{5}}. Call or show up at the agreed time. Thanks.", ("Laura", "Marta", "Wednesday 16 December at 11:00", "12 Delicias Street", "+34600000000")),
+    },
+)
+
 # To you (the operator), not to agents: always Spanish
 OPS_NEEDS_HELP = Template(
     name="ops_needs_help_v1",
@@ -263,7 +276,7 @@ AGENT_TEMPLATES = [
     MEETING_REMINDER_24H,
     MEETING_REMINDER_2H,
 ]
-SPARROW_TEMPLATES = [AGENT_NEEDS_YOU, AGENT_ACTION_REQUIRED, AGENT_PHONE_INACTIVE, AGENT_ONBOARDING_NUDGE, AGENT_LIVE, OPS_NEEDS_HELP]
+SPARROW_TEMPLATES = [AGENT_NEEDS_YOU, AGENT_ACTION_REQUIRED, AGENT_PHONE_INACTIVE, AGENT_ONBOARDING_NUDGE, AGENT_LIVE, AGENT_MEETING_BOOKED, OPS_NEEDS_HELP]
 ALL = {t.name: t for t in AGENT_TEMPLATES + SPARROW_TEMPLATES + [LEAD_FIRST_CONTACT]}  # v2 stays known: accounts that already have it keep using it until v3 is approved
 
 # Free-form texts (only inside the 24h window), in the lead's language: see app/lang.py (`text(key, lang)`).

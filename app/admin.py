@@ -123,6 +123,49 @@ async def cleanup_do(request: Request):
     return _back("/admin/cleanup", f"Borradas {len(ids)} cuentas ({total} leads)")
 
 
+@router.get("/managed", response_class=HTMLResponse)
+def managed_page(request: Request, msg: str = ""):
+    """Flow B (Sparrow manages everything from one shared number): setup status, the common templates and the managed agents."""
+    from . import managed
+
+    st = get_settings()
+    with session_scope() as s:
+        agents = [a for a in s.execute(select(Account).order_by(Account.id.desc())).scalars() if (a.settings or {}).get("managed")]
+        quality = s.execute(select(Event).where(Event.name == "managed_quality").order_by(Event.id.desc())).scalars().first()
+        rows = [{"a": a, "leads": s.execute(select(func.count()).select_from(Lead).where(Lead.account_id == a.id)).scalar(),
+                 "zones": (a.settings or {}).get("prospecting", {}).get("zone_name", "")} for a in agents]
+        needed = [t.name for t in T.AGENT_TEMPLATES] + ["cold_first_contact_v1"]
+        statuses = managed.template_statuses() if managed.ready() and st.whatsapp_mode != "fake" else {}
+        return jinja.TemplateResponse(request, "admin_managed.html", {
+            "msg": msg, "ready": managed.ready(), "enabled": st.managed_enabled, "number": bool(st.managed_phone_number_id and st.managed_wa_token and st.managed_waba_id),
+            "rows": rows, "needed": needed, "statuses": statuses, "quality": (quality.data or {}).get("rating") if quality else "",
+        })
+
+
+@router.post("/managed/templates")
+def managed_templates():
+    from . import managed
+
+    try:
+        rows = managed.submit_shared_templates()
+    except WhatsAppError as e:
+        return _back("/admin/managed", f"No se pudo: {e}")
+    ok = sum(1 for r in rows if r["ok"])
+    return _back("/admin/managed", f"Plantillas enviadas a Meta: {ok} de {len(rows)}" + ("" if ok == len(rows) else " (las que ya existían no se repiten)"))
+
+
+@router.post("/managed/accounts")
+def managed_create(agent_name: str = Form(...), agency: str = Form(""), phone: str = Form(...), email: str = Form("")):
+    from . import managed
+
+    with session_scope() as s:
+        try:
+            acc = managed.create_account(s, name=agent_name, agency=agency, phone=phone, email=email)
+        except ValueError as e:
+            return _back("/admin/managed", str(e))
+        return _back(f"/admin/accounts/{acc.id}/prospecting_setup", "Agente creada. Elige sus zonas y confirma que acepta los riesgos")
+
+
 @router.post("/accounts")
 def create_account(agent_name: str = Form(...), agency: str = Form(""), zones: str = Form(""), personal_whatsapp: str = Form("")):
     with session_scope() as s:

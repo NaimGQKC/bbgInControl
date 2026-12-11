@@ -195,6 +195,33 @@ class FakeCalendar(CalendarClient):
             FakeCalendar.events[event_id]["deleted"] = True
 
 
+class LocalCalendar(CalendarClient):
+    """Calendar for agents who let Sparrow manage everything (flow B): no Google. The agent's weekly availability (slot_days and
+    slot_windows) and the meetings already booked in Sparrow decide the free slots (engine.compute_free_slots reads Meeting rows),
+    so nothing here is busy; an "event" is just the Meeting row, found again by its id."""
+
+    def __init__(self, session):
+        super().__init__("local")
+        self.session = session
+
+    def busy(self, start_utc, end_utc):
+        return []
+
+    def create_event(self, *, summary, description, location, start_utc, end_utc, timezone, request_id):
+        return f"local:{request_id}"
+
+    def get_event(self, event_id):
+        from .models import Meeting
+
+        m = self.session.query(Meeting).filter_by(google_event_id=event_id).first()
+        if m is None or m.status == "cancelled":
+            return None
+        return {"start": m.start, "end": m.end}
+
+    def delete_event(self, event_id):
+        return None
+
+
 def mark_revoked(session, account, integ) -> None:
     """The agent removed Sparrow in Google (or the refresh token died): delete the tokens (privacy policy) and ask them to reconnect."""
     from . import lang as L, templates as T
@@ -209,6 +236,8 @@ def mark_revoked(session, account, integ) -> None:
 
 def calendar_for_account(session, account) -> CalendarClient:
     """Returns a ready client, refreshing the access token when needed."""
+    if (account.settings or {}).get("managed"):
+        return LocalCalendar(session)  # Sparrow-managed agents have no Google Calendar
     if get_settings().calendar_mode == "fake" or (account.settings or {}).get("sandbox"):
         return FakeCalendar()  # simulator accounts never touch a real Google Calendar
     integ = session.query(Integration).filter_by(account_id=account.id, provider="google").one_or_none()
