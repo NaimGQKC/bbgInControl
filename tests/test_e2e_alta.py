@@ -13,7 +13,8 @@ EXPECTED = [
     "alta: first screen explains the offer and has no sideways scroll", "alta: a too-short mobile is refused on the spot",
     "alta: step 2 shows a map, a search box and no way forward yet", "alta: drawing shows an instruction and a finish button",
     "alta: the drawn zone appears as a card named after the neighbourhood the map gave", "alta: the next button works once a zone exists",
-    "alta: whole-zone chips can be added too", "alta: the review shows the price promise (first leads, then the zone rate)", "alta: terms must be accepted",
+    "alta: a whole zone we cannot serve is flagged at once and blocks the next step until removed", "alta: whole-zone chips can be added too",
+    "alta: zone names use the theme text colour (readable in dark mode)", "alta: the delete button is at least 44 px", "alta: the review shows the flat price per accepted owner", "alta: terms must be accepted",
     "alta: done screen greets, names the zone, explains what happens and says what was not found", "alta: the offer to use their own number is on the page",
     "alta: no sideways scroll on the done screen", "alta: no JavaScript errors",
 ]
@@ -55,5 +56,5 @@ def test_the_agent_really_exists_afterwards(alta_results):
             "with db.session_scope() as s:\n    a = [x for x in s.execute(select(Account)).scalars() if (x.settings or {}).get('buyer')]\n"
             "    print(len(a), a[0].agent_name, a[0].agency, sorted(z['name'] for z in a[0].settings['zones']), [(x['name'], len(x['polygon']), x['place_id']) for x in a[0].settings['areas']], [z.get('geo') for z in a[0].settings['zones']])\n")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True).stdout.strip()
-    assert out.startswith("1 Diego Ruiz MundoCasa") and "Picarral" in out and "Utebo" not in out, out  # Utebo is not in the fake CASAFARI: reported, not saved
+    assert out.startswith("1 Diego Ruiz MundoCasa") and "Picarral" in out and "Actur" in out and "Utebo" not in out, out
     assert "('Zona oficina', 4, 544490)" in out and "True" in out, out  # the drawn polygon is kept, and its place is searched only for that polygon

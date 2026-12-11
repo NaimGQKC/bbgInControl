@@ -322,8 +322,8 @@ async function askLucia(text) {
 }
 const FIELDS = [
   ["agent_name", tr("Nombre"), tr("¿Cómo te llamas?")], ["agency", tr("Inmobiliaria"), tr("¿En qué inmobiliaria trabajas?")],
-  ["zones", tr("Zonas"), tr("¿En qué zonas captas? Sepáralas con comas.")], ["extra_context", tr("Cómo trabajo"), tr("Cuéntame cómo quieres que trabaje.")],
-  ["personal_whatsapp", tr("Móvil de avisos"), tr("¿A qué móvil te aviso si un cliente te necesita?")],
+  ["zones", tr("Zonas donde trabajas"), tr("¿En qué zonas captas? Sepáralas con comas.")], ["extra_context", tr("Cómo quieres que trabaje (opcional)"), tr("Cuéntame cómo quieres que trabaje.")],
+  ["personal_whatsapp", tr("Tu móvil para avisos"), tr("¿A qué móvil te aviso si un cliente te necesita?")],
 ];
 function offerChange(p) {  // Lucía proposes, the agent confirms: the AI never changes their data on its own
   const label = (FIELDS.find((f) => f[0] === p.field) || [0, p.field])[1];
@@ -345,7 +345,7 @@ function helpChat(topic) {  // "Preguntar algo" / "Me ha salido otra cosa": the 
 // ---- proactive help: the likely doubts of each step are one tap away, answered instantly (no typing, no waiting for the AI)
 const FAQ = () => ({
   google: [
-    [tr("¿Qué permisos pide Google?"), tr("Solo veo cuándo estás libre y creo las citas que agende. Puedes quitarme el permiso cuando quieras.")],
+    [tr("¿Qué permisos pide Google?"), tr("Puedo ver cuándo estás libre y crear, cambiar o borrar las citas que yo agende en tu calendario. No leo tu correo. Puedes quitarme el permiso en myaccount.google.com/permissions.")],
     [tr("¿Y si no uso Google Calendar?"), tr("Por ahora solo funciona con Google Calendar. Puedes crear una cuenta de Google gratis y usarla solo para esto.")],
     [tr("¿Cuánto cuesta?"), tr("{per} € por cada cita agendada. Sin cuota de alta ni mensual: si no hay citas, no pagas.", { per: (state.payment || {}).per_meeting || 30 })],
   ],
@@ -620,7 +620,7 @@ async function flow(my) {
   setOrb(state.status === "live" ? "done" : "idle");
 
   $msgs.insertAdjacentHTML("beforeend", `<div class="hero"><h1></h1></div>`); $msgs.querySelector(".hero h1").textContent = tr("Hola, soy {name}", { name: state.assistant });
-  await bot(tr("Soy la IA de Sparrow. Escribo a tus propietarios por WhatsApp y agendo las valoraciones en tu calendario. Son unos 10 minutos."));
+  await bot(tr("Soy la IA de Sparrow. Escribo a tus propietarios por WhatsApp y agendo las valoraciones en tu calendario. Pagas {per} € por cita agendada; preparar todo lleva unos 10 minutos.", { per: (state.payment || {}).per_meeting || 30 }));
 
   // 1. Google: one click, and we learn who they are. Google's screens can't show our words, so we warn first and coach in time.
   await bot(tr("Primero, tu Google Calendar: ahí verás las citas. Toca el botón de abajo para conectarlo."));
@@ -865,7 +865,7 @@ async function skipProspecting() {  // "not now" never blocks anything; the serv
 function bodyEditor(initial, P, onUse, pv = { path: "/prospecting/preview", key: "cold_body" }) {  // simple inline editor: the exact message is shown underneath and re-checked as they type
   document.querySelectorAll(".opts.main").forEach((e) => e.remove());
   const card = document.createElement("div"); card.className = "coach pedit new";
-  card.innerHTML = `<textarea class="ed" rows="5" maxlength="1500"></textarea><div class="fchips"></div><div class="small muted cnt"></div>
+  card.innerHTML = `<textarea class="ed" rows="5" maxlength="600"></textarea><div class="fchips"></div><div class="small muted cnt"></div>
     <div class="small muted lbl"></div><div class="prev"></div><ul class="plist probs"></ul><ul class="plist warns"></ul>
     <div class="btnrow"><button class="btn use" type="button" disabled></button><button class="btn secondary orig" type="button"></button></div>`;
   const ta = card.querySelector("textarea"), use = card.querySelector(".use"), probs = card.querySelector(".probs"), warns = card.querySelector(".warns"), prev = card.querySelector(".prev"), cnt = card.querySelector(".cnt");
@@ -1018,13 +1018,13 @@ function chooseLang() {  // the three languages, each in its own name
 // ---- "Mis datos": change anything they told us, at any moment (scripted, no AI). Or just ask Lucía in the chat.
 function myData() {
   askMode = false; clearExpect(); document.querySelectorAll(".opts").forEach((e) => e.remove());
-  add(tr("Esto es lo que tengo. Toca **Cambiar** en lo que quieras."), "bot");
+  add(tr("Esto es lo que tengo. Toca **Añadir** o **Cambiar** en lo que quieras."), "bot");
   const card = document.createElement("div"); card.className = "coach new";
   for (const [f, label, q] of FIELDS) {
     const row = document.createElement("div"); row.className = "row-edit";
-    row.innerHTML = `<span class="small muted k"></span><span class="v"></span><button class="btn secondary" type="button"></button>`; row.querySelector("button").textContent = tr("Cambiar");
-    row.querySelector(".k").textContent = label;
+    row.innerHTML = `<span class="small muted k"></span><span class="v"></span><button class="btn secondary" type="button"></button>`; row.querySelector(".k").textContent = label;
     row.querySelector(".v").textContent = (f === "personal_whatsapp" ? pretty(state.answers[f]) : state.answers[f]) || "—";
+    row.querySelector("button").textContent = state.answers[f] ? tr("Cambiar") : tr("Añadir");
     row.querySelector("button").onclick = () => editField(f, label, q);
     card.appendChild(row);
   }
@@ -1042,7 +1042,7 @@ function myData() {
   if (state.prospecting) {  // prospecting choices live here too
     const P = state.prospecting, on = prospSaved(P), prow = document.createElement("div"); prow.className = "row-edit";
     prow.innerHTML = `<span class="small muted k"></span><span class="v"></span><button class="btn secondary" type="button"></button>`;
-    prow.querySelector(".k").textContent = tr("Prospección");
+    prow.querySelector(".k").textContent = tr("Buscar propietarios nuevos (opcional)");
     prow.querySelector(".v").textContent = on && P.zone_name ? [P.zone_name, ptypeKey(P.property_types) === "both" ? tr("Pisos y casas") : ptypeLabel(ptypeKey(P.property_types)), tr("{n} al día", { n: P.daily_cap })].filter(Boolean).join(" · ") : tr("No activada");
     prow.querySelector("button").textContent = on ? tr("Cambiar") : tr("Activar"); prow.querySelector("button").onclick = () => startProspectingEdit();
     card.appendChild(prow);
@@ -1073,6 +1073,7 @@ function editField(f, label, q) {
       if (f === "agent_name") store.set("nameOk", "1");
       if (f === "personal_whatsapp") { store.set("ask:phone", "1"); store.set("alertOk", "1"); }
       if (f === "agency" || f === "zones") store.set("ask:" + f, "1");
+      add(tr("Guardado ✓"), "bot");
       render();
     } });
 }

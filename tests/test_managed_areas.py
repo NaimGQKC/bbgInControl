@@ -127,3 +127,20 @@ def test_the_operator_sets_zone_prices_and_bad_lines_are_refused():
         assert "544490 = 45" in c.get("/admin/managed", auth=auth).text
     with db.session_scope() as s:
         assert managed.ensure_pool(s).settings["zone_prices"] == {"544490": 45, "312416": 40}
+
+
+def test_the_sign_up_page_checks_a_zone_while_the_agent_draws_and_remembers_it():
+    from app import web
+
+    web._place_hits.clear()
+    with TestClient(app) as c:
+        ok = c.post("/api/alta/place", json={"hints": ["Calle inventada", "Picarral", "Zaragoza"], "province": "Zaragoza"}).json()
+        assert ok == {"ok": True, "place": "Picarral"}
+        assert c.post("/api/alta/place", json={"zone": "Actur"}).json() == {"ok": True, "place": "Actur"}
+        assert c.post("/api/alta/place", json={"zone": "Zona Inventada"}).json() == {"ok": True, "place": None}
+        assert c.post("/api/alta/place", json={"hints": ["Picarral"], "province": ""}).json()["place"] is None
+        assert c.post("/api/alta/place", json=["x"]).status_code == 422
+        for _ in range(web.PLACE_PER_HOUR):
+            r = c.post("/api/alta/place", json={"zone": "Actur"})
+        assert r.status_code == 429  # a visitor cannot burn CASAFARI's daily place quota
+    web._place_hits.clear()

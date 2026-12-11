@@ -11,7 +11,7 @@ from .models import Event
 BARRIOS = [
     "Actur", "Almozara", "Arcosur", "Arrabal", "Casablanca", "Casco Histórico", "Centro", "Delicias", "El Gancho", "El Rabal", "Las Fuentes", "Jesús",
     "La Jota", "La Cartuja", "La Paz", "Miralbueno", "Montecanal", "Oliver", "Parque Goya", "Parque Venecia", "Picarral", "Romareda", "San José", "San Pablo",
-    "Santa Isabel", "Sur", "Torrero", "Universidad", "Valdefierro", "Valdespartera", "Vadorrey", "Las Delicias", "Rosales del Canal", "Parque Roma", "Tenerías",
+    "Santa Isabel", "Sur", "Torrero", "Universidad", "Valdefierro", "Valdespartera", "Vadorrey", "Rosales del Canal", "Parque Roma", "Tenerías",
 ]
 PUEBLOS = [
     "Alagón", "Alfajarín", "Cadrete", "Casetas", "Cuarte de Huerva", "Épila", "Garrapinillos", "Juslibol", "La Muela", "María de Huerva", "Montañana",

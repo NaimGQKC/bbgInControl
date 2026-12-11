@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Body, HTTPException, Request
 from datetime import timedelta
 
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -130,7 +130,9 @@ def home(request: Request):
 @router.get("/info", response_class=HTMLResponse)
 def landing(request: Request):
     lang = i18n.pick_lang(request)
-    r = templates.TemplateResponse(request, "landing.html", {"lang": lang, "L": i18n.LANDING[lang]})
+    st = get_settings()
+    r = templates.TemplateResponse(request, "landing.html", {"lang": lang, "L": i18n.LANDING[lang], "flow_b": st.default_flow == "b", "price": st.managed_lead_price_eur,
+                                                             "contact_email": st.contact_email, "legal_entity": st.legal_entity})
     i18n.remember(r, request, lang)
     return r
 
@@ -799,12 +801,46 @@ _alta_hits: dict[str, list[float]] = {}
 ALTA_PER_HOUR = 12
 
 
+_place_hits: dict[str, list[float]] = {}
+PLACE_PER_HOUR = 40  # zone look-ups per visitor per hour while they draw (each answer is remembered, so repeats cost nothing)
+
+
+def _place_limit(request: Request) -> bool:
+    import time
+
+    ip = ((request.headers.get("x-forwarded-for", "") or "").split(",")[-1].strip() or (request.client.host if request.client else ""))
+    now = time.time()
+    if len(_place_hits) > 5000:
+        for k in [k for k, v in _place_hits.items() if not v or now - v[-1] > 3600]:
+            _place_hits.pop(k, None)
+    hits = [t for t in _place_hits.get(ip, []) if now - t < 3600]
+    _place_hits[ip] = hits + [now]
+    return len(hits) >= PLACE_PER_HOUR
+
+
+@router.post("/api/alta/place")
+def api_alta_place(request: Request, d: dict = Body(default={})):
+    """While the agent draws or taps a zone: which CASAFARI place does it become? The answer is remembered, so the sign-up itself is instant and the
+    agent learns at once whether we can serve that zone. Body: {"zone": "Utebo"} or {"hints": ["Picarral", "Zaragoza"], "province": "Zaragoza"}."""
+    from . import zones
+
+    if _place_limit(request):
+        return JSONResponse({"ok": False, "error": "rate_limited"}, 429)
+    with session_scope() as s:
+        if isinstance(d.get("zone"), str):
+            place = zones.resolve(s, d["zone"])
+        else:
+            place = zones.resolve_area(s, d.get("hints"), str(d.get("province") or ""), [3])
+    return {"ok": True, "place": place["name"] if place else None}
+
+
 @router.get("/alta", response_class=HTMLResponse)
 def alta_page(request: Request):
     from . import managed, zones
 
     st = get_settings()
-    return templates.TemplateResponse(request, "alta.html", {"brand": managed.brand(), "price": st.managed_lead_price_eur, "promo_n": st.managed_promo_leads, "promo_price": st.managed_promo_price_eur, "zones": zones.catalog()})
+    return templates.TemplateResponse(request, "alta.html", {"brand": managed.brand(), "price": st.managed_lead_price_eur, "zones": zones.catalog(), "contact_email": st.contact_email,
+                                                       "legal_entity": st.legal_entity})
 
 
 @router.post("/api/alta")
