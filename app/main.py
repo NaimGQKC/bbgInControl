@@ -3,7 +3,10 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from . import admin, engine, jobs, onboarding, prospecting, web, webhooks  # noqa: F401  (engine/onboarding/prospecting register job handlers)
 from .config import get_settings
@@ -41,6 +44,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Sparrow AI", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")  # Leaflet (map of the sign-up page), self-hosted
 app.include_router(webhooks.router)
 app.include_router(web.router)
 app.include_router(admin.router)

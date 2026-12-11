@@ -124,6 +124,11 @@ def mask_phone(p: str | None) -> str:
     return f"{p[:3]} {p[3]}** *** *{p[-2:]}" if len(p) >= 6 else "***"
 
 
+def _managed():
+    from . import managed  # late: managed imports the engine, which imports this module
+    return managed
+
+
 def filter_listings(listings: list[dict], cfg: dict, since: date, *, seen: dict | None = None) -> tuple[list[dict], Counter]:
     """Returns (kept, skipped_by_reason). `kept` items are {"listing", "phone", "xkey"}. Filters first, then duplicates,
     so a copy without a phone never hides the copy that has one. `seen` (phones, urls, refs, xkeys) adds what we
@@ -208,6 +213,8 @@ def to_lead(item: dict, cfg: dict, today: date, zone: str = "") -> dict:
             "portal": str(x.get("portal") or ""),
             "area": _num(x.get("area")),
             "location_id": x.get("location_id"),
+            "lat": _num((x.get("coordinates") or {}).get("lat")) if isinstance(x.get("coordinates"), dict) else None,  # rounded by CASAFARI; code-only
+            "lon": _num((x.get("coordinates") or {}).get("lon")) if isinstance(x.get("coordinates"), dict) else None,
             "first_seen": str(x.get("first_seen") or "")[:10],
             "expires": expiry_date(today).isoformat(),
         },
@@ -551,6 +558,9 @@ def run_for_account(s, account: Account, *, client=None) -> dict:
                     continue
                 data = to_lead(item, cfg, today, loc["name"])
                 src = data.pop("_source")
+                if (account.settings or {}).get("pool") and not _managed().wanted_by_anyone(s, loc["id"], src.get("lat"), src.get("lon")):
+                    counts["skipped"]["outside_agent_zones"] += 1  # inside the searched place but outside every area an agent drew
+                    continue
                 src["place_id"] = loc["id"]  # the place we searched: flow B offers the lead to the agents who chose it
                 lead, res = engine.ingest_lead(s, account, data)
                 if lead is None or res == "duplicate":

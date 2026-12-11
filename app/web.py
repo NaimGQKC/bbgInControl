@@ -272,20 +272,25 @@ def _prospecting_state(acc: Account) -> dict:
     }
 
 
+def _crumb(c) -> str:
+    """CASAFARI's breadcrumbs are objects ({"id": ..., "name": ...}); the fake's are plain names."""
+    return str(c.get("name") or "") if isinstance(c, dict) else str(c)
+
+
 def _is_spain(loc: dict) -> bool:
     cc = str(loc.get("country_code") or loc.get("country") or "").upper()
     if cc:
         return cc == "ES"
     crumbs = loc.get("breadcrumbs") or []
-    return bool(crumbs) and str(crumbs[0]).strip().lower() in ("españa", "spain")
+    return bool(crumbs) and _crumb(crumbs[0]).strip().lower() in ("españa", "spain")
 
 
 def _place(loc: dict) -> dict | None:
     kind = str(loc.get("kind") or "").lower()
     if not _is_spain(loc) or (kind and kind not in PLACE_KINDS) or not isinstance(loc.get("id"), int) or isinstance(loc.get("id"), bool):
         return None
-    crumbs = [str(c) for c in (loc.get("breadcrumbs") or [])][1:]  # drop the country
-    return {"id": loc["id"], "name": str(loc.get("name") or "")[:120], "detail": ", ".join(crumbs) or kind}
+    crumbs = [_crumb(c) for c in (loc.get("breadcrumbs") or [])][1:]  # drop the country
+    return {"id": loc["id"], "name": str(loc.get("name") or "")[:120], "detail": ", ".join(c for c in crumbs if c) or kind}
 
 
 @router.get("/api/o/{token}/places")
@@ -799,7 +804,7 @@ def alta_page(request: Request):
     from . import managed, zones
 
     st = get_settings()
-    return templates.TemplateResponse(request, "alta.html", {"brand": managed.brand(), "price": st.managed_lead_price_eur, "zones": zones.catalog()})
+    return templates.TemplateResponse(request, "alta.html", {"brand": managed.brand(), "price": st.managed_lead_price_eur, "promo_n": st.managed_promo_leads, "promo_price": st.managed_promo_price_eur, "zones": zones.catalog()})
 
 
 @router.post("/api/alta")
@@ -813,7 +818,7 @@ async def api_alta(request: Request):
         d = await request.json()
     except ValueError:
         return JSONResponse({"ok": False, "error": "Datos no válidos"}, 400)
-    if not isinstance(d, dict) or not isinstance(d.get("zones", []), list):
+    if not isinstance(d, dict) or not isinstance(d.get("zones", []), list) or not isinstance(d.get("areas", []), list):
         return JSONResponse({"ok": False, "error": "Datos no válidos"}, 400)
     if d.get("website"):  # honeypot: a person never fills it
         return {"ok": True}
@@ -830,14 +835,24 @@ async def api_alta(request: Request):
         return {"ok": False, "error": "Tienes que aceptar los términos"}
     names = [x.strip()[:80] for x in d.get("zones", []) if isinstance(x, str) and x.strip()][: managed.MAX_ZONES]
     with session_scope() as s:
-        places, missing = [], []
+        places, missing, drawn = [], [], []
         for n in names:
             p = zones.resolve(s, n)
             (places if p else missing).append(p or n)
+        for a in d.get("areas", [])[: zones.MAX_AREAS]:  # areas drawn on the map: polygon + the names the map gave for its centre
+            if not isinstance(a, dict):
+                continue
+            label = " ".join(str(a.get("name") or "Mi zona").split())[:60] or "Mi zona"
+            poly = zones.clean_polygon(a.get("polygon"))
+            place = zones.resolve_area(s, a.get("hints"), str(a.get("province") or "")) if poly else None
+            if not place:
+                missing.append(label)
+                continue
+            drawn.append({"name": label, "polygon": poly, "place": place})
         try:
             acc = managed.create_buyer(s, name=str(d.get("name") or ""), agency=str(d.get("agency") or ""), phone=str(d.get("phone") or ""), zones=places,
-                                       email=str(d.get("email") or ""))
+                                       email=str(d.get("email") or ""), areas=drawn)
         except ValueError as e:
             return {"ok": False, "error": str(e)}
-        log_event(s, "buyer_signup", acc.id, zones=len(places), missing=len(missing))
-        return {"ok": True, "zones": [p["name"] for p in places], "missing": missing, "pending": acc.status != "live"}
+        log_event(s, "buyer_signup", acc.id, zones=len(places), areas=len(drawn), missing=len(missing))
+        return {"ok": True, "zones": [p["name"] for p in places] + [a["name"] for a in drawn], "missing": missing, "pending": acc.status != "live"}

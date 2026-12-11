@@ -34,6 +34,16 @@
   </div>
 
   <div class="card">
+    <h2>Precio por zona</h2>
+    <p class="small muted">Los {{ promo_n }} primeros leads de cada agente cuestan {{ promo_price }} €. Después: el precio de la zona donde se encontró el propietario, o {{ price }} € si la zona no está aquí. Una zona por línea: <code>id de zona = euros</code>.</p>
+    <form method="post" action="/admin/managed/prices" style="display:grid; gap:8px; max-width:460px">
+      <textarea name="prices" rows="5" placeholder="312416 = 40">{{ prices_text }}</textarea>
+      <button class="btn">Guardar precios</button>
+    </form>
+    {% if zone_names %}<p class="small muted">Zonas que se buscan ahora: {{ zone_names }}</p>{% endif %}
+  </div>
+
+  <div class="card">
     <h2>Agentes</h2>
     <table><tr><th>#</th><th>Agente</th><th>Zonas</th><th>Ofertas</th><th>Aceptados</th></tr>
     {% for r in rows %}<tr><td>{{ r.a.id }}</td><td><a href="/admin/accounts/{{ r.a.id }}">{{ r.a.agent_name }}</a><div class="small muted">{{ r.a.agency }}</div></td>

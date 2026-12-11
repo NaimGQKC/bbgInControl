@@ -1,41 +1,60 @@
-// Browser check of the flow B sign-up page (/alta): phone-size screen, the whole path, no sideways scroll, no JavaScript errors.
+// Browser check of the flow B sign-up page (/alta): phone-size screen, the whole path including drawing a zone on the map, no sideways scroll,
+// no JavaScript errors. Map tiles and the address search are stubbed (no network needed).
 const { chromium, devices } = require('playwright');
 const cfg = JSON.parse(process.argv[2]);
 const rec = (name, ok, detail = '') => console.log('RESULT ' + JSON.stringify({ name, ok: !!ok, detail: String(detail).slice(0, 300) }));
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1, locale: 'es-ES' });
   const p = await ctx.newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
+  await p.route('**/tile.openstreetmap.org/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+  await p.route('**/nominatim.openstreetmap.org/search**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
+    { name: 'Picarral', display_name: 'Picarral, El Rabal, Zaragoza, Aragón, España', boundingbox: ['41.66', '41.69', '-0.89', '-0.85'], address: { suburb: 'Picarral', city_district: 'El Rabal', city: 'Zaragoza', county: 'Zaragoza' } }]) }));
+  await p.route('**/nominatim.openstreetmap.org/reverse**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: { suburb: 'Picarral', city_district: 'El Rabal', city: 'Zaragoza', county: 'Zaragoza' } }) }));
   try {
     await p.goto(cfg.base + '/alta');
-    const next = () => p.click('#next');
-    rec('alta: first screen asks the name and has no sideways scroll', (await p.textContent('label.q')).includes('¿Cómo te llamas?') && (await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)));
-    await p.fill('#f', 'Diego Ruiz'); await next();
-    await p.waitForSelector('text=¿En qué inmobiliaria trabajas?'); await p.fill('#f', 'MundoCasa'); await next();
-    await p.waitForSelector('text=¿Cuál es tu móvil?'); await p.fill('#f', '12'); await next();
+    const hasText = async (t) => (await p.evaluate(() => document.body.innerText)).includes(t);
+    rec('alta: first screen explains the offer and has no sideways scroll', (await hasText('Propietarios que quieren vender')) && (await hasText('Pagas por cada lead que aceptes')) && (await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)));
+    await p.screenshot({ path: cfg.shot.replace('.png', '-1.png') });
+    await p.fill('#name', 'Diego Ruiz'); await p.fill('#phone', '12'); await p.click('#next');
     rec('alta: a too-short mobile is refused on the spot', (await p.textContent('#err')).includes('móvil'));
-    await p.fill('#f', '611 000 222'); await next();
-    await p.waitForSelector('text=¿En qué zonas trabajas?');
-    await p.fill('#q', 'picar');
-    const visible = await p.$$eval('[data-z]', (els) => els.filter((e) => e.style.display !== 'none').map((e) => e.textContent));
-    rec('alta: searching "picar" leaves Picarral (neighbourhood picker, not a code dump)', visible.length === 1 && visible[0] === 'Picarral', JSON.stringify(visible));
-    rec('alta: the next button is off until a zone is chosen', await p.$eval('#next', (b) => b.disabled));
-    await p.click('[data-z="Picarral"]'); await p.fill('#q', ''); await p.click('[data-z="Utebo"]');
-    await p.fill('#other', 'Zona Inventada'); await p.click('#add');
-    await p.waitForSelector('text=Elegidas:');
-    rec('alta: chosen zones are listed, the free-text one too', (await p.textContent('#sel')).includes('Picarral') && (await p.textContent('#sel')).includes('Zona Inventada'));
-    await next();
+    await p.fill('#phone', '611 000 222'); await p.fill('#agency', 'MundoCasa'); await p.click('#next');
+    await p.waitForSelector('#map .leaflet-pane', { state: 'attached' });
+    rec('alta: step 2 shows a map, a search box and no way forward yet', (await p.$eval('#next', (b) => b.disabled)) && !!(await p.$('#q')));
+    await p.fill('#q', 'Picarral'); await p.press('#q', 'Enter');
+    await p.waitForSelector('#results button');
+    await p.click('#results button');
+    await p.waitForTimeout(600);
+    await p.click('#start');
+    rec('alta: drawing shows an instruction and a finish button', (await hasText('Toca el mapa')) && !!(await p.$('#finish')));
+    const box = await p.$eval('#map', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+    for (const [fx, fy] of [[0.3, 0.35], [0.7, 0.35], [0.7, 0.65], [0.3, 0.65]]) { await p.mouse.click(box.x + box.w * fx, box.y + box.h * fy); await p.waitForTimeout(120); }
+    await p.click('#finish');
+    await p.waitForSelector('.z input[data-name]');
+    await p.waitForFunction(() => !document.querySelector('.z .meta') || !/buscando/.test(document.querySelector('.z .meta').textContent));
+    const nm = await p.$eval('.z input[data-name]', (i) => i.value);
+    rec('alta: the drawn zone appears as a card named after the neighbourhood the map gave', nm === 'Picarral', nm);
+    rec('alta: the next button works once a zone exists', !(await p.$eval('#next', (b) => b.disabled)));
+    await p.fill('.z input[data-name]', 'Zona oficina'); await p.dispatchEvent('.z input[data-name]', 'change');
+    await p.click('summary'); await p.click('[data-z="Utebo"]');
+    rec('alta: whole-zone chips can be added too', (await p.$$eval('.z', (z) => z.length)) === 2);
+    await p.screenshot({ path: cfg.shot.replace('.png', '-2.png') });
+    await p.click('#next');
     await p.waitForSelector('text=Revisa y empezamos');
+    rec('alta: the review shows the price promise (first leads, then the zone rate)', (await hasText('primeros 5 leads a 30')) && (await hasText('Zona oficina')));
     await p.click('#next');
     rec('alta: terms must be accepted', (await p.textContent('#err')).includes('términos'));
+    await p.screenshot({ path: cfg.shot.replace('.png', '-3.png') });
     await p.check('#acc'); await p.click('#next');
-    await p.waitForSelector('text=Revisamos tu alta', { timeout: 15000 });
+    await p.waitForSelector('text=Qué pasa ahora', { timeout: 15000 });
     const done = await p.evaluate(() => document.body.innerText);
-    rec('alta: done screen names the zones found and the ones that were not', /Picarral/.test(done) && /Utebo/.test(done) && /Zona Inventada/.test(done) && /Lo quiero/.test(done), done.slice(0, 200));
+    rec('alta: done screen greets, names the zone, explains what happens and says what was not found', /Listo, Diego/.test(done) && /Zona oficina/.test(done) && /Lo quiero/.test(done) && /Utebo/.test(done), done.slice(0, 300));
     rec('alta: the offer to use their own number is on the page', (await p.content()).includes('/?flow=a'));
-    await p.screenshot({ path: cfg.shot });
+    rec('alta: no sideways scroll on the done screen', await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await p.screenshot({ path: cfg.shot.replace('.png', '-4.png'), fullPage: true });
   } catch (e) { rec('alta: ' + (e.message || e).split('\n')[0], false, e.stack); }
   rec('alta: no JavaScript errors', errors.length === 0, errors.join(' | '));
   await browser.close();

@@ -23,6 +23,7 @@ from .config import get_settings
 from .db import utcnow
 from .engine import alert_ops, cold_privacy_url, first_name, is_buyer, is_pool, log_event, managed_wa, send_to_lead, sparrow_wa
 from .guards import normalize_phone, tidy_name
+from . import zones as zones_mod
 from .models import Account, Event, Lead, Message
 from .whatsapp import WhatsAppError
 
@@ -90,7 +91,8 @@ def sync_pool_locations(s) -> list[dict]:
     return locs
 
 
-def create_buyer(s, *, name: str, agency: str, phone: str, zones: list[dict], email: str = "", approved: bool = False, update_existing: bool = False) -> Account:
+def create_buyer(s, *, name: str, agency: str, phone: str, zones: list[dict], email: str = "", approved: bool = False, update_existing: bool = False,
+                 areas: list[dict] | None = None) -> Account:
     """An agent. `zones` = [{"id": CASAFARI place id, "name": ...}]. Raises ValueError with a message for the agent.
     Not live until the operator approves (nobody gets owners' phones just by typing a number) unless `approved` (the operator creates them) or
     MANAGED_AUTO_APPROVE is on. A second sign-up with the same mobile never edits the first one."""
@@ -107,19 +109,29 @@ def create_buyer(s, *, name: str, agency: str, phone: str, zones: list[dict], em
         except (KeyError, TypeError, ValueError):
             continue
     clean = list({z["id"]: z for z in clean}.values())[:MAX_ZONES]
+    drawn = []  # areas drawn on the map: {"name", "polygon", "place": {"id", "name"}}; the place is searched, the polygon decides who gets which lead
+    for a in (areas or [])[:zones_mod.MAX_AREAS]:
+        poly = zones_mod.clean_polygon(a.get("polygon")) if isinstance(a, dict) else None
+        place = a.get("place") if isinstance(a, dict) else None
+        if poly is None or not isinstance(place, dict) or not isinstance(place.get("id"), int):
+            continue
+        drawn.append({"name": clean_text(a.get("name") or "Mi zona", 60) or "Mi zona", "polygon": poly, "place_id": int(place["id"])})
+        if not any(z["id"] == place["id"] for z in clean):
+            clean.append({"id": int(place["id"]), "name": str(place.get("name") or "")[:120], "geo": True})  # only the polygon's part of this place
+    clean = clean[:MAX_ZONES]
     if not clean:
         raise ValueError("Elige al menos una zona")
     existing = next((a for a in s.execute(select(Account).where(Account.personal_whatsapp == p)).scalars() if is_buyer(a)), None)
     if existing is not None:
         if update_existing:  # only the operator edits an existing agent
             existing.agent_name, existing.agency = name, agency
-            existing.settings = {**(existing.settings or {}), "zones": clean}
+            existing.settings = {**(existing.settings or {}), "zones": clean, "areas": drawn}
             sync_pool_locations(s)
             return existing
         raise ValueError("Ese móvil ya está registrado. Si quieres cambiar tus zonas, escríbenos.")
     live = approved or bool(get_settings().managed_auto_approve)
     acc = Account(agent_name=name, agency=agency, city="Zaragoza", email=(email or "").strip()[:200], personal_whatsapp=p,
-                  status="live" if live else "onboarding", onboarding_step="done", settings={"managed": True, "buyer": True, "lang": LANG, "zones": clean, "terms_at": utcnow().isoformat()})
+                  status="live" if live else "onboarding", onboarding_step="done", settings={"managed": True, "buyer": True, "lang": LANG, "zones": clean, "areas": drawn, "terms_at": utcnow().isoformat()})
     s.add(acc)
     s.flush()
     log_event(s, "buyer_created", acc.id, zones=len(clean), approved=live)
@@ -183,13 +195,35 @@ def template_statuses() -> dict[str, str]:
 
 # ---------------------------------------------------------------- offers
 
-def buyers_for_place(s, *place_ids) -> list[Account]:
-    """The agents who chose any of these places (the one we searched and the listing's own)."""
+def _covers(buyer: Account, place_ids: set[int], lat, lon) -> bool:
+    """Does this agent want a lead found in one of these places at this point? A whole place (chosen by name) takes everything in it; a place that only
+    came from a drawn area takes the listings whose coordinates fall inside one of the drawn polygons (no coordinates: the place decides)."""
+    st = buyer.settings or {}
+    for z in st.get("zones") or []:
+        try:
+            zid = int(z["id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if zid not in place_ids:
+            continue
+        if not z.get("geo") or lat is None or lon is None:
+            return True
+        if any(int(a.get("place_id") or 0) == zid and zones_mod.inside(lat, lon, a.get("polygon") or []) for a in st.get("areas") or []):
+            return True
+    return False
+
+
+def buyers_for_place(s, *place_ids, lat=None, lon=None) -> list[Account]:
+    """The agents who want a lead found in any of these places (the one we searched and the listing's own), at this point if we know it."""
     wanted = {int(p) for p in place_ids if p is not None}
     if not wanted:
         return []
-    return [a for a in s.execute(select(Account).order_by(Account.id)).scalars()
-            if is_buyer(a) and a.status == "live" and any(int(z["id"]) in wanted for z in (a.settings or {}).get("zones") or [])]
+    return [a for a in s.execute(select(Account).order_by(Account.id)).scalars() if is_buyer(a) and a.status == "live" and _covers(a, wanted, lat, lon)]
+
+
+def wanted_by_anyone(s, place_id: int, lat, lon) -> bool:
+    """Used while searching: is there an agent for this listing? (Nothing is messaged to an owner no agent wants.)"""
+    return bool(buyers_for_place(s, place_id, lat=lat, lon=lon))
 
 
 def zone_price(s, lead: Lead) -> int:
@@ -242,7 +276,7 @@ def dispatch_offers(s, lead: Lead) -> dict:
     pool = s.get(Account, lead.account_id)
     src = (lead.facts or {}).get("_source") or {}
     place = src.get("place_id")
-    buyers = buyers_for_place(s, place, src.get("location_id"))
+    buyers = buyers_for_place(s, place, src.get("location_id"), lat=src.get("lat"), lon=src.get("lon"))
     lead.status = "qualified"
     jobs.cancel(s, lead.id, ["followup", "mark_no_reply"])
     log_event(s, "lead_qualified", pool.id, lead.id, buyers=len(buyers))

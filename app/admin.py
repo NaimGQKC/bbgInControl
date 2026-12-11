@@ -146,7 +146,34 @@ def managed_page(request: Request, msg: str = ""):
             "rows": rows, "needed": needed, "statuses": statuses, "quality": (quality.data or {}).get("rating") if quality else "", "brand": managed.brand(),
             "price": st.managed_lead_price_eur, "pool_on": bool(pcfg.get("enabled")), "n_zones": len(pcfg.get("locations") or []), "pipeline": pipeline,
             "prospecting_global": st.prospecting_enabled,
+            "promo_n": st.managed_promo_leads, "promo_price": st.managed_promo_price_eur,
+            "prices_text": "\n".join(f"{k} = {v}" for k, v in ((pool.settings or {}).get("zone_prices") or {}).items()),
+            "zone_names": ", ".join(f"{l['name']} ({l['id']})" for l in pcfg.get("locations") or []),
         })
+
+
+@router.post("/managed/prices")
+def managed_prices(prices: str = Form("")):
+    """Zone rates for flow B: one `place id = euros` per line (see managed.price_for)."""
+    from . import managed
+
+    table, bad = {}, []
+    for line in (prices or "").splitlines():
+        if not line.strip():
+            continue
+        try:
+            k, v = [x.strip() for x in line.replace(":", "=").split("=", 1)]
+            if not k.isdigit() or not 0 < int(v) <= 500:
+                raise ValueError
+            table[str(int(k))] = int(v)
+        except ValueError:
+            bad.append(line.strip()[:40])
+    if bad:
+        return _back("/admin/managed", "No entiendo: " + "; ".join(bad) + ". Usa «id = euros», máximo 500.")
+    with session_scope() as s:
+        pool = managed.ensure_pool(s)
+        pool.settings = {**(pool.settings or {}), "zone_prices": table}
+    return _back("/admin/managed", f"Precios guardados ({len(table)} zonas)")
 
 
 @router.post("/managed/templates")
