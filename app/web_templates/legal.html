@@ -1,14 +1,16 @@
 {% extends "base.html" %}
 {% block title %}{% if page == "privacidad" %}{{ {"es": "Política de privacidad", "en": "Privacy policy", "fr": "Politique de confidentialité"}[lang] }}{% elif page == "terminos" %}{{ {"es": "Términos del servicio", "en": "Terms of service", "fr": "Conditions d'utilisation"}[lang] }}{% else %}{{ {"es": "Eliminación de datos", "en": "Data deletion", "fr": "Suppression des données"}[lang] }}{% endif %} · Sparrow AI{% endblock %}
+{% block htmlattr %} data-auto-dark{% endblock %}
+{% block head %}<style>section[id="es"], section[id="en"], section[id="fr"] { display:none; } section[id="{{ lang }}"] { display:block; } .wrap { overflow-wrap:anywhere; } .wrap h1 { font-size:30px; } .wrap h2 { margin-top:26px; }</style>{% endblock %}
 {% block body %}
 <div class="wrap" style="max-width:780px; line-height:1.6">
-<p><a href="/">← Sparrow AI</a> &nbsp;·&nbsp; <a href="#es">Español</a> &nbsp;·&nbsp; <a href="#en">English</a> &nbsp;·&nbsp; <a href="#fr">Français</a></p>
+<p><a href="/">← Sparrow AI</a> &nbsp;·&nbsp; <a href="?lang=es">Español</a> &nbsp;·&nbsp; <a href="?lang=en">English</a> &nbsp;·&nbsp; <a href="?lang=fr">Français</a></p>
 
 {# ============================================================ PRIVACIDAD / PRIVACY #}
 {% if page == "privacidad" %}
 <section id="es">
 <h1>Política de privacidad</h1>
-<p class="muted">Última actualización: diciembre de 2026. Borrador pendiente de revisión legal. <a href="#en">English version below</a>.</p>
+<p class="muted">Última actualización: diciembre de 2026. Borrador pendiente de revisión legal. <a href="?lang=en">English version below</a>.</p>
 <p><b>¿Te ha escrito por WhatsApp el asistente virtual de un agente inmobiliario?</b> Lo que necesitas saber está en la <a href="#propietarios">sección 10</a>.</p>
 
 <h2>1. Quiénes somos</h2>
@@ -134,7 +136,7 @@
 
 <section id="en">
 <h1>Privacy policy</h1>
-<p class="muted">Last updated: December 2026. Draft pending legal review. <a href="#es">Versión en español arriba</a>.</p>
+<p class="muted">Last updated: December 2026. Draft pending legal review. <a href="?lang=es">Versión en español arriba</a>.</p>
 <p><b>Did a real estate agent's virtual assistant message you on WhatsApp?</b> What you need to know is in <a href="#owners">section 10</a>.</p>
 
 <h2>1. Who we are</h2>
@@ -259,7 +261,7 @@
 <hr>
 <section id="fr">
 <h1>Politique de confidentialité</h1>
-<p class="muted">Dernière mise à jour : décembre 2026. Projet en attente de relecture juridique. <a href="#es">Versión en español</a> · <a href="#en">English version</a>.</p>
+<p class="muted">Dernière mise à jour : décembre 2026. Projet en attente de relecture juridique. <a href="?lang=es">Versión en español</a> · <a href="?lang=en">English version</a>.</p>
 <p><b>L'assistant virtuel d'un agent immobilier vous a écrit sur WhatsApp ?</b> Ce que vous devez savoir figure à la <a href="#proprietaires">section 10</a>.</p>
 
 <h2>1. Qui sommes-nous</h2>
@@ -385,7 +387,7 @@
 {% elif page == "terminos" %}
 <section id="es">
 <h1>Términos del servicio</h1>
-<p class="muted">Última actualización: diciembre de 2026. Borrador pendiente de revisión legal. <a href="#en">English version below</a>.</p>
+<p class="muted">Última actualización: diciembre de 2026. Borrador pendiente de revisión legal. <a href="?lang=en">English version below</a>.</p>
 <div class="card" style="margin:14px 0"><b>En 5 líneas</b>
 <ul>
 <li><b>Quién somos:</b> {{ legal_entity or "Sparrow AI" }}, en Zaragoza{% if contact_email %} ({{ contact_email }}){% endif %}.</li>
@@ -520,7 +522,7 @@
 <hr>
 <section id="en">
 <h1>Terms of service</h1>
-<p class="muted">Last updated: December 2026. Draft pending legal review. <a href="#es">Versión en español arriba</a>.</p>
+<p class="muted">Last updated: December 2026. Draft pending legal review. <a href="?lang=es">Versión en español arriba</a>.</p>
 <div class="card" style="margin:14px 0"><b>In 5 lines</b>
 <ul>
 <li><b>Who we are:</b> {{ legal_entity or "Sparrow AI" }}, in Zaragoza{% if contact_email %} ({{ contact_email }}){% endif %}.</li>
@@ -656,7 +658,7 @@
 <hr>
 <section id="fr">
 <h1>Conditions d'utilisation</h1>
-<p class="muted">Dernière mise à jour : décembre 2026. Projet en attente de relecture juridique. <a href="#es">Versión en español</a> · <a href="#en">English version</a>.</p>
+<p class="muted">Dernière mise à jour : décembre 2026. Projet en attente de relecture juridique. <a href="?lang=es">Versión en español</a> · <a href="?lang=en">English version</a>.</p>
 <div class="card" style="margin:14px 0"><b>En 5 lignes</b>
 <ul>
 <li><b>Qui sommes-nous :</b> {{ legal_entity or "Sparrow AI" }}, à Saragosse{% if contact_email %} ({{ contact_email }}){% endif %}.</li>
@@ -793,7 +795,7 @@
 {% else %}
 <section id="es">
 <h1>Eliminación de datos</h1>
-<p class="muted"><a href="#en">English version below</a>.</p>
+<p class="muted"><a href="?lang=en">English version below</a>.</p>
 <h2>Si eres agente (cliente de Sparrow)</h2>
 <ol>
 <li>Escribe a <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> con el asunto "Eliminar datos" y tu teléfono o email de registro.</li>
@@ -810,7 +812,7 @@
 <hr>
 <section id="en">
 <h1>Data deletion</h1>
-<p class="muted"><a href="#es">Versión en español arriba</a>.</p>
+<p class="muted"><a href="?lang=es">Versión en español arriba</a>.</p>
 <h2>If you are an agent (a Sparrow customer)</h2>
 <ol>
 <li>Write to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> with the subject "Delete data" and your phone number or sign-up email.</li>
@@ -827,7 +829,7 @@
 <hr>
 <section id="fr">
 <h1>Suppression des données</h1>
-<p class="muted"><a href="#es">Versión en español</a> · <a href="#en">English version</a>.</p>
+<p class="muted"><a href="?lang=es">Versión en español</a> · <a href="?lang=en">English version</a>.</p>
 <h2>Si vous êtes agent (client de Sparrow)</h2>
 <ol>
 <li>Écrivez à <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> avec l'objet « Supprimer les données » et votre téléphone ou l'e-mail d'inscription.</li>

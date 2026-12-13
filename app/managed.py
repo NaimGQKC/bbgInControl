@@ -91,8 +91,12 @@ def sync_pool_locations(s) -> list[dict]:
     return locs
 
 
+class DuplicateBuyer(ValueError):
+    """The mobile already belongs to an agent (the first sign-up is never edited by a second one)."""
+
+
 def create_buyer(s, *, name: str, agency: str, phone: str, zones: list[dict], email: str = "", approved: bool = False, update_existing: bool = False,
-                 areas: list[dict] | None = None) -> Account:
+                 areas: list[dict] | None = None, waitlist: list[str] | None = None) -> Account:
     """An agent. `zones` = [{"id": CASAFARI place id, "name": ...}]. Raises ValueError with a message for the agent.
     Not live until the operator approves (nobody gets owners' phones just by typing a number) unless `approved` (the operator creates them) or
     MANAGED_AUTO_APPROVE is on. A second sign-up with the same mobile never edits the first one."""
@@ -119,7 +123,8 @@ def create_buyer(s, *, name: str, agency: str, phone: str, zones: list[dict], em
         if not any(z["id"] == place["id"] for z in clean):
             clean.append({"id": int(place["id"]), "name": str(place.get("name") or "")[:120], "geo": True})  # only the polygon's part of this place
     clean = clean[:MAX_ZONES]
-    if not clean:
+    wait = [clean_text(w, 80) for w in (waitlist or []) if clean_text(w, 80)][:MAX_ZONES]  # zones we cannot search yet: the agent is told when we open there
+    if not clean and not wait:
         raise ValueError("Elige al menos una zona")
     existing = next((a for a in s.execute(select(Account).where(Account.personal_whatsapp == p)).scalars() if is_buyer(a)), None)
     if existing is not None:
@@ -128,17 +133,17 @@ def create_buyer(s, *, name: str, agency: str, phone: str, zones: list[dict], em
             existing.settings = {**(existing.settings or {}), "zones": clean, "areas": drawn}
             sync_pool_locations(s)
             return existing
-        raise ValueError("Ese móvil ya está registrado. Si quieres cambiar tus zonas, escríbenos.")
+        raise DuplicateBuyer("Ese móvil ya está registrado. Si quieres cambiar tus zonas, escríbenos.")
     live = approved or bool(get_settings().managed_auto_approve)
     acc = Account(agent_name=name, agency=agency, city="Zaragoza", email=(email or "").strip()[:200], personal_whatsapp=p,
-                  status="live" if live else "onboarding", onboarding_step="done", settings={"managed": True, "buyer": True, "lang": LANG, "zones": clean, "areas": drawn, "terms_at": utcnow().isoformat()})
+                  status="live" if live else "onboarding", onboarding_step="done", settings={"managed": True, "buyer": True, "lang": LANG, "zones": clean, "areas": drawn, "waitlist": wait, "terms_at": utcnow().isoformat()})
     s.add(acc)
     s.flush()
     log_event(s, "buyer_created", acc.id, zones=len(clean), approved=live)
     sync_pool_locations(s)
     if not live:
         pool = ensure_pool(s)
-        alert_ops(s, pool, T.OPS_NEEDS_HELP, [name, "alta de agente", p, "Aprueba en /admin/managed"])
+        alert_ops(s, pool, T.OPS_NEEDS_HELP, [name, "alta de agente" + (f" (sin cubrir aún: {', '.join(wait)[:60]})" if wait else ""), p, "Aprueba en /admin/managed"])
     return acc
 
 

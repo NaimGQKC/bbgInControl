@@ -801,6 +801,30 @@ _alta_hits: dict[str, list[float]] = {}
 ALTA_PER_HOUR = 12
 
 
+def _public_wa() -> str:
+    """Sparrow's public WhatsApp number as digits, or "" (then no WhatsApp contact is shown anywhere)."""
+    return "".join(c for c in (get_settings().public_whatsapp or "") if c.isdigit())[:15]
+
+
+@router.get("/sparrow.vcf")
+def contact_card():
+    """A contact card agents save so Sparrow's WhatsApp offers do not get lost among unknown numbers."""
+    from fastapi.responses import Response
+
+    n = _public_wa()
+    if not n:
+        raise HTTPException(404)
+    brand = managed_brand()
+    body = f"BEGIN:VCARD\r\nVERSION:3.0\r\nFN:{brand}\r\nORG:{brand}\r\nTEL;TYPE=CELL:+{n}\r\nEND:VCARD\r\n"
+    return Response(body, media_type="text/vcard; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="sparrow-ai.vcf"'})
+
+
+def managed_brand() -> str:
+    from . import managed
+
+    return managed.brand()
+
+
 _place_hits: dict[str, list[float]] = {}
 PLACE_PER_HOUR = 40  # zone look-ups per visitor per hour while they draw (each answer is remembered, so repeats cost nothing)
 
@@ -840,7 +864,7 @@ def alta_page(request: Request):
 
     st = get_settings()
     return templates.TemplateResponse(request, "alta.html", {"brand": managed.brand(), "price": st.managed_lead_price_eur, "zones": zones.catalog(), "contact_email": st.contact_email,
-                                                       "legal_entity": st.legal_entity})
+                                                       "legal_entity": st.legal_entity, "wa": _public_wa()})
 
 
 @router.post("/api/alta")
@@ -888,10 +912,18 @@ async def api_alta(request: Request):
             drawn.append({"name": label, "polygon": poly, "place": place})
         try:
             acc = managed.create_buyer(s, name=str(d.get("name") or ""), agency=str(d.get("agency") or ""), phone=str(d.get("phone") or ""), zones=places,
-                                       email=str(d.get("email") or ""), areas=drawn)
+                                       email=str(d.get("email") or ""), areas=drawn, waitlist=missing)
+        except managed.DuplicateBuyer:
+            # Someone retrying because they were not sure the first try worked: that is a success for them; the first sign-up is never edited, the operator is told.
+            log_event(s, "buyer_signup_repeat", None, zones=len(places) + len(drawn), missing=len(missing))
+            try:
+                from .engine import alert_ops
+
+                alert_ops(s, managed.ensure_pool(s), T.OPS_NEEDS_HELP, [str(d.get("name") or "")[:40], "alta repetida: quiere zonas " + ", ".join([p["name"] for p in places] + [a["name"] for a in drawn] + missing)[:80], "", "Ya tiene cuenta"])
+            except Exception:
+                log.warning("repeat sign-up alert failed", exc_info=True)
+            return {"ok": True, "already": True, "zones": [p["name"] for p in places] + [a["name"] for a in drawn], "missing": missing, "pending": False}
         except ValueError as e:
-            if missing and str(e) == "Elige al menos una zona":
-                return {"ok": False, "error": "No hemos podido situar tu zona (" + ", ".join(missing[:3]) + "). Muévete por el mapa hasta una ciudad o barrio conocido y vuelve a dibujarla, o elige una zona entera."}
             return {"ok": False, "error": str(e)}
         log_event(s, "buyer_signup", acc.id, zones=len(places), areas=len(drawn), missing=len(missing))
         return {"ok": True, "zones": [p["name"] for p in places] + [a["name"] for a in drawn], "missing": missing, "pending": acc.status != "live"}

@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     admin_password: str = "change-me"
     session_secret: str = "change-me-too"
     contact_email: str = ""  # shown on the privacy / data deletion pages
+    public_whatsapp: str = ""  # Sparrow's public WhatsApp number (digits with country code, e.g. 34600123456): contact links and the downloadable contact card
     # Shown on the legal pages (a Spanish provider must publish them). Override with LEGAL_ENTITY / LEGAL_NIF / LEGAL_ADDRESS.
     legal_entity: str = "Alejandro Naim Monge Rouchdi (autónomo)"
     legal_nif: str = "73160865G"
