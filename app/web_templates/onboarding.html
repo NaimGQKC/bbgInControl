@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ page_title }}{% endblock %}
+{% block htmlattr %} data-auto-dark{% endblock %}
 {% block head %}
 <style>
-  :root { --shadow:0 1px 2px rgba(28,36,51,.06), 0 8px 24px rgba(28,36,51,.07); --glass:rgba(255,253,248,.93); --ease:cubic-bezier(.22,.8,.24,1); --dock:120px; }
+  :root { --ease:cubic-bezier(.22,.8,.24,1); --dock:120px; }
   html { -webkit-text-size-adjust:100%; }
   body { font-family:"Hanken Grotesk", -apple-system, "Segoe UI", sans-serif; }
   input, button { font-family:inherit; }
@@ -64,10 +65,10 @@
   .lblbtns { display:flex; gap:4px; }
   .complabel button { background:none; border:0; color:var(--accent); font:inherit; font-size:14px; padding:8px; cursor:pointer; min-height:40px; }
   .comp textarea { flex:1; min-width:0; resize:none; border:0; background:transparent; outline:none; font:inherit; font-size:17px; line-height:1.4; padding:11px 8px; max-height:150px; color:var(--ink); border-radius:0; }
-  .send { flex:none; width:42px; height:42px; border-radius:50%; border:0; background:var(--ink); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; margin-bottom:1px; }
+  .send { flex:none; width:42px; height:42px; border-radius:50%; border:0; background:var(--accent); color:var(--accent-ink); cursor:pointer; display:flex; align-items:center; justify-content:center; margin-bottom:1px; }
   .send:active { transform:scale(.94); }
   .opts { display:flex; flex-wrap:wrap; gap:8px; margin:2px 0 6px; }
-  .opts .btn { border-radius:99px; padding:11px 18px; font-size:15px; transition:transform .15s var(--ease); background:var(--ink); color:#fff; }
+  .opts .btn { border-radius:99px; padding:11px 18px; font-size:15px; transition:transform .15s var(--ease); background:var(--accent); color:var(--accent-ink); }
   .opts .btn.secondary { background:transparent; color:var(--ink); border:1px solid var(--line); }
   .opts .btn.g { background:#fff; color:#3c4043; border:1px solid #dadce0; }
   .opts.solo .btn { flex:1 1 100%; padding:19px 24px; font-size:17px; }
@@ -107,12 +108,12 @@
   .chip button { padding:5px 10px; font-size:13px; }
   .opts .btn.long { border-radius:18px; text-align:left; line-height:1.3; }
   @keyframes nudge { 0%,100% { box-shadow:0 0 0 0 rgba(180,85,58,0); } 50% { box-shadow:0 0 0 7px rgba(180,85,58,.22); } }
-  .opts.main .btn:not(.secondary):not(.g) { animation:nudge 2.2s ease-in-out 2.5s infinite; }
+  .opts.main .btn:not(.secondary):not(.g) { animation:nudge 2.2s ease-in-out 2.5s 2; }
   @media (prefers-reduced-motion:reduce) { .opts.main .btn { animation:none !important; } }
   .opts.main.choices { flex-direction:column; align-items:stretch; gap:10px; }
   .opts.main.choices .btn { width:100%; min-height:54px; font-size:17px; text-align:center; }
-  .opts.main.choices .btn.secondary { background:#fffdf8; border-color:#b9ad96; }
-  .opts .btn.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .opts.main.choices .btn.secondary { background:var(--card); border-color:var(--field); }
+  .opts .btn.on { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
   .opts.help { gap:6px; margin-top:4px; }
   .opts.help .helphd { flex:1 0 100%; font-size:13px; color:var(--muted); margin:8px 0 0; letter-spacing:.02em; }
   @keyframes flashhl { 0%,100% { box-shadow:0 0 0 0 rgba(180,85,58,0); background:transparent; } 50% { box-shadow:0 0 0 6px rgba(180,85,58,.35); background:#fff1e6; } }
@@ -120,7 +121,7 @@
   .shotprev { display:flex; gap:10px; align-items:center; padding:8px 12px; background:#fffdf8; border:1px solid var(--line); border-radius:12px; margin:0 0 6px; font-size:14px; }
   .shotprev[hidden] { display:none; } .shotprev img { height:48px; border-radius:6px; }
   .shotprev button { margin-left:auto; background:none; border:1px solid var(--line); border-radius:99px; padding:8px 14px; font:inherit; cursor:pointer; }
-  .opts.help .btn { background:transparent; color:var(--ink); border:1px dashed #cbbfa9; border-radius:18px; text-align:left; line-height:1.3; padding:9px 14px; font-size:15px; }
+  .opts.help .btn { background:transparent; color:var(--ink); border:1px dashed var(--field); border-radius:18px; text-align:left; line-height:1.3; padding:9px 14px; font-size:15px; }
   .opts.help .btn::before { content:"?"; display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--line); margin-right:8px; font-weight:700; font-size:13px; vertical-align:middle; }
   .opts.help .btn.free::before { content:"✍"; background:none; }
   .pedit { display:flex; flex-direction:column; gap:10px; }

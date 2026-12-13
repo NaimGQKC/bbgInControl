@@ -1,0 +1,7 @@
+{% macro mark() %}<span class="brandmark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 14.5l7-5.8 7 5.8"/><circle cx="12" cy="18.2" r="1.9"/></svg></span>{% endmacro %}
+{% macro lockup(name="Sparrow AI", href="/") %}<a class="lockup" href="{{ href }}">{{ mark() }}{{ name }}</a>{% endmacro %}
+{% macro offer(note=True) %}<div class="wa" role="img" aria-label="Ejemplo de la oferta que recibirás por WhatsApp: tenemos un propietario en Delicias, piso de 185.000 euros, que quiere una valoración y ya ha dado sus horarios. Precio de este lead: 30 euros. Botones: Lo quiero, No gracias.">
+  <div class="wa-head">{{ mark() }}<div>Sparrow AI<small>cuenta de empresa</small></div></div>
+  <div class="wa-body"><div class="wa-msg">Hola Laura, tenemos un propietario en <b>Delicias</b> (piso, 185.000 €) que quiere una valoración de su vivienda y ya ha dado sus horarios. Precio de este lead: <b>30 €</b>. Si lo quieres, pulsa «Lo quiero» y te paso sus datos.<span class="t">10:42</span></div>
+  <div class="wa-btns"><span>Lo quiero</span><span>No, gracias</span></div></div>
+  {% if note %}<p class="wa-note">Sin «Lo quiero», no pagas nada ni recibes sus datos.</p>{% endif %}</div>{% endmacro %}

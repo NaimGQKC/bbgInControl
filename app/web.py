@@ -26,6 +26,7 @@ from .models import Account, Integration, Job
 log = logging.getLogger("sparrow.web")
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "web_templates"))
+templates.env.globals["public_base"] = lambda: get_settings().base_url.rstrip("/")  # absolute URLs for link previews (og:image)
 
 
 def _signer():
@@ -132,7 +133,7 @@ def landing(request: Request):
     lang = i18n.pick_lang(request)
     st = get_settings()
     r = templates.TemplateResponse(request, "landing.html", {"lang": lang, "L": i18n.LANDING[lang], "flow_b": st.default_flow == "b", "price": st.managed_lead_price_eur,
-                                                             "contact_email": st.contact_email, "legal_entity": st.legal_entity})
+                                                             "contact_email": st.contact_email, "legal_entity": st.legal_entity, "brand": managed_brand(), "wa": _public_wa()})
     i18n.remember(r, request, lang)
     return r
 
@@ -893,6 +894,14 @@ async def api_alta(request: Request):
     _alta_hits[ip] = hits + [now]
     if not d.get("accept"):
         return {"ok": False, "error": "Tienes que aceptar los términos"}
+    raw = "".join(c for c in str(d.get("phone") or "") if c.isdigit())
+    if raw.startswith("0034"):
+        raw = raw[4:]
+    elif raw.startswith("34") and len(raw) > 9:
+        raw = raw[2:]
+    if not (len(raw) == 9 and raw[0] in "67"):  # offers go to WhatsApp: a mobile, never a landline
+        return {"ok": False, "error": "Escribe un móvil español de 9 cifras que empiece por 6 o 7, por ejemplo 611 000 222."}
+    d["phone"] = raw
     names = [x.strip()[:80] for x in d.get("zones", []) if isinstance(x, str) and x.strip()][: managed.MAX_ZONES]
     with session_scope() as s:
         places, missing, drawn = [], [], []

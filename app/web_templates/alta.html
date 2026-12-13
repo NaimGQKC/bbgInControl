@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_brand.html" import lockup, offer %}
 {% block htmlattr %} data-auto-dark{% endblock %}
 {% block title %}Propietarios que quieren vender, en tu zona · {{ brand }}{% endblock %}
 {% block head %}
@@ -6,7 +7,6 @@
 <meta name="description" content="Una IA habla por WhatsApp con propietarios de tu zona y te pasa los que quieren una valoración. Pagas solo los que aceptes.">
 <meta property="og:title" content="Propietarios que quieren vender, en tu zona · {{ brand }}">
 <meta property="og:description" content="Una IA habla por WhatsApp con propietarios de tu zona y te pasa los que quieren una valoración, con sus horarios. Pagas {{ price }} € + IVA solo por cada propietario que aceptes.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23A44A31'/%3E%3Cpath d='M7 15l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H8a1 1 0 0 1-1-1z' fill='none' stroke='white' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.draw.css">
 <style>
@@ -26,18 +26,18 @@
   .card + .card { margin-top:14px; }
   .field { display:block; margin-bottom:16px; } .field:last-of-type { margin-bottom:0; }
   .field > span { display:block; font-weight:650; font-size:14.5px; margin-bottom:6px; } .field > span em { font-weight:500; color:var(--muted); font-style:normal; }
-  input[type=text], input[type=tel], input[type=search] { width:100%; font:inherit; font-size:17px; padding:14px; border:1.5px solid var(--line); border-radius:13px; background:var(--bg); color:var(--ink); transition:border-color .15s, box-shadow .15s; min-width:0; }
+  input[type=text], input[type=tel], input[type=search] { width:100%; font:inherit; font-size:17px; padding:14px; border:1.5px solid var(--field); border-radius:13px; background:var(--bg); color:var(--ink); transition:border-color .15s, box-shadow .15s; min-width:0; }
   input:focus { outline:none; border-color:var(--accent); box-shadow:var(--ring); }
   input[aria-invalid=true] { border-color:var(--bad); }
-  .ferr { color:var(--bad); font-size:14.5px; margin:6px 0 0; font-weight:550; } .ferr:empty { display:none; }
+  .ferr { color:var(--bad); font-size:14.5px; margin:6px 0 0; font-weight:550; min-height:22px; }
   .err { color:var(--bad); font-size:15px; margin:12px 0 0; font-weight:550; } .err:empty { display:none; }
   button { font:inherit; font-weight:650; border:0; border-radius:13px; padding:15px 18px; cursor:pointer; transition:transform .06s, opacity .15s, background .15s; }
   button:active { transform:scale(.985); }
-  .go { background:var(--accent); color:var(--accent-ink); flex:1; font-size:17px; } .go:hover { background:var(--accent-2); } .go[disabled] { opacity:.45; cursor:default; }
+  .go { background:var(--accent); color:var(--accent-ink); flex:1; font-size:17px; } .go:hover { background:var(--accent-2); } .go[disabled] { background:var(--soft); color:var(--muted); border:1.5px solid var(--line); cursor:default; } .go[disabled]:hover { background:var(--soft); }
   .ghost { background:var(--card); color:var(--ink); border:1.5px solid var(--line); }
   .foot { position:fixed; left:0; right:0; bottom:0; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); background:color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border-top:1px solid var(--line); z-index:900; }
   .foot > div { max-width:620px; margin:0 auto; display:flex; gap:10px; }
-  .foot .why { max-width:620px; margin:0 auto 8px; font-size:13px; color:var(--muted); text-align:center; } .foot .why:empty { display:none; }
+  .foot .why { max-width:620px; margin:0 auto 8px; font-size:13px; color:var(--muted); text-align:center; } .foot .why:empty { display:none; } .foot .why.bad { color:var(--bad); font-weight:650; font-size:14.5px; }
   /* intro */
   .hero-grid { display:grid; gap:18px; }
   .offer { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:14px; box-shadow:var(--shadow); }
@@ -65,11 +65,16 @@
   .z input:focus { border-bottom-color:var(--accent); box-shadow:none; }
   .z .st { font-size:13px; font-weight:650; text-align:right; line-height:1.2; max-width:38%; } .z .st.ok { color:var(--ok); } .z .st.no { color:var(--muted); }
   .z .x { flex:none; background:transparent; color:var(--muted); width:44px; height:44px; padding:0; font-size:22px; line-height:1; border-radius:12px; } .z .x:hover { background:var(--soft); color:var(--bad); }
+  .tray .empty { padding:2px 0 6px; border:0; text-align:left; font-size:14.5px; }
   .empty { text-align:center; color:var(--muted); padding:16px 10px; border:1.5px dashed var(--line); border-radius:15px; font-size:15px; }
   .filter { margin:0 0 10px; }
   .grp { margin:12px 0 4px; font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:700; }
   .chips { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 8px; }
   .chip { background:var(--card); color:var(--ink); border:1.5px solid var(--line); border-radius:99px; padding:10px 15px; font-weight:600; font-size:15px; min-height:44px; }
+  .chip.soon { border-style:dashed; color:var(--muted); } .chip .sl { font-size:12px; font-weight:600; margin-left:4px; }
+  .pricechip { display:inline-block; background:var(--tint); color:var(--accent); font-weight:700; border-radius:99px; padding:7px 14px; font-size:14.5px; margin:0 0 6px; }
+  .a-cta { display:none; margin-top:18px; }
+  .mapload { position:absolute; inset:0; display:grid; place-items:center; color:var(--muted); font-weight:600; z-index:2; background:var(--soft); }
   .chip[aria-pressed=true] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
   .mapbox { position:relative; border-radius:18px; overflow:hidden; border:1px solid var(--line); box-shadow:var(--shadow); background:var(--soft); }
   #map { height:min(52vh,460px); min-height:300px; width:100%; z-index:1; }
@@ -107,9 +112,10 @@
   .hp { position:absolute; left:-9999px; }
   @media (min-width:1000px) {
     .page { max-width:1120px; padding-bottom:60px; }
-    .foot { position:static; background:none; border:0; backdrop-filter:none; padding:18px 0 0; } .foot > div, .foot .why { max-width:none; } .foot > div { justify-content:flex-end; } .foot .go { flex:none; min-width:280px; }
-    .intro { grid-template-columns:1.05fr .95fr; grid-template-areas:"head offer" "perks who"; align-items:start; column-gap:44px; row-gap:14px; }
-    .a-head { grid-area:head; } .a-offer { grid-area:offer; } .a-perks { grid-area:perks; } .a-who { grid-area:who; }
+    .foot { position:sticky; bottom:0; background:color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter:blur(10px); border-top:1px solid var(--line); padding:14px 0; margin-top:18px; }
+    body[data-step="0"] .foot { display:none; } .a-cta { display:block; } .foot > div, .foot .why { max-width:none; } .foot > div { justify-content:flex-end; } .foot .go { flex:none; min-width:280px; }
+    .intro { grid-template-columns:1.05fr .95fr; grid-template-areas:"head offer" "perks offer" "perks who"; align-items:start; column-gap:44px; row-gap:14px; }
+    .a-head { grid-area:head; } .a-offer { grid-area:offer; align-self:start; } .a-perks { grid-area:perks; } .a-who { grid-area:who; }
     .zgrid { display:grid; grid-template-columns:420px 1fr; gap:26px; align-items:start; }
     .tabs { display:none; } .pane-list, .pane-map { display:block !important; }
     #map { height:calc(100vh - 250px); min-height:460px; max-height:760px; }
@@ -120,7 +126,7 @@
 <a class="skip" href="#app">Ir al contenido</a>
 <div class="page">
   <header class="top">
-    <a class="brand" href="/alta"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>{{ brand }}</a>
+    {{ lockup(brand, "/alta") }}
     <div class="step-label" id="steplabel" aria-live="polite"></div>
   </header>
   <div class="bar" aria-hidden="true"><i id="bar" style="width:0"></i></div>
@@ -130,6 +136,7 @@
 </div>
 <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
 <div class="sr-only" role="status" aria-live="polite" id="live"></div>
+<template id="tpl-offer">{{ offer() }}</template>
 <script>
 const PRICE = {{ price }}, CONTACT = {{ contact_email|tojson }}, WA = {{ wa|tojson }}, BRAND = {{ brand|tojson }};
 const CATALOG = {{ zones | tojson }};
@@ -171,7 +178,7 @@ function header() {
 function fieldError(id, msg) { mem.errors[id] = msg; const i = document.getElementById(id), e = document.getElementById("err-" + id); if (e) e.textContent = msg; if (i) i.setAttribute("aria-invalid", "true"); }
 function clearError(id) { delete mem.errors[id]; const i = document.getElementById(id), e = document.getElementById("err-" + id); if (e) e.textContent = ""; if (i) i.removeAttribute("aria-invalid"); }
 function failOn(id, msg) { fieldError(id, msg); const i = document.getElementById(id); if (i) { i.focus(); i.scrollIntoView({ block: "center" }); } live(msg); }
-function setErr(msg) { const e = document.getElementById("err"); if (e) e.textContent = msg; if (msg) live(msg); }
+function setErr(msg) { const e = document.getElementById("err"); if (e) e.textContent = msg; $why.classList.toggle("bad", !!msg); if (msg) { $why.textContent = msg; live(msg); if (e) e.scrollIntoView({ block: "center" }); } }
 
 // ---------------------------------------------------------------- 0 · the pitch
 function viewIntro() {
@@ -179,13 +186,10 @@ function viewIntro() {
     <div class="a-head">
       <h1>Propietarios que quieren vender, en tu zona</h1>
       <p class="lead">Una IA habla con ellos por WhatsApp. Tú recibes solo a los que quieren una valoración, con sus horarios, y pagas únicamente los que aceptes.</p>
+      <p class="pricechip">${PRICE} € + IVA solo por cada propietario que aceptes · sin tarjeta</p>
+      <div class="a-cta"><button class="go" id="next2" type="button" style="min-width:280px">Elegir mi zona</button></div>
     </div>
-    <div class="a-offer offer" aria-label="Ejemplo de oferta que recibirás por WhatsApp">
-      <p class="cap">Así te llega una oferta por WhatsApp</p>
-      <div class="bubble"><b>Nuevo propietario · Actur</b>Piso de 3 hab. · 185.000 €<br>Quiere una valoración sin compromiso.<br>Disponible: lunes y miércoles por la tarde.</div>
-      <div class="qr" aria-hidden="true"><span>Lo quiero</span><span>No, gracias</span></div>
-      <p class="note">Si pulsas «Lo quiero», te enviamos su nombre y teléfono. Si no, no pagas nada.</p>
-    </div>
+    <div class="a-offer">${document.getElementById("tpl-offer").innerHTML}</div>
     <ul class="perks a-perks">
       <li><span class="ico" aria-hidden="true">${ICON.pin}</span><div><b>Eliges tu zona</b><span class="t">Un barrio, un pueblo o el área que dibujes en el mapa.</span></div></li>
       <li><span class="ico" aria-hidden="true">${ICON.chat}</span><div><b>Nosotros hacemos la primera conversación</b><span class="t">La IA contacta, pregunta y acuerda horarios. Siempre dice que es una IA.</span></div></li>
@@ -196,7 +200,7 @@ function viewIntro() {
       ${WA ? `<a class="btnlink" href="https://wa.me/${esc(WA)}" rel="noopener">Escríbenos por WhatsApp</a>` : ""}${CONTACT ? `<a class="btnlink" href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>` : ""}
     </div></div>`;
   footer(false, "Elegir mi zona", false, "2 pasos · menos de 2 minutos");
-  document.getElementById("next").onclick = () => go(1);
+  document.getElementById("next").onclick = () => go(1); document.getElementById("next2").onclick = () => go(1);
 }
 
 // ---------------------------------------------------------------- 1 · zones
@@ -226,11 +230,11 @@ function polyError(poly) {
   return "";
 }
 async function lookup(body) {
-  try { const r = await fetch("/api/alta/place", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const j = await r.json(); return j.ok ? { name: j.place } : { error: true }; }
+  try { const r = await fetch("/api/alta/place", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); if (!r.ok) return { error: true }; const j = await r.json(); return j.ok ? { name: j.place } : { error: true }; }
   catch (e) { return { error: true }; }
 }
 async function addArea(poly) {
-  const bad = polyError(poly); if (bad) { setErr(bad); redrawAreas(); return; }
+  const bad = polyError(poly) || (count() >= MAXZ ? `Puedes elegir hasta ${MAXZ} zonas. Quita alguna para añadir otra.` : ""); if (bad) { setErr(bad); redrawAreas(); return; }
   setErr("");
   const a = { id: Date.now() + Math.random(), name: "Mi zona", polygon: poly.map((p) => [+p[0].toFixed(5), +p[1].toFixed(5)]), hints: [], province: "", looking: true };
   st.areas.push(a); renderTray(); redrawAreas(); save();
@@ -249,7 +253,7 @@ function renderTray() {
   const box = document.getElementById("zlist"); if (!box) return;
   const rows = [];
   st.areas.forEach((a) => rows.push(`<div class="z" data-a="${a.id}"><span class="dot" aria-hidden="true"></span><label class="sr-only" for="zn-${a.id}">Nombre de la zona</label><input id="zn-${a.id}" value="${esc(a.name)}" maxlength="40" data-name="${a.id}"><span class="pen" aria-hidden="true">✎</span>${a.looking ? '<span class="st">comprobando…</span>' : a.place ? '<span class="st ok">✓ Cubierta</span>' : a.unsure ? '<span class="st no">Se confirmará</span>' : '<span class="st no">Aún no llegamos</span>'}<button class="x" aria-label="Quitar ${esc(a.name)}" data-del="${a.id}" type="button">×</button></div>`));
-  st.zones.forEach((z) => rows.push(`<div class="z"><span class="dot" style="background:var(--muted)" aria-hidden="true"></span><span class="nm">${esc(z)}</span>${mem.zoneOk[z] === undefined ? '<span class="st">comprobando…</span>' : mem.zoneOk[z] ? '<span class="st ok">✓ Barrio entero</span>' : '<span class="st no">Aún no llegamos</span>'}<button class="x" aria-label="Quitar ${esc(z)}" data-delz="${esc(z)}" type="button">×</button></div>`));
+  st.zones.forEach((z) => rows.push(`<div class="z"><span class="dot" style="background:var(--muted)" aria-hidden="true"></span><span class="nm">${esc(z)}</span>${mem.zoneOk[z] === undefined ? '<span class="st">comprobando…</span>' : mem.zoneOk[z] === "unsure" ? '<span class="st no">Se confirmará</span>' : mem.zoneOk[z] ? '<span class="st ok">✓ Barrio entero</span>' : '<span class="st no">Aún no llegamos</span>'}<button class="x" aria-label="Quitar ${esc(z)}" data-delz="${esc(z)}" type="button">×</button></div>`));
   box.innerHTML = rows.length ? rows.join("") : `<div class="empty">Aún no has elegido ninguna zona.<br>Toca tu barrio en la lista o dibuja tu zona en el mapa.</div>`;
   document.getElementById("zcount").textContent = rows.length ? `Tus zonas (${rows.length})` : "Tus zonas";
   box.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { st.areas = st.areas.filter((a) => String(a.id) !== b.dataset.del); renderTray(); redrawAreas(); save(); });
@@ -260,13 +264,21 @@ function renderTray() {
   $why.textContent = drawing ? "Termina o cancela el dibujo para seguir" : "";
 }
 function groupsOf() { return [["Zaragoza ciudad", CATALOG.ciudad], ["Barrios de Zaragoza", CATALOG.barrios], ["Pueblos del entorno", CATALOG.pueblos]].filter(([, l]) => l && l.length); }
+const MAXZ = 12;
+function matches(z, q) {
+  const toks = norm(q).replace(/\b(el|la|los|las|de|del|zona|barrio)\b/g, " ").replace(/antiguo/g, "historico").split(/\s+/).filter(Boolean);
+  const n = norm(z); return !toks.length || toks.every((t) => n.includes(t));
+}
 function chips() {
   const el = document.getElementById("chips"); if (!el) return;
-  const q = norm((document.getElementById("zfilter") || {}).value || "");
-  el.innerHTML = groupsOf().map(([t, list]) => { const items = list.filter((z) => !q || norm(z).includes(q)); return items.length ? `<div class="grp">${esc(t)}</div><div class="chips">${items.map((z) => `<button type="button" class="chip" aria-pressed="${st.zones.includes(z)}" data-z="${esc(z)}">${esc(z)}</button>`).join("")}</div>` : ""; }).join("") || `<p class="muted">No encuentro «${esc(q)}» en la lista. Dibújalo en el mapa.</p>`;
+  const q = (document.getElementById("zfilter") || {}).value || "";
+  el.innerHTML = groupsOf().map(([t, list]) => { const items = list.filter((z) => matches(z, q)); return items.length ? `<div class="grp">${esc(t)}</div><div class="chips">${items.map((z) => `<button type="button" class="chip${mem.zoneOk[z] === false ? " soon" : ""}" aria-pressed="${st.zones.includes(z)}" data-z="${esc(z)}">${esc(z)}${mem.zoneOk[z] === false ? '<span class="sl">· pronto</span>' : ""}</button>`).join("")}</div>` : ""; }).join("") || `<p class="muted">No encuentro «${esc(q)}» en la lista. Prueba con otro nombre o dibújalo en la pestaña «Dibujar en el mapa».</p>`;
   el.querySelectorAll("[data-z]").forEach((b) => b.onclick = () => {
-    const z = b.dataset.z; st.zones = st.zones.includes(z) ? st.zones.filter((x) => x !== z) : [...st.zones, z]; save(); renderTray(); chips();
-    if (st.zones.includes(z) && mem.zoneOk[z] === undefined) lookup({ zone: z }).then((r) => { mem.zoneOk[z] = r.error ? true : !!r.name; renderTray(); });
+    const z = b.dataset.z;
+    if (!st.zones.includes(z) && count() >= MAXZ) { setErr(`Puedes elegir hasta ${MAXZ} zonas. Quita alguna para añadir otra.`); return; }
+    setErr("");
+    st.zones = st.zones.includes(z) ? st.zones.filter((x) => x !== z) : [...st.zones, z]; save(); renderTray(); chips();
+    if (st.zones.includes(z) && mem.zoneOk[z] === undefined) lookup({ zone: z }).then((r) => { mem.zoneOk[z] = r.error ? "unsure" : !!r.name; renderTray(); chips(); });
     live(st.zones.includes(z) ? `${z} añadida` : `${z} quitada`);
   });
 }
@@ -274,7 +286,7 @@ function setDrawing(on) {
   drawing = on; const t = document.getElementById("tools"); if (!t) return;
   t.innerHTML = on
     ? `<div class="hint" id="dhint">Toca el mapa para marcar las esquinas. Al terminar, pulsa «Terminar zona».</div><button class="draw" id="finish" type="button">Terminar zona</button><button class="ghost" id="undo" type="button">Deshacer punto</button><button class="ghost" id="cancel" type="button">Cancelar</button>`
-    : `<button class="draw" id="start" type="button">✏️ Dibujar mi zona</button><button class="ghost" id="circ" type="button">Círculo de 1 km aquí</button>`;
+    : `<button class="draw" id="start" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>Dibujar mi zona</button><button class="ghost" id="circ" type="button">Círculo de 1 km aquí</button>`;
   const $ = (id) => document.getElementById(id);
   if (on) {
     $("finish").onclick = () => { try { drawer.completeShape(); } catch (e) {} const h = $("dhint"); if (drawing && h) h.textContent = "Marca al menos 3 esquinas."; };
@@ -313,8 +325,8 @@ function viewZones() {
       </div>
       <section class="pane-map" id="pane-map" role="tabpanel" aria-labelledby="tab-map" style="display:${st.tab === "map" ? "block" : "none"}">
         <div class="mapbox">
-          <div class="search"><div class="searchrow"><div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><label class="sr-only" for="q">Busca un lugar en el mapa</label><input id="q" type="search" placeholder="Busca tu barrio" enterkeyhint="search" autocomplete="off"></div><button class="go" id="sbtn" type="button">Buscar</button></div><div id="results" aria-live="polite"></div></div>
-          <div id="map" role="application" aria-label="Mapa para dibujar tu zona"></div>
+          <div class="search"><div class="searchrow"><div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><label class="sr-only" for="q">Busca un lugar en el mapa</label><input id="q" type="search" placeholder="Busca tu barrio" enterkeyhint="search" autocomplete="off" disabled></div><button class="go" id="sbtn" type="button" disabled>Buscar</button></div><div id="results" aria-live="polite"></div></div>
+          <div id="map" role="application" aria-label="Mapa para dibujar tu zona"><div class="mapload" id="mapload">Cargando el mapa…</div></div>
           <div class="tools" id="tools"></div>
         </div>
       </section>
@@ -330,7 +342,7 @@ function viewZones() {
   const showTab = (t) => { st.tab = t; save(); document.getElementById("pane-list").style.display = t === "map" ? "none" : "block"; document.getElementById("pane-map").style.display = t === "map" ? "block" : "none"; document.getElementById("tab-list").setAttribute("aria-selected", t !== "map"); document.getElementById("tab-map").setAttribute("aria-selected", t === "map"); if (t === "map") startMap(); };
   document.getElementById("tab-list").onclick = () => showTab("list"); document.getElementById("tab-map").onclick = () => showTab("map");
   renderTray(); chips();
-  st.zones.forEach((zn) => { if (mem.zoneOk[zn] === undefined) lookup({ zone: zn }).then((r) => { mem.zoneOk[zn] = r.error ? true : !!r.name; renderTray(); }); });
+  st.zones.forEach((zn) => { if (mem.zoneOk[zn] === undefined) lookup({ zone: zn }).then((r) => { mem.zoneOk[zn] = r.error ? "unsure" : !!r.name; renderTray(); }); });
   if (st.tab === "map" || matchMedia("(min-width:1000px)").matches) startMap();
 }
 function startMap() {
@@ -346,14 +358,18 @@ function startMap() {
     document.getElementById("q").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); search(); } };
     document.getElementById("q").oninput = () => { document.getElementById("results").innerHTML = ""; };
     document.getElementById("sbtn").onclick = search; map.on("click", () => { document.getElementById("results").innerHTML = ""; });
+    const ml = document.getElementById("mapload"); if (ml) ml.remove(); document.getElementById("q").disabled = false; document.getElementById("sbtn").disabled = false;
     setDrawing(false); redrawAreas(); if (st.areas.length) map.fitBounds(layer.getBounds(), { padding: [30, 30] });
     setTimeout(() => map && map.invalidateSize(), 50);
   }).catch(() => { const m = document.getElementById("map"); if (m) m.innerHTML = '<p style="padding:20px">No he podido cargar el mapa. Elige tu barrio de la lista.</p>'; });
 }
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && drawing) { try { drawer.disable(); } catch (x) {} setDrawing(false); live("Dibujo cancelado"); } });
 function teardownMap() { if (map) { try { drawer.disable(); map.stop(); } catch (e) {} map.remove(); map = null; } drawing = false; }
 
 // ---------------------------------------------------------------- 2 · who you are + confirm
-function formatPhone(v) { const d = String(v).replace(/\D/g, "").replace(/^(0034|34)(?=\d{9})/, "").slice(0, 9); return d.replace(/(\d{3})(\d{0,3})(\d{0,3})/, (m, a, b, c) => [a, b, c].filter(Boolean).join(" ")); }
+function digitsOf(v) { let d = String(v).replace(/\D/g, ""); if (d.startsWith("0034")) d = d.slice(4); else if (d.startsWith("34")) d = d.slice(2); return d.slice(0, 9); }  // a Spanish number never starts with 3, so a leading 34 is always the country code
+function formatPhone(v) { return digitsOf(v).replace(/(\d{3})(\d{0,3})(\d{0,3})/, (m, a, b, c) => [a, b, c].filter(Boolean).join(" ")); }
+const PHONE_OK = (d) => /^[67]\d{8}$/.test(d), PHONE_MSG = "Escribe un móvil español de 9 cifras que empiece por 6 o 7, por ejemplo 611 000 222.";
 function viewData() {
   const names = [...st.areas.map((a) => a.name), ...st.zones];
   $app.innerHTML = `<div class="datacard" style="max-width:560px;margin:0 auto"><h2>Casi listo</h2><p class="lead" style="font-size:16px">Dinos quién eres y activamos tus ofertas.</p>
@@ -368,12 +384,11 @@ function viewData() {
     </form></div>`;
   footer(true, mem.busy ? "Activando tus ofertas…" : "Activar mis ofertas", mem.busy, "Puedes darte de baja cuando quieras con un WhatsApp.");
   const f = document.getElementById("f"), ph = document.getElementById("phone");
-  ph.oninput = () => { ph.value = formatPhone(ph.value); st.phone = ph.value; clearError("phone"); save(); };
+  ph.oninput = () => { if (ph.selectionStart === ph.value.length) ph.value = formatPhone(ph.value); st.phone = ph.value; clearError("phone"); save(); };
   document.getElementById("name").oninput = (e) => { st.name = e.target.value; clearError("name"); save(); };
   document.getElementById("agency").oninput = (e) => { st.agency = e.target.value; save(); };
   document.getElementById("acc").onchange = (e) => { st.accept = e.target.checked; clearError("acc"); setErr(""); save(); };
-  document.getElementById("name").onblur = () => { if (st.name.trim().length && st.name.trim().length < 2) fieldError("name", "Escribe tu nombre."); };
-  ph.onblur = () => { if (st.phone && String(st.phone).replace(/\D/g, "").length !== 9) fieldError("phone", "Tu móvil tiene que tener 9 cifras, por ejemplo 600 123 456."); };
+  ph.onblur = () => { ph.value = formatPhone(ph.value); st.phone = ph.value; if (digitsOf(ph.value) && !PHONE_OK(digitsOf(ph.value))) fieldError("phone", PHONE_MSG); };
   document.getElementById("chg").onclick = () => go(1);
   const sub = (e) => { if (e) e.preventDefault(); submit(); };
   f.onsubmit = sub; document.getElementById("next").onclick = sub;
@@ -381,25 +396,29 @@ function viewData() {
 }
 async function submit() {
   if (mem.busy) return;
-  const nm = st.name.trim(), digits = String(st.phone).replace(/\D/g, "");
+  const nm = st.name.trim(), digits = digitsOf(st.phone);
   if (nm.length < 2) return failOn("name", "Escribe tu nombre.");
-  if (digits.length !== 9) return failOn("phone", "Tu móvil tiene que tener 9 cifras, por ejemplo 600 123 456.");
+  if (!PHONE_OK(digits)) return failOn("phone", PHONE_MSG);
   if (!st.accept) return failOn("acc", "Marca la casilla para aceptar los términos.");
   mem.busy = true; render();
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
   try {
-    const r = await fetch("/api/alta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+    const r = await fetch("/api/alta", { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({
       name: nm, agency: st.agency.trim(), phone: digits, zones: st.zones, accept: true, website: document.getElementById("website").value,
       areas: st.areas.map((a) => ({ name: a.name, polygon: a.polygon, hints: a.hints, province: a.province })) }) });
-    const j = await r.json(); mem.busy = false;
+    let j = null; try { j = await r.json(); } catch (e) { /* not JSON: our server failed */ }
+    mem.busy = false;
+    if (!j) { render(); setErr("Algo ha fallado por nuestra parte. Tus datos siguen aquí: inténtalo otra vez" + (CONTACT ? " o escríbenos a " + CONTACT : "") + "."); return; }
     if (!j.ok) { render(); setErr(j.error || "No he podido guardar tu alta. Inténtalo otra vez."); return; }
     mem.done = j; render(); window.scrollTo(0, 0);
-  } catch (e) { mem.busy = false; render(); setErr("No hay conexión. Tus datos siguen aquí: inténtalo otra vez."); }
+  } catch (e) { mem.busy = false; render(); setErr(e && e.name === "AbortError" ? "Está tardando más de lo normal. Tus datos siguen aquí: inténtalo otra vez." : "No hay conexión. Tus datos siguen aquí: inténtalo otra vez."); }
+  finally { clearTimeout(timer); }
 }
 
 // ---------------------------------------------------------------- done
 function viewDone() {
   const j = mem.done, first = esc(st.name.trim().split(" ")[0] || ""), wait = j.missing || [];
-  $app.innerHTML = `<div class="done"><div class="tick" aria-hidden="true">${ICON.tick}</div>
+  $app.innerHTML = `<div class="donewrap" style="max-width:560px;margin:0 auto"><div class="done"><div class="tick" aria-hidden="true">${ICON.tick}</div>
     <h1 style="margin-bottom:6px">¡Listo${first ? ", " + first : ""}!</h1>
     <p class="lead" style="margin-bottom:6px">${j.already ? "Ya tenías una alta con este móvil. Te escribimos por WhatsApp para añadir estas zonas." : j.pending ? "Hemos recibido tu alta. La revisamos hoy y te escribimos por WhatsApp." : "Ya estás dentro. Te escribiremos por WhatsApp."}</p>
     ${j.zones && j.zones.length ? `<div class="sum" style="justify-content:center;margin-top:10px">${j.zones.map((z) => `<span class="pill">✓ ${esc(z)}</span>`).join("")}</div>` : ""}
@@ -410,13 +429,13 @@ function viewDone() {
         <li><span class="n">2</span><div><b>Hablamos con propietarios de tu zona</b><span class="t">Cuando uno quiere una valoración y da sus horarios, te llega una oferta por WhatsApp con el precio.</span></div></li>
         <li><span class="n">3</span><div><b>Tú decides</b><span class="t">Pulsa «Lo quiero» y te enviamos su nombre, teléfono y horarios. Si no, no pagas nada.</span></div></li></ol>
       <div class="price" style="margin-top:0">${PRICE_LINE}</div></div>
-    ${CONTACT ? `<p class="muted" style="text-align:center;font-size:14.5px;margin-top:16px">¿Dudas? Escríbenos a <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>.</p>` : ""}`;
+    ${CONTACT ? `<p class="muted" style="text-align:center;font-size:14.5px;margin-top:16px">¿Dudas? Escríbenos a <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>.</p>` : ""}</div>`;
   $foot.parentElement.style.display = "none";
   try { sessionStorage.removeItem(KEY); } catch (e) {}
 }
 
 function render() {
-  header(); $foot.parentElement.style.display = "";
+  header(); $foot.parentElement.style.display = ""; document.body.dataset.step = mem.done ? "done" : st.step;
   if (mem.done) viewDone(); else if (st.step === 0) viewIntro(); else if (st.step === 1) viewZones(); else viewData();
   if (!mem.done) save();
 }
