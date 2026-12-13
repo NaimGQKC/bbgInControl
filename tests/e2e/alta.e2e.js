@@ -30,6 +30,7 @@ const noScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <=
     await p.screenshot({ path: shot(1) });
     await p.click('#next');
     await p.waitForSelector('#chips .chip');
+    rec('alta: on each step focus moves to the heading and the page title changes', (await p.evaluate(() => document.activeElement.tagName)) === 'H1' && /Elige tu zona/.test(await p.title()), await p.title());
     rec('alta: zones start as a short grouped list with a filter, and the map is not 1400 px down', (await p.$$eval('#chips .grp', (g) => g.length)) === 3 && (await p.$eval('#zfilter', (i) => i.getBoundingClientRect().top < innerHeight)) && !!(await p.$('.tabs')));
     rec('alta: the next button says what is missing', (await p.$eval('#next', (b) => b.disabled)) && /Elige al menos una zona/.test(await p.textContent('#next')));
     await p.fill('#zfilter', 'picar');
@@ -78,6 +79,7 @@ const noScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <=
     await p.goBack(); await p.waitForSelector('#zlist');
     rec('alta: the browser Back button goes to the previous step, not out of the page', /\/alta/.test(p.url()) && (await hasText('¿Dónde quieres recibir propietarios?')));
     await p.goForward(); await p.waitForSelector('#f');
+    rec('alta: the fields have clean accessible names and their errors are linked with aria-describedby', (await p.$eval('#name', (i) => i.labels[0].textContent.trim())) === 'Tu nombre' && (await p.$eval('#phone', (i) => i.getAttribute('aria-describedby'))) === 'err-phone');
     await p.fill('#name', 'Diego Ruiz');
     await p.click('#phone'); await p.keyboard.type('+34 611-000-222', { delay: 30 });
     rec('alta: typing the mobile with +34 and dashes gives 611 000 222, not a wrong number', (await p.$eval('#phone', (i) => i.value)) === '611 000 222', await p.$eval('#phone', (i) => i.value));

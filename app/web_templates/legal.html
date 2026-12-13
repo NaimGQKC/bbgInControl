@@ -2,9 +2,10 @@
 {% from "_brand.html" import lockup %}
 {% block title %}{% if page == "privacidad" %}{{ {"es": "Política de privacidad", "en": "Privacy policy", "fr": "Politique de confidentialité"}[lang] }}{% elif page == "terminos" %}{{ {"es": "Términos del servicio", "en": "Terms of service", "fr": "Conditions d'utilisation"}[lang] }}{% else %}{{ {"es": "Eliminación de datos", "en": "Data deletion", "fr": "Suppression des données"}[lang] }}{% endif %} · Sparrow AI{% endblock %}
 {% block htmlattr %} data-auto-dark{% endblock %}
-{% block head %}<style>section[id="es"], section[id="en"], section[id="fr"] { display:none; } section[id="{{ lang }}"] { display:block; } .wrap { overflow-wrap:anywhere; max-width:720px !important; font-size:16.5px; line-height:1.65 !important; } .wrap h1 { font-size:32px; letter-spacing:-.03em; margin-top:22px; } .wrap h2 { margin-top:30px; font-size:21px; } .wrap h3 { margin-top:18px; } .wrap ul, .wrap ol { padding-left:22px; } .wrap li { margin:6px 0; } .legalbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:6px 0 14px; border-bottom:1px solid var(--line); margin-bottom:8px; } .legalbar nav a { display:inline-block; padding:11px 8px; }</style>{% endblock %}
+{% block head %}<meta name="description" content="Términos del servicio y política de privacidad de Sparrow AI.">
+<style>section[id="es"], section[id="en"], section[id="fr"] { display:none; } section[id="{{ lang }}"] { display:block; } .wrap { overflow-wrap:anywhere; max-width:720px !important; font-size:16.5px; line-height:1.65 !important; } .wrap h1 { font-size:32px; letter-spacing:-.03em; margin-top:22px; } .wrap h2 { margin-top:30px; font-size:21px; } .wrap h3 { margin-top:18px; } .wrap ul, .wrap ol { padding-left:22px; } .wrap li { margin:6px 0; } .legalbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:6px 0 14px; border-bottom:1px solid var(--line); margin-bottom:8px; } .legalbar nav a { display:inline-block; padding:11px 8px; }</style>{% endblock %}
 {% block body %}
-<div class="wrap" style="max-width:780px; line-height:1.6">
+<div class="wrap" role="main" style="max-width:780px; line-height:1.6">
 <div class="legalbar">{{ lockup("Sparrow AI", "/info") }}<nav aria-label="Idioma"><a href="?lang=es" hreflang="es">Español</a> · <a href="?lang=en" hreflang="en">English</a> · <a href="?lang=fr" hreflang="fr">Français</a></nav></div>
 
 {# ============================================================ PRIVACIDAD / PRIVACY #}

@@ -144,3 +144,12 @@ def test_the_sign_up_page_checks_a_zone_while_the_agent_draws_and_remembers_it()
             r = c.post("/api/alta/place", json={"zone": "Actur"})
         assert r.status_code == 429  # a visitor cannot burn CASAFARI's daily place quota
     web._place_hits.clear()
+
+
+def test_static_files_are_cached_and_pages_are_compressed():
+    with TestClient(app) as c:
+        r = c.get("/static/vendor/leaflet/leaflet.js")
+        assert r.status_code == 200 and "max-age=86400" in r.headers["cache-control"]
+        page = c.get("/alta", headers={"accept-encoding": "gzip"})
+        assert page.headers.get("content-encoding") == "gzip" and page.status_code == 200
+        assert c.get("/sparrow.vcf").status_code == 404  # no public WhatsApp configured: no contact card

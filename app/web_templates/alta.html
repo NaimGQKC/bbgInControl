@@ -7,8 +7,6 @@
 <meta name="description" content="Una IA habla por WhatsApp con propietarios de tu zona y te pasa los que quieren una valoración. Pagas solo los que aceptes.">
 <meta property="og:title" content="Propietarios que quieren vender, en tu zona · {{ brand }}">
 <meta property="og:description" content="Una IA habla por WhatsApp con propietarios de tu zona y te pasa los que quieren una valoración, con sus horarios. Pagas {{ price }} € + IVA solo por cada propietario que aceptes.">
-<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.draw.css">
 <style>
   html { scroll-padding-bottom:120px; scroll-behavior:smooth; }
   body { overflow-x:hidden; }
@@ -25,12 +23,14 @@
   .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; box-shadow:var(--shadow); margin:0; }
   .card + .card { margin-top:14px; }
   .field { display:block; margin-bottom:16px; } .field:last-of-type { margin-bottom:0; }
-  .field > span { display:block; font-weight:650; font-size:14.5px; margin-bottom:6px; } .field > span em { font-weight:500; color:var(--muted); font-style:normal; }
+  .field label span { display:block; font-weight:650; font-size:14.5px; margin-bottom:6px; } .field label span em { font-weight:500; color:var(--muted); font-style:normal; }
   input[type=text], input[type=tel], input[type=search] { width:100%; font:inherit; font-size:17px; padding:14px; border:1.5px solid var(--field); border-radius:13px; background:var(--bg); color:var(--ink); transition:border-color .15s, box-shadow .15s; min-width:0; }
   input:focus { outline:none; border-color:var(--accent); box-shadow:var(--ring); }
   input[aria-invalid=true] { border-color:var(--bad); }
   .ferr { color:var(--bad); font-size:14.5px; margin:6px 0 0; font-weight:550; min-height:22px; }
   .err { color:var(--bad); font-size:15px; margin:12px 0 0; font-weight:550; } .err:empty { display:none; }
+  ::placeholder { color:var(--muted); opacity:1; }
+  .h2 { font-size:24px; line-height:1.15; letter-spacing:-.025em; margin:4px 0 8px; font-weight:780; }
   button { font:inherit; font-weight:650; border:0; border-radius:13px; padding:15px 18px; cursor:pointer; transition:transform .06s, opacity .15s, background .15s; }
   button:active { transform:scale(.985); }
   .go { background:var(--accent); color:var(--accent-ink); flex:1; font-size:17px; } .go:hover { background:var(--accent-2); } .go[disabled] { background:var(--soft); color:var(--muted); border:1.5px solid var(--line); cursor:default; } .go[disabled]:hover { background:var(--soft); }
@@ -110,6 +110,12 @@
   .actions .p { background:var(--accent); color:var(--accent-ink); } .actions .s { border:1.5px solid var(--line); background:var(--card); color:var(--ink); }
   .sitefoot { margin-top:30px; padding-top:16px; border-top:1px solid var(--line); font-size:13.5px; color:var(--muted); text-align:center; line-height:1.8; } .sitefoot a { color:var(--muted); }
   .hp { position:absolute; left:-9999px; }
+  noscript .ns { max-width:620px; margin:30px auto; padding:0 16px; font-size:17px; }
+  @media (max-height:520px) { .foot { position:static; } }
+  @media (forced-colors: active) {
+    .chip { border:2px solid ButtonText; } .chip[aria-pressed=true] { border-color:Highlight; outline:3px solid Highlight; }
+    .tabs button[aria-selected=true] { outline:3px solid Highlight; } .go { border:2px solid ButtonText; } .bar i { background:Highlight; } .bar { border:1px solid ButtonText; }
+  }
   @media (min-width:1000px) {
     .page { max-width:1120px; padding-bottom:60px; }
     .foot { position:sticky; bottom:0; background:color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter:blur(10px); border-top:1px solid var(--line); padding:14px 0; margin-top:18px; }
@@ -131,6 +137,7 @@
   </header>
   <div class="bar" aria-hidden="true"><i id="bar" style="width:0"></i></div>
   <main id="app" tabindex="-1"></main>
+  <noscript><div class="ns"><h1>Propietarios que quieren vender, en tu zona</h1><p>Esta página necesita JavaScript para elegir tu zona. Actívalo, o escríbenos{% if contact_email %} a <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}{% if wa %} o por <a href="https://wa.me/{{ wa }}">WhatsApp</a>{% endif %} y te damos de alta nosotros.</p></div></noscript>
   <div class="foot" id="foot"><div class="why" id="why"></div><div id="footin"></div></div>
   <footer class="sitefoot">{{ brand }} · Zaragoza{% if contact_email %} · <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}{% if wa %} · <a href="https://wa.me/{{ wa }}" rel="noopener">WhatsApp</a>{% endif %}<br>{{ legal_entity or "Sparrow AI" }}<br><a href="/privacidad" target="_blank" rel="noopener">Privacidad</a> · <a href="/terminos" target="_blank" rel="noopener">Términos</a> · <a href="/?flow=a">¿Prefieres usar tu propio WhatsApp?</a></footer>
 </div>
@@ -146,7 +153,7 @@ let st = blank(), mem = { busy: false, done: null, zoneOk: {}, errors: {} };
 const $app = document.getElementById("app"), $foot = document.getElementById("footin"), $why = document.getElementById("why");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-const live = (t) => { document.getElementById("live").textContent = t; };
+const live = (t) => { const l = document.getElementById("live"); l.textContent = ""; setTimeout(() => { l.textContent = t; }, 30); };
 function save() { try { sessionStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
 function load() { try { const j = JSON.parse(sessionStorage.getItem(KEY) || "null"); if (j && typeof j === "object") st = { ...blank(), ...j, areas: (j.areas || []).map((a) => ({ ...a, looking: false })), step: Math.min(+j.step || 0, 2) }; } catch (e) {} }
 const ICON = {
@@ -160,12 +167,14 @@ const PRICE_LINE = `<b>${PRICE} € + IVA por cada propietario que aceptes.</b> 
 let map = null, layer = null, drawer = null, drawing = false, leafletReady = null;
 
 // ---------------------------------------------------------------- navigation: every step has its own history entry; the sign-up survives reload and the Back button
+const TITLES = ["Propietarios que quieren vender, en tu zona", "Elige tu zona", "Tus datos", "¡Listo!"];
+function focusHeading() { const h = $app.querySelector("h1"); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
 function go(n, push = true) {
   teardownMap(); st.step = n; mem.errors = {}; save();
   if (push) { try { history.pushState({ step: n }, "", n ? "#paso" + n : location.pathname); } catch (e) {} }
-  render(); window.scrollTo(0, 0);
+  render(); window.scrollTo(0, 0); focusHeading();
 }
-window.addEventListener("popstate", (e) => { if (mem.done) return; const n = (e.state && e.state.step) || 0; teardownMap(); st.step = Math.min(n, 2); save(); render(); });
+window.addEventListener("popstate", (e) => { if (mem.done) return; const n = (e.state && e.state.step) || 0; teardownMap(); st.step = Math.min(n, 2); save(); render(); focusHeading(); });
 function footer(back, label, disabled, why) {
   $why.textContent = why || "";
   $foot.innerHTML = `${back ? '<button class="ghost" id="back" type="button">Atrás</button>' : ""}<button class="go" id="next" type="button" ${disabled ? "disabled" : ""}>${label}</button>`;
@@ -209,6 +218,7 @@ function ensureLeaflet() {
   if (window.L && window.L.Draw) return Promise.resolve();
   if (leafletReady) return leafletReady;
   const loadJs = (src) => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+  ["/static/vendor/leaflet/leaflet.css", "/static/vendor/leaflet/leaflet.draw.css"].forEach((h) => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = h; document.head.appendChild(l); });
   leafletReady = loadJs("/static/vendor/leaflet/leaflet.js").then(() => loadJs("/static/vendor/leaflet/leaflet.draw.js"));
   return leafletReady;
 }
@@ -285,7 +295,7 @@ function chips() {
 function setDrawing(on) {
   drawing = on; const t = document.getElementById("tools"); if (!t) return;
   t.innerHTML = on
-    ? `<div class="hint" id="dhint">Toca el mapa para marcar las esquinas. Al terminar, pulsa «Terminar zona».</div><button class="draw" id="finish" type="button">Terminar zona</button><button class="ghost" id="undo" type="button">Deshacer punto</button><button class="ghost" id="cancel" type="button">Cancelar</button>`
+    ? `<div class="hint" id="dhint">Toca el mapa para marcar las esquinas. Al terminar, pulsa «Terminar zona». Sin ratón ni pantalla táctil: usa la lista de barrios.</div><button class="draw" id="finish" type="button">Terminar zona</button><button class="ghost" id="undo" type="button">Deshacer punto</button><button class="ghost" id="cancel" type="button">Cancelar</button>`
     : `<button class="draw" id="start" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>Dibujar mi zona</button><button class="ghost" id="circ" type="button">Círculo de 1 km aquí</button>`;
   const $ = (id) => document.getElementById(id);
   if (on) {
@@ -312,11 +322,11 @@ async function search() {
   } catch (e) { box.innerHTML = `<div class="results"><button type="button" disabled>No he podido buscar ahora. Mueve el mapa a mano.</button></div>`; }
 }
 function viewZones() {
-  $app.innerHTML = `<h2>¿Dónde quieres recibir propietarios?</h2>
+  $app.innerHTML = `<h1 class="h2">¿Dónde quieres recibir propietarios?</h1>
     <p class="lead" style="font-size:16px;margin-bottom:14px">Toca tu barrio o pueblo, o dibuja tu zona en el mapa como en un portal. Puedes elegir varias.</p>
     <div class="zgrid">
       <div>
-        <div class="tray" aria-live="polite"><h3 id="zcount">Tus zonas</h3><div id="zlist"></div></div>
+        <div class="tray"><h3 id="zcount">Tus zonas</h3><div id="zlist"></div></div>
         <div class="tabs" role="tablist" aria-label="Cómo elegir tu zona"><button type="button" role="tab" id="tab-list" aria-selected="${st.tab !== "map"}" aria-controls="pane-list">Barrios y pueblos</button><button type="button" role="tab" id="tab-map" aria-selected="${st.tab === "map"}" aria-controls="pane-map">Dibujar en el mapa</button></div>
         <section class="pane-list" id="pane-list" role="tabpanel" aria-labelledby="tab-list" style="display:${st.tab === "map" ? "none" : "block"}">
           <label class="sr-only" for="zfilter">Busca tu barrio</label><input id="zfilter" class="filter" type="search" placeholder="Busca tu barrio o pueblo" autocomplete="off">
@@ -341,6 +351,7 @@ function viewZones() {
   document.getElementById("zfilter").oninput = chips;
   const showTab = (t) => { st.tab = t; save(); document.getElementById("pane-list").style.display = t === "map" ? "none" : "block"; document.getElementById("pane-map").style.display = t === "map" ? "block" : "none"; document.getElementById("tab-list").setAttribute("aria-selected", t !== "map"); document.getElementById("tab-map").setAttribute("aria-selected", t === "map"); if (t === "map") startMap(); };
   document.getElementById("tab-list").onclick = () => showTab("list"); document.getElementById("tab-map").onclick = () => showTab("map");
+  document.querySelector(".tabs").addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { const t = st.tab === "map" ? "list" : "map"; showTab(t); document.getElementById("tab-" + t).focus(); } });
   renderTray(); chips();
   st.zones.forEach((zn) => { if (mem.zoneOk[zn] === undefined) lookup({ zone: zn }).then((r) => { mem.zoneOk[zn] = r.error ? "unsure" : !!r.name; renderTray(); }); });
   if (st.tab === "map" || matchMedia("(min-width:1000px)").matches) startMap();
@@ -350,7 +361,7 @@ function startMap() {
   ensureLeaflet().then(() => {
     if (map || !document.getElementById("map")) return;
     map = L.map("map", { zoomControl: false, attributionControl: false, zoomAnimation: false, markerZoomAnimation: false }).setView([41.6488, -0.8891], 12);
-    L.control.zoom({ position: "bottomright" }).addTo(map); L.control.attribution({ prefix: false }).addAttribution("© OpenStreetMap").addTo(map);
+    L.control.zoom({ position: "bottomright", zoomInTitle: "Acercar", zoomOutTitle: "Alejar" }).addTo(map); L.control.attribution({ prefix: false }).addAttribution("© OpenStreetMap").addTo(map);
     L.tileLayer(TILE, { maxZoom: 19 }).addTo(map); layer = L.featureGroup().addTo(map);
     L.drawLocal.draw.handlers.polygon.tooltip = { start: "Toca el mapa para marcar las esquinas", cont: "Toca para añadir otra esquina", end: "Toca la primera esquina para cerrar" };
     drawer = new L.Draw.Polygon(map, { allowIntersection: false, showArea: false, shapeOptions: { color: "#A44A31", weight: 3, fillOpacity: 0.2 } });
@@ -372,14 +383,14 @@ function formatPhone(v) { return digitsOf(v).replace(/(\d{3})(\d{0,3})(\d{0,3})/
 const PHONE_OK = (d) => /^[67]\d{8}$/.test(d), PHONE_MSG = "Escribe un móvil español de 9 cifras que empiece por 6 o 7, por ejemplo 611 000 222.";
 function viewData() {
   const names = [...st.areas.map((a) => a.name), ...st.zones];
-  $app.innerHTML = `<div class="datacard" style="max-width:560px;margin:0 auto"><h2>Casi listo</h2><p class="lead" style="font-size:16px">Dinos quién eres y activamos tus ofertas.</p>
+  $app.innerHTML = `<div class="datacard" style="max-width:560px;margin:0 auto"><h1 class="h2">Casi listo</h1><p class="lead" style="font-size:16px">Dinos quién eres y activamos tus ofertas.</p>
     <div class="card" style="margin-bottom:14px"><div class="sum" aria-label="Tus zonas">${names.map((n) => `<span class="pill">${esc(n)}</span>`).join("")}</div><button class="linkbtn" id="chg" type="button">Cambiar zonas</button></div>
     <form id="f" class="card" novalidate>
-      <label class="field"><span>Tu nombre</span><input id="name" name="name" type="text" autocomplete="name" enterkeyhint="next" placeholder="Nombre y apellidos" value="${esc(st.name)}"><div class="ferr" id="err-name" role="alert"></div></label>
-      <label class="field"><span>Tu móvil <em>(te escribimos por WhatsApp)</em></span><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" placeholder="600 123 456" value="${esc(formatPhone(st.phone))}"><div class="ferr" id="err-phone" role="alert"></div></label>
-      <label class="field"><span>Inmobiliaria <em>(opcional)</em></span><input id="agency" name="agency" type="text" autocomplete="organization" enterkeyhint="done" placeholder="Si trabajas por tu cuenta, déjalo en blanco" value="${esc(st.agency)}"></label>
+      <div class="field"><label for="name"><span>Tu nombre</span></label><input id="name" name="name" type="text" autocomplete="name" enterkeyhint="next" placeholder="Nombre y apellidos" value="${esc(st.name)}" aria-describedby="err-name"><div class="ferr" id="err-name" role="alert"></div></div>
+      <div class="field"><label for="phone"><span>Tu móvil <em>(te escribimos por WhatsApp)</em></span></label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" placeholder="600 123 456" value="${esc(formatPhone(st.phone))}" aria-describedby="err-phone"><div class="ferr" id="err-phone" role="alert"></div></div>
+      <div class="field"><label for="agency"><span>Inmobiliaria <em>(opcional)</em></span></label><input id="agency" name="agency" type="text" autocomplete="organization" enterkeyhint="done" placeholder="Si trabajas por tu cuenta, déjalo en blanco" value="${esc(st.agency)}"></div>
       <div class="price">${PRICE_LINE}</div>
-      <label class="terms"><input type="checkbox" id="acc" ${st.accept ? "checked" : ""}><span>Acepto los <a href="/terminos" target="_blank" rel="noopener">términos</a> y la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>. Los datos del propietario son solo para contactarle sobre su venta.</span></label><div class="ferr" id="err-acc" role="alert"></div>
+      <label class="terms"><input type="checkbox" id="acc" aria-describedby="err-acc" ${st.accept ? "checked" : ""}><span>Acepto los <a href="/terminos" target="_blank" rel="noopener">términos</a> y la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>. Los datos del propietario son solo para contactarle sobre su venta.</span></label><div class="ferr" id="err-acc" role="alert"></div>
       <div class="err" id="err" role="alert"></div>
     </form></div>`;
   footer(true, mem.busy ? "Activando tus ofertas…" : "Activar mis ofertas", mem.busy, "Puedes darte de baja cuando quieras con un WhatsApp.");
@@ -410,7 +421,7 @@ async function submit() {
     mem.busy = false;
     if (!j) { render(); setErr("Algo ha fallado por nuestra parte. Tus datos siguen aquí: inténtalo otra vez" + (CONTACT ? " o escríbenos a " + CONTACT : "") + "."); return; }
     if (!j.ok) { render(); setErr(j.error || "No he podido guardar tu alta. Inténtalo otra vez."); return; }
-    mem.done = j; render(); window.scrollTo(0, 0);
+    mem.done = j; render(); window.scrollTo(0, 0); focusHeading();
   } catch (e) { mem.busy = false; render(); setErr(e && e.name === "AbortError" ? "Está tardando más de lo normal. Tus datos siguen aquí: inténtalo otra vez." : "No hay conexión. Tus datos siguen aquí: inténtalo otra vez."); }
   finally { clearTimeout(timer); }
 }
@@ -435,7 +446,7 @@ function viewDone() {
 }
 
 function render() {
-  header(); $foot.parentElement.style.display = ""; document.body.dataset.step = mem.done ? "done" : st.step;
+  header(); $foot.parentElement.style.display = ""; document.body.dataset.step = mem.done ? "done" : st.step; document.title = TITLES[mem.done ? 3 : st.step] + " · {{ brand }}";
   if (mem.done) viewDone(); else if (st.step === 0) viewIntro(); else if (st.step === 1) viewZones(); else viewData();
   if (!mem.done) save();
 }
