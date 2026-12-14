@@ -91,9 +91,15 @@ def sync_pool_locations(s) -> list[dict]:
         if is_buyer(a) and a.status == "live":
             for z in (a.settings or {}).get("zones") or []:
                 seen.setdefault(int(z["id"]), {"id": int(z["id"]), "name": str(z.get("name") or "")})
+    from . import pilot  # the random national pilot adds today's places (only while it is armed and inside its dates)
+
     locs = list(seen.values())
+    known = {l["id"] for l in locs}
+    nat = [l for l in pilot.todays_locations(s, pool) if l["id"] not in known]
+    locs += nat
     pr = dict((pool.settings or {}).get("prospecting") or {})
-    pr.update({"locations": locs, "location_id": locs[0]["id"] if locs else None, "zone_name": ", ".join(l["name"] for l in locs)[:200]})
+    pr.update({"locations": locs, "location_id": locs[0]["id"] if locs else None, "zone_name": ", ".join(l["name"] for l in locs)[:200],
+               "daily_cap": int(pilot.cfg(pool)["daily_cap"]) if pilot.is_active(pool) else None})
     pool.settings = {**(pool.settings or {}), "prospecting": pr}
     return locs
 
@@ -167,7 +173,7 @@ def approve_buyer(s, account_id: int) -> bool:
 # ---------------------------------------------------------------- templates (once, on the shared WABA)
 
 def shared_templates() -> list:
-    return [T.managed_cold(LANG, cold_privacy_url()), *T.MANAGED_NUDGES]
+    return [T.managed_cold(LANG, cold_privacy_url()), *T.MANAGED_NUDGES, T.MANAGED_WAITING]
 
 
 _TPL_CACHE: dict = {"at": 0.0, "status": {}}
@@ -362,6 +368,7 @@ def dispatch_offers(s, lead: Lead) -> dict:
     log_event(s, "lead_qualified", pool.id, lead.id, buyers=len(buyers))
     if lead.is_test:
         return {"offered": 0, "test": True}
+    jobs.schedule(s, "owner_waiting", utcnow() + timedelta(hours=WAITING_NOTICE_HOURS), lead_id=lead.id, account_id=pool.id, dedupe_key=f"owner_waiting:{lead.id}")
     if not buyers:
         lead.status = "no_buyer"
         alert_ops(s, pool, T.OPS_NEEDS_HELP, [brand(), "lead sin agente", lead.phone, f"Nadie tiene la zona {lead.zone or place}"])
@@ -373,6 +380,39 @@ def dispatch_offers(s, lead: Lead) -> dict:
     jobs.schedule(s, "offer_expire", utcnow() + timedelta(hours=int(get_settings().managed_offer_hours)), lead_id=lead.id, account_id=pool.id,
                   dedupe_key=f"offer_expire:{lead.id}")
     return {"offered": n}
+
+
+WAITING_NOTICE_HOURS = 48  # the owner was told "24 to 48 hours": after that, a polite message (and you are told)
+
+
+@jobs.handler("owner_waiting")
+def job_owner_waiting(s, job):
+    """48 h after the owner said yes: still no agent -> one polite message to the owner and an alert to the operator. Never twice, never to a sold lead."""
+    from .guards import next_allowed_time
+
+    lead = s.get(Lead, job.lead_id)
+    if lead is None or lead.status not in ("no_buyer", "qualified", "unsold") or lead.do_not_contact or lead.human_owned or (lead.facts or {}).get("_waiting_notice"):
+        return
+    pool = s.get(Account, lead.account_id)
+    if not template_ready(T.MANAGED_WAITING.name):
+        log_event(s, "owner_waiting_skipped", pool.id, lead.id, reason="template_not_approved")
+        return
+    ok, why = can_contact_followup(pool, lead)
+    if why == "outside_hours":
+        job.status = "pending"
+        job.run_at = next_allowed_time(pool, utcnow(), cold=True)
+        return
+    name = first_name(tidy_name(lead.name)) or L.text("greeting_fallback", LANG)
+    if ok and send_to_lead(s, pool, lead, kind="followup", template=T.MANAGED_WAITING, values=[name]):
+        lead.facts = {**(lead.facts or {}), "_waiting_notice": True}  # code-only: once
+        log_event(s, "owner_waiting_notice", pool.id, lead.id)
+    alert_ops(s, pool, T.OPS_NEEDS_HELP, [brand(), "lead sin agente 48 h", lead.phone, f"Nadie cogió el lead de {_zone_text(lead.zone)}: ver /admin/nobuyer"])
+
+
+def can_contact_followup(pool: Account, lead: Lead) -> tuple[bool, str]:
+    from .guards import can_contact
+
+    return can_contact(pool, lead, kind="followup")
 
 
 def send_offer(s, buyer: Account, lead: Lead) -> bool:

@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     managed_promo_leads: int = 0  # a new agent's first leads cost the pilot price...
     managed_promo_price_eur: int = 30  # ...then the zone's own rate (settings["zone_prices"] of the pool), else managed_lead_price_eur
     managed_auto_approve: bool = False  # False: a new agent from /alta waits for the operator's OK before receiving any lead
+    pilot_meta_rate_eur: float = 0.0585  # estimated Meta cost of one delivered marketing template in Spain (national pilot spend cap)
+    pilot_casafari_lead_rate_eur: float = 0.20  # estimated CASAFARI cost per lead found (the PRD range was 0.08 to 0.27)
+    pilot_optout_max_rate: float = 0.05  # the pilot stops itself above this share of opt-outs ...
+    pilot_optout_window: int = 50  # ... among the last this many contacted owners ...
+    pilot_optout_min_sample: int = 20  # ... once at least this many have been contacted
     managed_offer_hours: int = 24  # a lead nobody accepts in this time is reported to the operator
     default_flow: str = "b"  # "b" = new agents start in the short Sparrow-managed sign-up (/alta, the core flow); "a" = the agent's own number (chat onboarding)
     run_worker_in_web: bool = True  # one web app runs both the web server and the job worker

@@ -23,6 +23,7 @@ OWNER = "+34600777001"
 @pytest.fixture(autouse=True)
 def env(monkeypatch):
     monkeypatch.setenv("PROSPECTING_ENABLED", "true")
+    monkeypatch.setenv("MANAGED_ENABLED", "true")
     monkeypatch.setenv("OPS_WHATSAPP", "699 000 111")
     monkeypatch.setenv("MANAGED_BRAND_NAME", "Casa Directa")
     monkeypatch.setenv("ADMIN_PASSWORD", "pw")
@@ -140,7 +141,7 @@ def test_the_shared_number_is_subscribed_to_our_webhook_with_the_template_button
 
 def test_the_shared_templates_are_submitted_to_the_shared_number():
     rows = managed.submit_shared_templates()
-    assert [r["name"] for r in rows] == ["cold_managed_v1", "managed_nudge_2_v1", "managed_nudge_3_v2"] and all(r["ok"] for r in rows)
+    assert [r["name"] for r in rows] == ["cold_managed_v1", "managed_nudge_2_v1", "managed_nudge_3_v2", "managed_waiting_v1"] and all(r["ok"] for r in rows)
 
 
 # ---------------------------------------------------------------- qualified owners are offered to the agents of the zone
@@ -450,7 +451,7 @@ def test_offers_survive_a_failed_final_reply_and_are_not_sent_twice(clock, monke
     clock.advance(seconds=300)
     run_jobs()
     assert len(offers_of(laura)) == 1  # sent once, not on every retry
-    assert any("busco al agente" in m["text"] for m in sent(OWNER))  # and the owner still got an answer
+    assert any("agente de tu zona te contactará" in m["text"] for m in sent(OWNER))  # and the owner still got an answer
 
 
 def test_the_sale_survives_a_failed_confirmation_and_the_operator_gets_the_details(clock):

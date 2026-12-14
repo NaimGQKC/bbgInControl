@@ -1534,7 +1534,7 @@ def run_ai_turn(s, account: Account, lead: Lead) -> str:
             state["submitted"] = managed.dispatch_offers(s, lead)
             state["booked"] = True  # same rule as a booked meeting: the offers are out, a retry of this turn must never send them again
             s.commit()
-            return {"ok": True, "note": "Dile que buscas al agente de su zona y que le contactará en esos horarios. No des nombres ni plazos."}
+            return {"ok": True, "note": "Dile que un agente de su zona le contactará en las próximas 24 a 48 horas. No des nombres ni otros plazos."}
         if name == "send_guide" and is_pool(account):
             which, done = args.get("which"), list((lead.facts or {}).get("_guides") or [])
             if which not in GUIDES:
@@ -1623,7 +1623,7 @@ def run_ai_turn(s, account: Account, lead: Lead) -> str:
                            agent=first_name(tidy_name(account.agent_name)) or L.text("your_agent", lg),
                            when=L.short_when(to_local(m.start, account.timezone), lg))
     if not reply and state.get("submitted") is not None:  # handed over to the agents but the model said nothing: our own words, never a handoff
-        reply = "Perfecto: busco al agente de tu zona y te contactará en los horarios que me has dado."
+        reply = "Perfecto: un agente de tu zona te contactará en las próximas 24 a 48 horas."
     if not reply:
         do_handoff(s, account, lead, L.text("why_no_reply", L.lead_lang(account)))
         return "empty_handoff"
