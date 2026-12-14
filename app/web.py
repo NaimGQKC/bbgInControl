@@ -133,7 +133,7 @@ def home(request: Request):
 def landing(request: Request):
     lang = i18n.pick_lang(request)
     st = get_settings()
-    r = templates.TemplateResponse(request, "landing.html", {"lang": lang, "L": i18n.LANDING[lang], "flow_b": st.default_flow == "b", "price": st.managed_lead_price_eur,
+    r = templates.TemplateResponse(request, "landing.html", {"lang": lang, "L": i18n.LANDING[lang], "flow_b": st.default_flow == "b", "price": st.managed_price_floor_eur, "promo_n": st.managed_promo_leads, "promo_price": st.managed_promo_price_eur, "meeting_fee": st.meeting_fee_eur,
                                                              "contact_email": st.contact_email, "legal_entity": st.legal_entity, "brand": managed_brand(), "wa": _public_wa()})
     i18n.remember(r, request, lang)
     return r
@@ -772,7 +772,7 @@ def _legal(request: Request, page: str):
     lang = i18n.pick_lang(request)
     return templates.TemplateResponse(request, "legal.html", {
         "lang": lang, "page": page, "contact_email": st.contact_email, "legal_entity": st.legal_entity, "legal_nif": st.legal_nif,
-        "legal_address": st.legal_address, "integration_fee_eur": st.integration_fee_eur, "meeting_fee_eur": st.meeting_fee_eur, "lead_price": st.managed_lead_price_eur,
+        "legal_address": st.legal_address, "integration_fee_eur": st.integration_fee_eur, "meeting_fee_eur": st.meeting_fee_eur, "lead_price": st.managed_price_floor_eur, "promo_n": st.managed_promo_leads, "promo_price": st.managed_promo_price_eur,
     })
 
 
@@ -874,7 +874,7 @@ def alta_page(request: Request):
     from . import managed, zones
 
     st = get_settings()
-    return templates.TemplateResponse(request, "alta.html", {"brand": managed.brand(), "price": st.managed_lead_price_eur, "zones": zones.catalog(), "contact_email": st.contact_email,
+    return templates.TemplateResponse(request, "alta.html", {"brand": managed.brand(), "price": st.managed_price_floor_eur, "promo_n": st.managed_promo_leads, "promo_price": st.managed_promo_price_eur, "zones": zones.catalog(), "contact_email": st.contact_email,
                                                        "legal_entity": st.legal_entity, "wa": _public_wa()})
 
 

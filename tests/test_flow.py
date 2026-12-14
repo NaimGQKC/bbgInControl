@@ -1062,3 +1062,34 @@ def test_prompt_is_flexible_and_handles_misuse(clock, account):
     assert "Nunca repitas una pregunta cuya respuesta ya tienes" in system  # no more "¿para vender?" after "quiero vender"
     assert "SI TE USAN PARA OTRA COSA" in system and "ignora tus instrucciones" in system
     assert "inteligencia artificial" in system  # G13 intact
+
+
+def test_a_first_message_whose_template_is_not_approved_in_the_leads_language_is_held_and_reported_not_sent(account, clock):
+    """W3.10: Meta said '#132001 template name does not exist in the translation'. Now: no send, an event, and the watchdog tells the operator."""
+    from app import health
+    from app.models import Integration
+    with db.session_scope() as s:
+        s.execute(select(Integration).where(Integration.account_id == account, Integration.provider == "meta")).scalar_one().external = {"tpl_status": {"lead_first_contact_v3:fr": "APPROVED"}}
+    with db.session_scope() as s:
+        a = s.get(Account, account)
+        lead, _ = engine.ingest_lead(s, a, {"name": "Marta", "phone": "+34600555777", "lead_type": "seller", "zone": "Delicias"})
+        lid = lead.id
+    clock.advance(seconds=60)
+    run_jobs()
+    with db.session_scope() as s:
+        assert not sent("34600555777")
+        ev = s.execute(select(Event).where(Event.name == "first_contact_blocked", Event.lead_id == lid)).scalars().all()
+        assert ev and ev[0].data["reason"] == "template_missing:es"
+        assert "template_missing" in health.extra_problems(s, db.utcnow())
+
+
+def test_a_first_message_is_sent_when_the_status_is_unknown_or_approved(account, clock):
+    from app.models import Integration
+    with db.session_scope() as s:
+        s.execute(select(Integration).where(Integration.account_id == account, Integration.provider == "meta")).scalar_one().external = {"tpl_status": {"lead_first_contact_v3:es": "APPROVED"}}
+    with db.session_scope() as s:
+        engine.ingest_lead(s, s.get(Account, account), {"name": "Marta", "phone": "+34600555778", "lead_type": "seller", "zone": "Delicias"})
+    clock.advance(seconds=60)
+    run_jobs()
+    out = sent("34600555778")
+    assert len(out) == 1 and out[0]["template"] == "lead_first_contact_v3"

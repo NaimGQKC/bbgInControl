@@ -77,7 +77,7 @@ def locations_for(cfg: dict) -> list[dict]:
             continue
         if lid not in seen:
             seen.add(lid)
-            out.append({"id": lid, "name": str(x.get("name") or "")})
+            out.append({"id": lid, "name": str(x.get("name") or ""), **({"national": True, "province": x.get("province"), "stratum": x.get("stratum")} if x.get("national") else {})})
     if not out and cfg.get("location_id"):
         out.append({"id": int(cfg["location_id"]), "name": str(cfg.get("zone_name") or "")})
     return out[:max(1, int(cfg.get("max_locations") or MAX_LOCATIONS))]  # the agency account of flow B searches the zones of all its agents
@@ -293,6 +293,12 @@ def why_not(account: Account, cfg: dict) -> str | None:
         return "buyer_only"  # flow B agents only receive leads; the agency (pool) account does the searching for all of them
     if not get_settings().prospecting_enabled:
         return "kill_switch"
+    if (account.settings or {}).get("pool"):  # the shared number: nothing is searched (so nothing is queued) until it works and Meta approved the first message
+        mg = _managed()
+        if not mg.ready():
+            return "managed_not_ready"
+        if not mg.template_ready(mg.T.MANAGED_COLD_NAME):
+            return "template_pending"
     if get_settings().casafari_mode != "live" and get_settings().whatsapp_mode == "live":
         return "fake_source_with_live_whatsapp"  # fixture numbers must never get real WhatsApps
     if not cfg.get("enabled"):
@@ -563,7 +569,9 @@ def run_for_account(s, account: Account, *, client=None) -> dict:
                     continue
                 data = to_lead(item, cfg, today, loc["name"])
                 src = data.pop("_source")
-                if (account.settings or {}).get("pool") and not _managed().wanted_by_anyone(s, loc["id"], src.get("lat"), src.get("lon")):
+                if loc.get("national"):
+                    src["area"], src["stratum"] = loc.get("province"), loc.get("stratum")  # the random pilot: no agent needs to want the place
+                elif (account.settings or {}).get("pool") and not _managed().wanted_by_anyone(s, loc["id"], src.get("lat"), src.get("lon")):
                     counts["skipped"]["outside_agent_zones"] += 1  # inside the searched place but outside every area an agent drew
                     continue
                 src["place_id"] = loc["id"]  # the place we searched: flow B offers the lead to the agents who chose it
@@ -695,6 +703,9 @@ def job_prospect_scan(s, job):
     if get_settings().prospecting_enabled:
         from . import quality  # fresh Meta quality rating of each agent's number, so the auto-pause sees it
         quality.refresh_prospecting_accounts(s, enabled_accounts(s))
+    from . import pilot
+
+    pilot.daily_refresh(s)  # the national pilot's own stop rules, and today's places
     schedule_prospecting(s)
 
 

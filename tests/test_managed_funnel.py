@@ -255,3 +255,23 @@ def test_the_first_answer_introduces_the_assistant_because_the_first_message_no_
     run_jobs()
     reply = [m for m in sent(OWNER) if m["type"] == "text"][0]["text"]
     assert "asistente" in reply.lower() and "Casa Directa" in reply  # G13: who writes, said once, in our first answer
+
+
+def test_a_polite_no_gets_good_luck_and_the_viewings_kit_once_and_never_a_third_message(clock):
+    lid = first_message(clock)
+    before = len(sent(OWNER))
+    say(pool_id(), "No gracias", "n1")
+    out = sent(OWNER)[before:]
+    assert len(out) == 2 and "mucho ánimo" in out[0]["text"] and "Para llevar tú las visitas" in out[1]["text"]  # one answer: good luck + the kit
+    clock.advance(days=5)
+    run_jobs()
+    assert len(sent(OWNER)) == before + 2  # nothing else: no follow-ups, no chase, after a no
+    say(pool_id(), "No gracias", "n2")  # a second no ends it: the owner is blocked and nothing more is sent
+    assert len(sent(OWNER)) <= before + 3
+    with db.session_scope() as s:
+        lead = s.get(Lead, lid)
+        assert lead.do_not_contact and lead.facts["_guides"] == ["kit"]
+    say(pool_id(), "hola otra vez", "n3")
+    clock.advance(seconds=120)
+    run_jobs()
+    assert len(sent(OWNER)) <= before + 3  # still nothing after the end

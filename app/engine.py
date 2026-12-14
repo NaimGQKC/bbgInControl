@@ -305,14 +305,30 @@ def _at_local(account: Account, base_utc: datetime, days: int, hhmm: str = "10:0
     return next_allowed_time(account, to_utc_naive(datetime.combine(d, parse_hm(hhmm), tzinfo=tz)))
 
 
-def first_contact_template(s, account: Account) -> T.Template:
-    """The newest first message Meta has approved for this agent in their language (v3), else the previous one (v2).
-    A template that Meta has not approved yet must never be sent (it would fail with 'template does not exist')."""
+def _meta_tpl_status(s, account: Account) -> dict:
     integ = s.execute(select(Integration).where(Integration.account_id == account.id, Integration.provider == "meta")).scalar_one_or_none()
-    st = ((integ.external or {}).get("tpl_status") or {}) if integ else {}
-    if st.get(f"{T.LEAD_FIRST_CONTACT_V3.name}:{L.lead_lang(account)}") == "APPROVED":
-        return T.LEAD_FIRST_CONTACT_V3
+    return ((integ.external or {}).get("tpl_status") or {}) if integ else {}
+
+
+def first_contact_template(s, account: Account) -> T.Template:
+    """The newest standard first message Meta has approved for this agent in their language (v3, else v2). When statuses are unknown the old default (v2)
+    stays: a template that does not exist in the language is caught by `standard_template_missing` before anything is sent."""
+    st, lang = _meta_tpl_status(s, account), L.lead_lang(account)
+    for tpl in (T.LEAD_FIRST_CONTACT_V3, T.LEAD_FIRST_CONTACT):
+        if st.get(f"{tpl.name}:{lang}") == "APPROVED":
+            return tpl
     return T.LEAD_FIRST_CONTACT
+
+
+def standard_template_missing(s, account: Account, tpl: T.Template) -> str | None:
+    """The language code when we KNOW Meta does not have this standard template approved in the lead's language (sending it fails with #132001
+    'template name does not exist in the translation'), else None. Unknown statuses (new or fake accounts) are not a reason to block."""
+    if tpl.name not in (T.LEAD_FIRST_CONTACT_V3.name, T.LEAD_FIRST_CONTACT.name):
+        return None  # the agent's own warm text keeps its own status
+    st, lang = _meta_tpl_status(s, account), L.lead_lang(account)
+    if not st:
+        return None
+    return None if st.get(f"{tpl.name}:{lang}") == "APPROVED" else lang
 
 
 def warm_cfg(account: Account) -> dict:
@@ -472,6 +488,10 @@ def job_first_contact(s, job):
         _cold_first_contact(s, account, lead)
         return
     tpl, values = warm_first_message(s, account, lead)
+    missing = standard_template_missing(s, account, tpl)
+    if missing:  # never a silent failure: the lead waits, the event is counted and the watchdog tells the operator
+        log_event(s, "first_contact_blocked", account.id, lead.id, reason=f"template_missing:{missing}", template=tpl.name)
+        return
     if send_to_lead(s, account, lead, kind="first", template=tpl, values=values):
         lead.status = "contacted"
         lead.introduced = L.has_intro(tpl.render(values, L.lead_lang(account)), L.lead_lang(account))  # v3 does not say it: the AI's first reply does (G13)
@@ -714,8 +734,9 @@ def job_reminder(s, job):
 
 @jobs.handler("meeting_check")
 def job_meeting_check(s, job):
-    """Billing proof, read from the agent's own Google Calendar: a meeting we booked counts when its event is still there after
-    the meeting time. Deleted before then = cancelled (not billable). Moved later = checked again after the new time."""
+    """Reads the agent's own Google Calendar after the meeting time. If the event is gone the meeting is marked 'cancelled' (shown on /admin/billing as
+    information). It does NOT change what the agent owes: the agent pays when the meeting is SCHEDULED, even if the event is deleted or moved later
+    (founder decision, 26 Nov 2026). Moved later = checked again after the new time."""
     account, lead = _load(s, job)
     meeting = s.execute(select(Meeting).where(Meeting.lead_id == lead.id)).scalar_one_or_none()
     if not meeting or meeting.status != "booked":
@@ -802,6 +823,37 @@ def job_watchdog(s, job):
     log_event(s, "watchdog_alert", None, None, signature=signature)
     if account is not None:
         alert_ops(s, account, T.OPS_NEEDS_HELP, ["Sparrow watchdog", "producción", "-", detail[:150]])
+
+
+RETENTION_DAYS = 30
+
+
+@jobs.handler("retention")
+def job_retention(s, job):
+    """Daily: webhook payloads and finished jobs older than 30 days are deleted (webhook_events had grown to 134 MB, 10 thousand rows). Pending jobs,
+    leads, messages and the events that bill or measure the funnel are never touched. In chunks, so no long lock."""
+    from sqlalchemy import delete
+
+    nxt = utcnow() + timedelta(days=1)
+    jobs.schedule(s, "retention", nxt, dedupe_key=f"retention:{nxt:%Y-%m-%d}")
+    cutoff = utcnow() - timedelta(days=RETENTION_DAYS)
+    from .models import WebhookEvent
+
+    deleted = {"webhook_events": 0, "jobs": 0, "webhook_history": 0}
+    for model, col, extra, key in ((WebhookEvent, WebhookEvent.received_at, None, "webhook_events"),
+                                   (Job, Job.created_at, Job.status.in_(("done", "failed", "cancelled")), "jobs"),
+                                   (Event, Event.at, Event.name == "webhook_history", "webhook_history")):
+        while True:
+            q = select(model.id).where(col < cutoff)
+            if extra is not None:
+                q = q.where(extra)
+            ids = list(s.execute(q.limit(2000)).scalars())
+            if not ids:
+                break
+            s.execute(delete(model).where(model.id.in_(ids)))
+            deleted[key] += len(ids)
+            s.flush()
+    log_event(s, "retention_run", None, None, **deleted)
 
 
 @jobs.handler("google_check")
@@ -1154,6 +1206,9 @@ def cold_soft_no(s, account: Account, lead: Lead) -> str:
     who = agent_first(account, lang)
     pitch = " ".join(str(prospecting_cfg(account).get("success_pitch") or "").split())
     text = f"{L.text('cold_soft_no_ack', lang)} {pitch or L.text('cold_door_open', lang, agent_first=who)}"
+    kit = is_pool(account) and "kit" not in list(facts.get("_guides") or [])
+    if kit:  # Flow B (founder, 14 Dec): the polite goodbye earns trust: good luck + a useful kit for running their own viewings, once
+        text = "Entendido, ¡mucho ánimo con la venta! Por si te sirve, te dejo unos consejos para llevar las visitas."
     if not lead.introduced:  # G13
         text = L.text("intro_phrase", lang, agent_first=who) + text
     lead.status = "not_interested"
@@ -1162,6 +1217,9 @@ def cold_soft_no(s, account: Account, lead: Lead) -> str:
     try:
         if send_to_lead(s, account, lead, kind="ai_reply", text=text):
             lead.introduced = True
+            if kit and send_to_lead(s, account, lead, kind="ai_reply", text=KIT_TEXT):
+                lead.facts = {**(lead.facts or {}), "_guides": list((lead.facts or {}).get("_guides") or []) + ["kit"]}
+                log_event(s, "guide_sent", account.id, lead.id, which="kit", via="soft_no")
     except WhatsAppError:
         pass
     return "soft_no_pitch"
@@ -1476,7 +1534,7 @@ def run_ai_turn(s, account: Account, lead: Lead) -> str:
             state["submitted"] = managed.dispatch_offers(s, lead)
             state["booked"] = True  # same rule as a booked meeting: the offers are out, a retry of this turn must never send them again
             s.commit()
-            return {"ok": True, "note": "Dile que buscas al agente de su zona y que le contactará en esos horarios. No des nombres ni plazos."}
+            return {"ok": True, "note": "Dile que un agente de su zona le contactará en las próximas 24 a 48 horas. No des nombres ni otros plazos."}
         if name == "send_guide" and is_pool(account):
             which, done = args.get("which"), list((lead.facts or {}).get("_guides") or [])
             if which not in GUIDES:
@@ -1565,7 +1623,7 @@ def run_ai_turn(s, account: Account, lead: Lead) -> str:
                            agent=first_name(tidy_name(account.agent_name)) or L.text("your_agent", lg),
                            when=L.short_when(to_local(m.start, account.timezone), lg))
     if not reply and state.get("submitted") is not None:  # handed over to the agents but the model said nothing: our own words, never a handoff
-        reply = "Perfecto: busco al agente de tu zona y te contactará en los horarios que me has dado."
+        reply = "Perfecto: un agente de tu zona te contactará en las próximas 24 a 48 horas."
     if not reply:
         do_handoff(s, account, lead, L.text("why_no_reply", L.lead_lang(account)))
         return "empty_handoff"

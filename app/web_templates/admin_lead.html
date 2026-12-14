@@ -34,6 +34,7 @@
           <button class="btn secondary" name="action" value="resume_ai">Reanudar IA</button>
           <button class="btn secondary" name="action" value="handoff">Handoff</button>
           <button class="btn secondary" name="action" value="do_not_contact">No contactar</button>
+          {% if lead.status == "sold" or meeting %}<button class="btn secondary" name="action" value="held_yes">Reunión hecha: sí</button><button class="btn secondary" name="action" value="held_no">Reunión hecha: no</button>{% endif %}
         </form>
       </div>
       <div class="card"><h2>Eventos</h2><table>{% for e in events %}<tr><td class="small">{{ e.at.strftime('%d/%m %H:%M:%S') }}</td><td class="small">{{ e.name }} {{ e.data if e.data else '' }}</td></tr>{% endfor %}</table></div>

@@ -111,8 +111,27 @@ def prospecting_not_run(s, now: datetime) -> dict:
     return {"prospecting_not_run": "sin búsqueda hoy: cuentas " + ", ".join(late)} if late else {}
 
 
+def template_missing(s, now: datetime) -> dict:
+    """First messages that did not go out because the template is not approved in the lead's language (silent before: it showed up as a failed job)."""
+    n = 0
+    langs: set[str] = set()
+    for d in s.execute(select(Event.data).where(Event.name == "first_contact_blocked", Event.at > now - timedelta(hours=24))).scalars():
+        r = str((d or {}).get("reason") or "")
+        if r.startswith("template_missing:"):
+            n += 1
+            langs.add(r.split(":", 1)[1])
+    return {"template_missing": f"{n} primer(os) mensaje(s) parados: falta la plantilla aprobada en {', '.join(sorted(langs))}"} if n else {}
+
+
+def legal_identity_missing(s, now: datetime) -> dict:
+    st = get_settings()
+    if not st.base_url.startswith("https://"):
+        return {}  # development and tests: nothing public to identify
+    return {} if (st.legal_entity and st.legal_nif and st.legal_address) else {"legal_identity_missing": "faltan LEGAL_ENTITY / LEGAL_NIF / LEGAL_ADDRESS en Railway (identificación obligatoria en los términos)"}
+
+
 def extra_problems(s, now: datetime) -> dict:
     out: dict[str, str] = {}
-    for check in (autolink, stuck_at_whatsapp, prospecting_not_run):
+    for check in (autolink, stuck_at_whatsapp, prospecting_not_run, template_missing, legal_identity_missing):
         out.update(check(s, now))
     return out

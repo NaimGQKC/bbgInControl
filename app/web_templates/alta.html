@@ -146,7 +146,7 @@
 <div class="sr-only" role="status" aria-live="polite" id="live"></div>
 <template id="tpl-offer">{{ offer() }}</template>
 <script>
-const PRICE = {{ price }}, CONTACT = {{ contact_email|tojson }}, WA = {{ wa|tojson }}, BRAND = {{ brand|tojson }};
+const PRICE = {{ price }}, PROMO = {{ promo_price }}, PROMO_N = {{ promo_n }}, CONTACT = {{ contact_email|tojson }}, WA = {{ wa|tojson }}, BRAND = {{ brand|tojson }};
 const CATALOG = {{ zones | tojson }};
 const KEY = "sparrow-alta-v2";
 const blank = () => ({ step: 0, name: "", agency: "", phone: "", zones: [], areas: [], accept: false, ctx: null, tab: "list" });
@@ -164,7 +164,7 @@ const ICON = {
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   tick: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
 };
-const PRICE_LINE = `<b>${PRICE} € (IVA incluido) por cada propietario que aceptes.</b> Sin cuotas ni permanencia. Hoy no pagas nada y no te pedimos tarjeta.`;
+const PRICE_LINE = `<b>Tus ${PROMO_N} primeros propietarios: ${PROMO} € cada uno (IVA incluido).</b> Después, desde ${PRICE} € según el valor de la vivienda; lo ves en cada oferta, antes de aceptar. Sin cuotas ni permanencia. Hoy no pagas nada y no te pedimos tarjeta.`;
 let map = null, layer = null, drawer = null, drawing = false, leafletReady = null;
 
 // ---------------------------------------------------------------- navigation: every step has its own history entry; the sign-up survives reload and the Back button
@@ -196,14 +196,14 @@ function viewIntro() {
     <div class="a-head">
       <h1>Propietarios que quieren vender, en tu zona</h1>
       <p class="lead">Una IA habla con ellos por WhatsApp. Tú recibes solo a los que quieren una valoración, con sus horarios, y pagas únicamente los que aceptes.</p>
-      <p class="pricechip">${PRICE} € (IVA incluido) solo por cada propietario que aceptes · sin tarjeta</p>
+      <p class="pricechip">Tus ${PROMO_N} primeros: ${PROMO} € · después desde ${PRICE} € · sin tarjeta</p>
       <div class="a-cta"><button class="go" id="next2" type="button" style="min-width:280px">Elegir mi zona</button></div>
     </div>
     <div class="a-offer">${document.getElementById("tpl-offer").innerHTML}</div>
     <ul class="perks a-perks">
       <li><span class="ico" aria-hidden="true">${ICON.pin}</span><div><b>Eliges tu zona</b><span class="t">Un barrio, un pueblo o el área que dibujes en el mapa.</span></div></li>
       <li><span class="ico" aria-hidden="true">${ICON.chat}</span><div><b>Nosotros hacemos la primera conversación</b><span class="t">La IA contacta, pregunta y acuerda horarios. Siempre dice que es una IA.</span></div></li>
-      <li><span class="ico" aria-hidden="true">${ICON.euro}</span><div><b>${PRICE} € (IVA incluido) solo si aceptas</b><span class="t">Sin cuotas, sin permanencia y sin tarjeta.</span></div></li>
+      <li><span class="ico" aria-hidden="true">${ICON.euro}</span><div><b>Tus ${PROMO_N} primeros: ${PROMO} € (IVA incluido), solo si aceptas</b><span class="t">Sin cuotas, sin permanencia y sin tarjeta.</span></div></li>
     </ul>
     <div class="card who a-who"><span class="avatar" aria-hidden="true">${ICON.user}</span>
       <p><b>${esc(BRAND)}</b> es un servicio de Zaragoza.<br><span class="muted">¿Dudas antes de empezar?</span></p>
@@ -253,6 +253,7 @@ async function addArea(poly) {
     const [lat, lon] = centre(a.polygon);
     const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=16&accept-language=es&lat=${lat}&lon=${lon}`);
     const j = await r.json(); const h = hintsOf(j.address); a.hints = h.hints; a.province = h.province; if (a.name === "Mi zona") a.name = (h.hints[0] || "Mi zona");
+    const c0 = centre(a.polygon), cx = st.ctx; if (cx && cx.label && cx.bb && c0[0] >= cx.bb[0] && c0[0] <= cx.bb[1] && c0[1] >= cx.bb[2] && c0[1] <= cx.bb[3]) a.name = cx.label;  // drawn inside the place the agent just searched: it keeps that name
   } catch (e) { /* the hints of the last search are used below */ }
   if (!a.hints.length && st.ctx) { a.hints = st.ctx.hints; a.province = st.ctx.province; }
   const same = st.areas.filter((x) => x !== a && norm(x.name) === norm(a.name)).length; if (same) a.name += " " + (same + 1);
@@ -320,7 +321,7 @@ async function search() {
     const j = await r.json();
     if (!j.length) { box.innerHTML = `<div class="results"><button type="button" disabled>No encuentro «${esc(q)}». Prueba con el nombre de un barrio o pueblo.</button></div>`; return; }
     box.innerHTML = `<div class="results">${j.map((x, i) => `<button type="button" data-i="${i}">${esc(x.name || x.display_name.split(",")[0])}<small>${esc(x.display_name.split(",").slice(1, 4).join(","))}</small></button>`).join("")}</div>`;
-    box.querySelectorAll("[data-i]").forEach((b) => b.onclick = () => { const x = j[+b.dataset.i], bb = x.boundingbox.map(Number); map.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 16 }); st.ctx = hintsOf(x.address); if (!st.ctx.hints.length) st.ctx.hints = [x.name]; box.innerHTML = ""; });
+    box.querySelectorAll("[data-i]").forEach((b) => b.onclick = () => { const x = j[+b.dataset.i], bb = x.boundingbox.map(Number); map.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 16 }); st.ctx = hintsOf(x.address); if (!st.ctx.hints.length) st.ctx.hints = [x.name]; st.ctx.label = x.name || x.display_name.split(",")[0]; st.ctx.bb = bb; box.innerHTML = ""; });
   } catch (e) { box.innerHTML = `<div class="results"><button type="button" disabled>No he podido buscar ahora. Mueve el mapa a mano.</button></div>`; }
 }
 function viewZones() {

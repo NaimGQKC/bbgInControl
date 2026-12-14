@@ -3,7 +3,7 @@
 {% block body %}
 <div class="wrap">
   <h1>Sparrow · Ops</h1>
-  <p class="small"><a href="/admin/billing">Facturación</a> · <a href="/admin/prospecting">Prospecting</a> · <a href="/admin/meta_scan">Meta: ¿quién está conectado?</a> · <a href="/admin/sim">🧪 Simulador (probar tú mismo)</a> · <a href="/admin/cleanup">Limpiar cuentas</a> · <a href="/admin/managed">Sparrow gestiona (flujo B)</a></p>
+  <p class="small"><a href="/admin/billing">Facturación</a> · <a href="/admin/pilot">Piloto nacional</a> · <a href="/admin/nobuyer">Leads sin agente</a> · <a href="/admin/prospecting">Prospecting</a> · <a href="/admin/meta_scan">Meta: ¿quién está conectado?</a> · <a href="/admin/sim">🧪 Simulador (probar tú mismo)</a> · <a href="/admin/cleanup">Limpiar cuentas</a> · <a href="/admin/managed">Sparrow gestiona (flujo B)</a></p>
   {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
 
   <div class="card">
@@ -53,6 +53,7 @@
       <tr><td class="small muted">{{ e.at.strftime('%d/%m %H:%M:%S') }}</td><td class="small">{{ e.name }}</td><td class="small">{{ e.account_id or '—' }}</td><td class="small">{{ e.data }}</td></tr>
     {% else %}<tr><td colspan="4" class="muted">Ninguno</td></tr>{% endfor %}
     </table>
+    {% if history_n %}<p class="small muted">Más {{ history_n }} avisos de historial (webhook_history) en las últimas 24 h, ocultos: son sincronizaciones de chats antiguos.</p>{% endif %}
   </div>
 
   <div class="card">

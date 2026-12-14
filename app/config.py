@@ -17,9 +17,9 @@ class Settings(BaseSettings):
     contact_email: str = ""  # shown on the privacy / data deletion pages
     public_whatsapp: str = ""  # Sparrow's public WhatsApp number (digits with country code, e.g. 34600123456): contact links and the downloadable contact card
     # Shown on the legal pages (a Spanish provider must publish them). Override with LEGAL_ENTITY / LEGAL_NIF / LEGAL_ADDRESS.
-    legal_entity: str = "Alejandro Naim Monge Rouchdi (autónomo)"
-    legal_nif: str = "73160865G"
-    legal_address: str = "Maria Zambrano 21, Zaragoza (España)"
+    legal_entity: str = ""  # set LEGAL_ENTITY in Railway (never in the repo)
+    legal_nif: str = ""  # LEGAL_NIF
+    legal_address: str = ""  # LEGAL_ADDRESS
     assistant_name: str = "Lucía"  # the named (and openly AI) guide agents talk to during onboarding
     ops_whatsapp: str = ""  # your own mobile: gets a WhatsApp when an agent presses "necesito ayuda"
     # Fernet key used to encrypt per-agent tokens in the DB (python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())")
@@ -51,10 +51,18 @@ class Settings(BaseSettings):
     managed_wa_token: str = ""
     managed_waba_id: str = ""
     managed_brand_name: str = "Sparrow AI"  # the name owners see: an AI-native agency that works with local agents (set the real one in Railway)
-    managed_lead_price_eur: int = 30  # what an agent pays for a lead they accept (per-agent override: settings["lead_price"])
+    managed_lead_price_eur: int = 50  # the default price when a lead has no asking price (per-agent override: settings["lead_price"])
+    managed_price_rate: float = 0.0017  # price per accepted lead = this share of the asking price (0.17%) ...
+    managed_price_floor_eur: int = 50  # ... never below this ...
+    managed_price_round_eur: int = 10  # ... rounded to the nearest multiple of this (founder PRD, 14 Dec 2026). No cap.
     managed_promo_leads: int = 5  # a new agent's first leads cost the pilot price...
     managed_promo_price_eur: int = 30  # ...then the zone's own rate (settings["zone_prices"] of the pool), else managed_lead_price_eur
     managed_auto_approve: bool = False  # False: a new agent from /alta waits for the operator's OK before receiving any lead
+    pilot_meta_rate_eur: float = 0.0585  # estimated Meta cost of one delivered marketing template in Spain (national pilot spend cap)
+    pilot_casafari_lead_rate_eur: float = 0.20  # estimated CASAFARI cost per lead found (the PRD range was 0.08 to 0.27)
+    pilot_optout_max_rate: float = 0.05  # the pilot stops itself above this share of opt-outs ...
+    pilot_optout_window: int = 50  # ... among the last this many contacted owners ...
+    pilot_optout_min_sample: int = 20  # ... once at least this many have been contacted
     managed_offer_hours: int = 24  # a lead nobody accepts in this time is reported to the operator
     default_flow: str = "b"  # "b" = new agents start in the short Sparrow-managed sign-up (/alta, the core flow); "a" = the agent's own number (chat onboarding)
     run_worker_in_web: bool = True  # one web app runs both the web server and the job worker

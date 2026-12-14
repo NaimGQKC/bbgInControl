@@ -254,6 +254,15 @@ MANAGED_NUDGE_3 = Template(
     buttons=("Sí, envíamela",),
 )
 MANAGED_NUDGES = (MANAGED_NUDGE_2, MANAGED_NUDGE_3)
+# 48 h after an owner said yes and nobody took the lead: the 24 h window is closed, so this needs a template (status update on their own request).
+MANAGED_WAITING = Template(
+    name="managed_waiting_v1",
+    category="UTILITY",
+    body=("Hola {{1}}, seguimos buscando un agente de tu zona para tu valoración y todavía no hay ninguno disponible. "
+          "En cuanto lo haya, te escribirá. Si prefieres que no te escribamos más, responde BAJA."),
+    params=("lead_name",),
+    example=("Marta",),
+)
 
 # To you (the operator), not to agents: always Spanish
 OPS_NEEDS_HELP = Template(

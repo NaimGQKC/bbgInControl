@@ -57,15 +57,17 @@ def dashboard(request: Request, msg: str = "", all: int = 0):
         if sandbox_ids and not all:
             leads_q = select(Lead).where(Lead.account_id.notin_(sandbox_ids)).order_by(Lead.updated_at.desc()).limit(50)
             counts_q = select(Event.name, func.count()).where(Event.account_id.is_(None) | Event.account_id.notin_(sandbox_ids)).group_by(Event.name)
+        counts_q = counts_q.where(Event.lead_id.is_(None) | Event.lead_id.notin_(select(Lead.id).where(Lead.is_test.is_(True))))  # test leads are not in the funnel
         leads = s.execute(leads_q).scalars().all()
         counts = Counter(dict(s.execute(counts_q).all()))
-        meetings = s.execute(select(Meeting).order_by(Meeting.start.desc()).limit(20)).scalars().all()
-        meta_notices = s.execute(select(Event).where(Event.name.like("webhook_%")).order_by(Event.id.desc()).limit(25)).scalars().all()
+        meetings = s.execute(select(Meeting).where(Meeting.is_test.is_(False)).order_by(Meeting.start.desc()).limit(20)).scalars().all()
+        meta_notices = s.execute(select(Event).where(Event.name.like("webhook_%"), Event.name != "webhook_history").order_by(Event.id.desc()).limit(25)).scalars().all()
+        history_n = s.execute(select(func.count()).select_from(Event).where(Event.name == "webhook_history", Event.at > utcnow() - timedelta(hours=24))).scalar_one()
         failed_jobs = s.execute(select(Job).where(Job.status == "failed").order_by(Job.id.desc()).limit(10)).scalars().all()
         help_requests = s.execute(select(Event).where(Event.name == "onboarding_help_requested").order_by(Event.id.desc()).limit(10)).scalars().all()
         return jinja.TemplateResponse(request, "admin_dashboard.html", {
             "accounts": accounts, "leads": leads, "funnel": [(n, counts.get(n, 0)) for n in FUNNEL], "hidden": len(every) - len(accounts), "show_all": bool(all),
-            "meetings": meetings, "meta_notices": meta_notices, "failed_jobs": failed_jobs, "help_requests": help_requests, "msg": msg, "base_url": get_settings().base_url,
+            "meetings": meetings, "meta_notices": meta_notices, "history_n": history_n, "failed_jobs": failed_jobs, "help_requests": help_requests, "msg": msg, "base_url": get_settings().base_url,
         })
 
 
@@ -391,6 +393,10 @@ def lead_action(lead_id: int, action: str = Form(...)):
             jobmod.cancel(s, lead.id, ["ai_turn", "followup", "first_contact", "mark_no_reply", "reminder"])
             log_event(s, "opted_out", acc.id, lead.id, source="admin")
             return _back(url, "Marcado como no contactar")
+        if action in ("held_yes", "held_no"):  # did the valuation meeting really happen? (the agent tells you; no schema change: a code-only key on the lead)
+            lead.facts = {**(lead.facts or {}), "_meeting_held": "yes" if action == "held_yes" else "no"}
+            log_event(s, "meeting_held", acc.id, lead.id, value="yes" if action == "held_yes" else "no")
+            return _back(url, "Marcada: la reunión " + ("se hizo" if action == "held_yes" else "NO se hizo"))
         return _back(url)
 
 
@@ -450,7 +456,12 @@ def billing_page(month: str = ""):
                 amount = sum(int((x.data or {}).get("price") or 0) for x in sold)
                 lead_total += amount
                 lead_rows.append(f"<tr><td><a href='/admin/accounts/{acc.id}'>{e(acc.agent_name or str(acc.id))}</a></td><td><b>{len(sold)}</b></td><td><b>{amount} €</b></td></tr>")
-    leads_html = (f"<h2>Leads aceptados por agentes (flujo B)</h2><p>Cada lead que un agente acepta se cobra al precio con el que lo aceptó.</p>"
+    with session_scope() as s3:  # of the leads sold this month: how many ended in a real meeting? (marked by hand on the lead page)
+        sold_ids = [x.lead_id for x in s3.execute(select(Event).where(Event.name == "lead_sold", Event.at >= first, Event.at < last)).scalars()]
+        marks = [((s3.get(Lead, i).facts or {}).get("_meeting_held") or "") for i in sold_ids if s3.get(Lead, i) is not None]
+    held_line = (f"<p>De {len(marks)} leads vendidos, reunión realizada: <b>{marks.count('yes')} sí</b>, {marks.count('no')} no, {marks.count('') } sin marcar "
+                 f"(se marca en la ficha de cada lead).</p>") if marks else ""
+    leads_html = (f"<h2>Leads aceptados por agentes (flujo B)</h2><p>Cada lead que un agente acepta se cobra al precio con el que lo aceptó.</p>{held_line}"
                   f"<table border='1' cellpadding='6' cellspacing='0'><tr><th>Agente</th><th>Leads aceptados</th><th>Importe</th></tr>"
                   f"{''.join(lead_rows) or '<tr><td colspan=3>Ninguno este mes</td></tr>'}</table><p><b>Total leads: {lead_total} €</b></p>")
     head = "<tr><th>Agente</th><th>Reservadas (se cobran)</th><th>Evento borrado por el agente</th><th>Revisar: el lead pidió cancelar/cambiar</th><th>Importe</th></tr>"
@@ -849,3 +860,196 @@ def sim_reply(lead_id: int, text: str = Form(...)):
         lead, acc = _sim_lead(s, lead_id)
         result = handle_inbound(s, acc, lead.phone, {"id": f"sim.{secrets.token_hex(8)}", "type": "text", "text": text})
         return JSONResponse({"result": result})
+
+
+# ---------------------------------------------------------------- the random national pilot (W5) and the leads nobody wanted (W5.5)
+
+def _pilot_page_html(msg: str = "") -> str:
+    from . import managed, pilot
+
+    e = html.escape
+    st = get_settings()
+    with session_scope() as s:
+        pool = pilot.pool_account(s)
+        if pool is None:
+            return "<!doctype html><meta charset='utf-8'><p><a href='/admin'>← Ops</a></p><h1>Piloto nacional</h1><p>Todavía no existe la cuenta del flujo B (se crea con el primer agente o al abrir /admin/managed).</p>"
+        c = pilot.cfg(pool)
+        start, end = pilot.window(pool)
+        n = pilot.stats(s, pool)
+        out, total = pilot.rolling_optout(s, pool)
+        state = ("🟢 ARMADO" if pilot.is_active(pool) else "🔴 PARADO" + (f" ({e(c['paused_reason'])})" if c["paused_reason"] else "") if c["armed"] or c["paused_reason"] else "⚪ SIN ARMAR")
+        plan = pilot.planned_places(pool) if (pool.settings or {}).get("pilot", {}).get("order") else []
+        drawn = bool((pool.settings or {}).get("pilot", {}).get("order"))
+        ready = managed.ready()
+        tpl_ok = managed.template_ready(managed.T.MANAGED_COLD_NAME) if ready else False
+        area_rows = "".join(f"<tr><td>{e(a)}</td><td>{e(v['stratum'])}</td><td>{v['found']}</td><td>{v['contacted']}</td><td>{v['replied']}</td><td>{v['opted_out']}</td><td>{v['yes']}</td></tr>"
+                            for a, v in sorted(n["areas"].items(), key=lambda kv: -kv[1]["found"]))
+        chk = (pool.settings or {}).get("pilot", {}).get("last_check")
+        check_html = (f"<p>Última prueba de zonas ({e(chk['at'])}): <b>CASAFARI conoce {chk['found']} de {chk['total']} lugares</b> de los 3 primeros días."
+                      + (f" No encontrados: {e(', '.join(chk['missing'])[:600])}." if chk["missing"] else "") + "</p>") if chk else "<p>Zonas aún sin probar contra CASAFARI: pulsa «Probar zonas» (no envía nada) antes de armar.</p>"
+        sample_rows = "".join(f"<li>{e(a)} ({e(b)}) · {e(k)}</li>" for a, b, k in plan)
+    pct = lambda x: "—" if x is None else f"{x * 100:.1f} %"
+    eur = lambda x: "—" if x is None else f"{x:.2f} €"
+    return f"""<!doctype html><meta charset='utf-8'><title>Piloto nacional · Sparrow Ops</title>
+<p><a href='/admin'>← Ops</a> · <a href='/admin/nobuyer'>Leads sin agente</a></p><h1>Piloto nacional aleatorio</h1>
+{f"<p><b>{e(msg)}</b></p>" if msg else ""}
+<p>Estado: <b>{state}</b> · Del {start} al {end} · tope {c['daily_cap']} contactos al día · tope de gasto {c['spend_cap_eur']:.0f} € · semilla: {c['seed'] or '—'}</p>
+<p>Requisitos: muestra sorteada {'✅' if drawn else '❌'} · número compartido {'✅' if ready else '❌ (MANAGED_*)'} · plantilla del primer mensaje aprobada {'✅' if tpl_ok else '❌'} · PROSPECTING_ENABLED {'✅' if st.prospecting_enabled else '❌'}</p>
+<form method='post' action='/admin/pilot/draw' style='display:inline'>Semilla (vacío = al azar): <input name='seed' size='10'> Inicio: <input name='start' value='{e(str(c['start']))}' size='10'> Días: <input name='days' value='{c['days']}' size='3'>
+ Contactos/día: <input name='daily_cap' value='{c['daily_cap']}' size='4'> Gasto máx. €: <input name='spend_cap' value='{c['spend_cap_eur']:.0f}' size='5'> Lugares/día: <input name='places_per_day' value='{c['places_per_day']}' size='3'>
+ <button>Sortear muestra</button></form>
+<form method='post' action='/admin/pilot/check' style='display:inline'><button>Probar zonas</button></form>
+<form method='post' action='/admin/pilot/arm' style='display:inline' onsubmit="return confirm('Esto empieza a escribir a propietarios reales de toda España. ¿Armar el piloto?')"><button>ARMAR</button></form>
+<form method='post' action='/admin/pilot/kill' style='display:inline' onsubmit="return confirm('¿Parar el piloto y cancelar todos los envíos pendientes?')"><button style='background:#b0302a;color:#fff'>PARAR YA</button></form>
+{check_html}<h2>Prueba real a tu móvil (antes de armar nada)</h2>
+<p>Así lo verá un propietario (con datos de ejemplo):</p><pre style='white-space:pre-wrap;background:#fff;border:1px solid #ccc;padding:10px;max-width:520px'>{e(first_message_preview())}</pre>
+<form method='post' action='/admin/pilot/test_send' onsubmit="return confirm('Esto envía UN WhatsApp real desde el número compartido al móvil que escribas. ¿Seguro?')">Tu móvil: <input name='phone' placeholder='6xx xxx xxx' size='14'> <button>Enviar prueba</button></form>
+<h2>Hoy ({_pilot_today_label()})</h2><ul>{sample_rows or '<li>Aún no hay muestra</li>'}</ul>
+<h2>Números (reales; el gasto es una estimación)</h2>
+<table border='1' cellpadding='6' cellspacing='0'><tr><th>Encontrados</th><th>Contactados</th><th>Contestan</th><th>Bajas</th><th>Dicen que sí</th><th>Sin agente</th><th>Vendidos</th></tr>
+<tr><td>{n['found']}</td><td>{n['contacted']}</td><td>{n['replied']}</td><td>{n['opted_out']}</td><td>{n['yes']}</td><td>{n['no_buyer']}</td><td>{n['sold']}</td></tr></table>
+<table border='1' cellpadding='6' cellspacing='0' style='margin-top:8px'><tr><th>Gasto estimado</th><th>Coste por contacto</th><th>Coste por respuesta</th><th>Tasa de respuesta</th><th>Tasa de bajas</th><th>Bajas (últimos {st.pilot_optout_window})</th></tr>
+<tr><td><b>{eur(n['spend'])}</b> de {c['spend_cap_eur']:.0f} €</td><td>{eur(n['cost_per_contact'])}</td><td>{eur(n['cost_per_reply'])}</td><td>{pct(n['reply_rate'])}</td><td>{pct(n['optout_rate'])}</td><td>{out} de {total} (para si &gt; {st.pilot_optout_max_rate * 100:.0f} %)</td></tr></table>
+<p class='small'>Gasto = plantillas entregadas × {st.pilot_meta_rate_eur} € (Meta) + leads encontrados × {st.pilot_casafari_lead_rate_eur} € (CASAFARI). Los dos precios son ajustes (PILOT_META_RATE_EUR, PILOT_CASAFARI_LEAD_RATE_EUR).</p>
+<h2>Por zona</h2><table border='1' cellpadding='6' cellspacing='0'><tr><th>Zona</th><th>Tipo</th><th>Encontrados</th><th>Contactados</th><th>Contestan</th><th>Bajas</th><th>Sí</th></tr>{area_rows or '<tr><td colspan=7>Sin datos todavía</td></tr>'}</table>"""
+
+
+def first_message_preview() -> str:
+    from . import managed
+    from .engine import cold_privacy_url
+
+    tpl = T.managed_cold(managed.LANG, cold_privacy_url())
+    return tpl.render(list(tpl.example), managed.LANG)
+
+
+@router.post("/pilot/test_send")
+def pilot_test_send(phone: str = Form(...)):
+    """ONE real first message from the shared number to a number the operator types (their own). Not a lead, not counted, only when the number works."""
+    from . import managed
+    from .engine import cold_privacy_url, managed_wa
+
+    to = normalize_phone(phone)
+    if not to:
+        return _back("/admin/pilot", "Ese móvil no es válido")
+    if not managed.ready():
+        return _back("/admin/pilot", "El número compartido no está configurado en Railway (MANAGED_*)")
+    if not managed.template_ready(T.MANAGED_COLD_NAME):
+        return _back("/admin/pilot", "Meta todavía no ha aprobado cold_managed_v1")
+    tpl = T.managed_cold(managed.LANG, cold_privacy_url())
+    try:
+        managed_wa().send_template(to, tpl, list(tpl.example), language=managed.LANG)
+    except WhatsAppError as e:
+        return _back("/admin/pilot", f"No se pudo enviar: {str(e)[:150]}")
+    with session_scope() as s:
+        log_event(s, "pilot_test_send", None, None, to_last4=to[-4:])
+    return _back("/admin/pilot", "Prueba enviada: mira tu WhatsApp")
+
+
+def _pilot_today_label() -> str:
+    return f"{utcnow():%d/%m/%Y}"
+
+
+@router.get("/pilot", response_class=HTMLResponse)
+def pilot_page(msg: str = ""):
+    return HTMLResponse(_pilot_page_html(msg))
+
+
+@router.post("/pilot/draw")
+def pilot_draw(seed: str = Form(""), start: str = Form(""), days: str = Form(""), daily_cap: str = Form(""), spend_cap: str = Form(""), places_per_day: str = Form("")):
+    from . import pilot
+
+    with session_scope() as s:
+        from . import managed
+
+        pool = managed.ensure_pool(s)
+        try:
+            r = pilot.draw(s, pool, seed=seed.strip() or None, start=start.strip() or None, days=days.strip() or None, daily_cap=daily_cap.strip() or None,
+                           spend_cap=spend_cap.strip() or None, places_per_day=places_per_day.strip() or None)
+        except ValueError:
+            return _back("/admin/pilot", "Datos no válidos: revisa la fecha y los números")
+    return _back("/admin/pilot", f"Muestra sorteada con la semilla {r['seed']} ({r['places']} lugares). Sigue SIN armar.")
+
+
+@router.post("/pilot/check")
+def pilot_check():
+    from . import managed, pilot
+
+    with session_scope() as s:
+        pool = managed.ensure_pool(s)
+        if not (pool.settings or {}).get("pilot", {}).get("order"):
+            return _back("/admin/pilot", "Primero hay que sortear la muestra")
+        r = pilot.check_sample(s, pool)
+    return _back("/admin/pilot", f"CASAFARI conoce {r['found']} de {r['total']} lugares de los 3 primeros días. No se ha enviado nada.")
+
+
+@router.post("/pilot/arm")
+def pilot_arm():
+    from . import managed, pilot
+
+    with session_scope() as s:
+        ok, why = pilot.arm(s, managed.ensure_pool(s))
+    return _back("/admin/pilot", why)
+
+
+@router.post("/pilot/kill")
+def pilot_kill():
+    from . import pilot
+
+    with session_scope() as s:
+        pool = pilot.pool_account(s)
+        if pool is not None:
+            pilot.kill(s, pool)
+    return _back("/admin/pilot", "Piloto parado: envíos pendientes cancelados.")
+
+
+def _nobuyer_rows(s) -> list[dict]:
+    from . import managed
+
+    rows = []
+    for lead in s.execute(select(Lead).where(Lead.status == "no_buyer", Lead.is_test.is_(False)).order_by(Lead.updated_at.desc())).scalars():
+        src = (lead.facts or {}).get("_source") or {}
+        asking = float(lead.price) if lead.price else None
+        price = managed.formula_price(asking) or int(get_settings().managed_lead_price_eur)
+        rows.append({"id": lead.id, "zone": managed._zone_text(lead.zone), "area": src.get("area") or "", "type": lead.property_type or "vivienda", "asking": asking, "price": price,
+                     "price_20": int(round(price * 0.8 / 10.0) * 10), "date": lead.updated_at.strftime("%Y-%m-%d")})
+    return rows
+
+
+def teaser_text(r: dict) -> str:
+    """An ANONYMISED email draft for agents (never the owner's name or phone). Only a draft: the operator approves and sends it by hand."""
+    asking = f" a {r['asking']:,.0f} €".replace(",", ".") if r["asking"] else ""
+    base = get_settings().base_url.rstrip("/")
+    return (f"Asunto: Un propietario quiere vender en {r['zone']}\n\n"
+            f"Hola,\n\nHemos hablado con un propietario en {r['zone']} que quiere una valoración de su {r['type']}{asking}, y todavía no tiene agente asignado.\n"
+            f"Si te das de alta en Sparrow AI para esa zona, te lo ofrecemos antes que a nadie. Precio por este propietario: {r['price']} € (IVA incluido); "
+            f"con el alta esta semana, un 20 % menos: {r['price_20']} €.\n\nAlta (2 minutos, sin tarjeta): {base}/alta\n\nUn saludo")
+
+
+@router.get("/nobuyer", response_class=HTMLResponse)
+def nobuyer_page():
+    e = html.escape
+    with session_scope() as s:
+        rows = _nobuyer_rows(s)
+    body = "".join(f"<tr><td>{r['date']}</td><td>{e(r['zone'])}</td><td>{e(r['type'])}</td><td>{('%.0f €' % r['asking']) if r['asking'] else '—'}</td><td>{r['price']} €</td>"
+                   f"<td><details><summary>Borrador</summary><textarea rows='11' cols='70' readonly>{e(teaser_text(r))}</textarea></details></td></tr>" for r in rows)
+    return HTMLResponse(f"<!doctype html><meta charset='utf-8'><title>Leads sin agente · Sparrow Ops</title><p><a href='/admin'>← Ops</a> · <a href='/admin/pilot'>Piloto</a> · <a href='/admin/nobuyer.csv'>Descargar CSV</a></p>"
+                        f"<h1>Propietarios que dijeron sí y no tienen agente</h1><p>No se muestra nombre ni teléfono. Los borradores son anónimos: los apruebas y los envías tú, nada sale solo.</p>"
+                        f"<table border='1' cellpadding='6' cellspacing='0'><tr><th>Fecha</th><th>Zona</th><th>Tipo</th><th>Precio anunciado</th><th>Precio para el agente</th><th>Correo</th></tr>"
+                        f"{body or '<tr><td colspan=6>Ninguno</td></tr>'}</table>")
+
+
+@router.get("/nobuyer.csv")
+def nobuyer_csv():
+    import csv
+    import io
+
+    from fastapi.responses import Response
+
+    with session_scope() as s:
+        rows = _nobuyer_rows(s)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["fecha", "zona", "area", "tipo", "precio_anunciado", "precio_para_agente", "precio_con_20_descuento"])
+    for r in rows:
+        w.writerow([r["date"], r["zone"], r["area"], r["type"], int(r["asking"]) if r["asking"] else "", r["price"], r["price_20"]])
+    return Response(buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=leads_sin_agente.csv"})
