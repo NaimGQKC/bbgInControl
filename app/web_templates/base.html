@@ -13,7 +13,7 @@
   @font-face { font-family:"Hanken Grotesk"; font-style:normal; font-weight:400 800; font-display:swap; src:url(/static/fonts/hanken-grotesk-latin.woff2) format("woff2"); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
   @font-face { font-family:"Hanken Grotesk"; font-style:normal; font-weight:400 800; font-display:swap; src:url(/static/fonts/hanken-grotesk-latin-ext.woff2) format("woff2"); unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
   :root {
-    --bg:#F6F2EA; --card:#FFFDF8; --ink:#1C2433; --muted:#566070; --line:#E4DCCD; --soft:#EFE9DD;
+    --bird:#403D32; --bg:#F6F2EA; --card:#FFFDF8; --ink:#1C2433; --muted:#566070; --line:#E4DCCD; --soft:#EFE9DD;
     --field:#8F8676; --accent:#A44A31; --accent-2:#8B3C25; --accent-ink:#fff; --tint:#F4E4DC; --ok:#2F7A4F; --ok-tint:#DDEFE3; --bad:#B0302A;
     --shadow:0 1px 2px rgba(28,36,51,.06), 0 8px 24px rgba(28,36,51,.07); --ring:0 0 0 3px rgba(164,74,49,.28);
     --glass:rgba(255,253,248,.93);
@@ -21,7 +21,7 @@
   }
   /* Dark mode is opt-in per page (data-auto-dark on <html>): the admin console keeps its light look. */
   @media (prefers-color-scheme: dark) {
-    html[data-auto-dark]:not([data-theme="light"]) { --bg:#15181D; --card:#1D2128; --field:#6D7480; --ink:#F2EFE9; --muted:#A3A9B5; --line:#2D323B; --soft:#242932; --accent:#EE9070; --accent-2:#F5A98E; --accent-ink:#1A0E09; --tint:#33241F; --ok:#6FCB95; --ok-tint:#1B3126; --bad:#FF8A80; --glass:rgba(21,24,29,.9); --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); --ring:0 0 0 3px rgba(238,144,112,.35); color-scheme:dark; }
+    html[data-auto-dark]:not([data-theme="light"]) { --bird:#E9E3D6; --bg:#15181D; --card:#1D2128; --field:#6D7480; --ink:#F2EFE9; --muted:#A3A9B5; --line:#2D323B; --soft:#242932; --accent:#EE9070; --accent-2:#F5A98E; --accent-ink:#1A0E09; --tint:#33241F; --ok:#6FCB95; --ok-tint:#1B3126; --bad:#FF8A80; --glass:rgba(21,24,29,.9); --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); --ring:0 0 0 3px rgba(238,144,112,.35); color-scheme:dark; }
   }
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; }
@@ -47,13 +47,12 @@
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .flash { background:#FFF4D6; border:1px solid #EBD9A1; padding:10px 12px; border-radius:10px; margin-bottom:16px; word-break:break-word; }
   code { background:var(--soft); padding:1px 5px; border-radius:6px; word-break:break-all; }
-  .brandmark { width:30px; height:30px; border-radius:9px; background:var(--accent); display:inline-grid; place-items:center; flex:none; }
-  .brandmark svg { width:20px; height:20px; fill:none; stroke:var(--accent-ink); stroke-width:2.7; stroke-linecap:round; stroke-linejoin:round; } .brandmark circle { fill:var(--accent-ink); stroke:none; }
+  .brandmark { width:31px; height:35px; display:inline-grid; place-items:center; flex:none; color:var(--bird); } .brandmark svg { width:100%; height:100%; fill:currentColor; }
   .lockup { display:inline-flex; align-items:center; gap:9px; font-weight:780; letter-spacing:-.02em; font-size:18px; color:var(--ink); text-decoration:none; }
   /* the offer an agent receives, drawn like the real WhatsApp message (used on /alta and /info) */
   .wa { border-radius:20px; overflow:hidden; border:1px solid var(--line); box-shadow:var(--shadow); background:#E9E1D3; max-width:440px; }
   .wa-head { display:flex; align-items:center; gap:10px; background:#0B6B5C; color:#fff; padding:10px 14px; font-weight:650; font-size:15.5px; } .wa-head small { display:block; font-weight:450; font-size:12px; opacity:.85; }
-  .wa-head .brandmark { width:34px; height:34px; border-radius:50%; background:#fff; } .wa-head .brandmark svg { stroke:#A44A31; width:21px; height:21px; } .wa-head .brandmark circle { fill:#A44A31; }
+  .wa-head .brandmark { width:34px; height:34px; border-radius:50%; background:#fff; color:#403D32; } .wa-head .brandmark svg { width:20px; height:22px; }
   .wa-body { padding:14px 12px 12px; background-image:radial-gradient(rgba(0,0,0,.05) 1px, transparent 1px); background-size:14px 14px; }
   .wa-msg { background:#fff; color:#111B21; border-radius:4px 14px 14px 14px; padding:9px 11px 7px; font-size:15px; line-height:1.4; box-shadow:0 1px 1px rgba(0,0,0,.13); max-width:94%; }
   .wa-msg .t { display:block; text-align:right; font-size:11.5px; color:#667781; margin-top:2px; }
