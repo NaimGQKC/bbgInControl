@@ -60,12 +60,13 @@ def dashboard(request: Request, msg: str = "", all: int = 0):
         leads = s.execute(leads_q).scalars().all()
         counts = Counter(dict(s.execute(counts_q).all()))
         meetings = s.execute(select(Meeting).order_by(Meeting.start.desc()).limit(20)).scalars().all()
-        meta_notices = s.execute(select(Event).where(Event.name.like("webhook_%")).order_by(Event.id.desc()).limit(25)).scalars().all()
+        meta_notices = s.execute(select(Event).where(Event.name.like("webhook_%"), Event.name != "webhook_history").order_by(Event.id.desc()).limit(25)).scalars().all()
+        history_n = s.execute(select(func.count()).select_from(Event).where(Event.name == "webhook_history", Event.at > utcnow() - timedelta(hours=24))).scalar_one()
         failed_jobs = s.execute(select(Job).where(Job.status == "failed").order_by(Job.id.desc()).limit(10)).scalars().all()
         help_requests = s.execute(select(Event).where(Event.name == "onboarding_help_requested").order_by(Event.id.desc()).limit(10)).scalars().all()
         return jinja.TemplateResponse(request, "admin_dashboard.html", {
             "accounts": accounts, "leads": leads, "funnel": [(n, counts.get(n, 0)) for n in FUNNEL], "hidden": len(every) - len(accounts), "show_all": bool(all),
-            "meetings": meetings, "meta_notices": meta_notices, "failed_jobs": failed_jobs, "help_requests": help_requests, "msg": msg, "base_url": get_settings().base_url,
+            "meetings": meetings, "meta_notices": meta_notices, "history_n": history_n, "failed_jobs": failed_jobs, "help_requests": help_requests, "msg": msg, "base_url": get_settings().base_url,
         })
 
 

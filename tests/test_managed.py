@@ -155,7 +155,7 @@ def test_a_qualified_owner_is_offered_only_to_the_agents_of_their_zone(clock):
     assert len(offers_of(laura)) == 1 and offers_of(actur_only) == []
     offer = [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v3"]
     assert len(offer) == 1 and offer[0]["from"] == "sparrow"
-    assert "30 €" in offer[0]["text"] and "Lo quiero" in offer[0]["text"] and "Marta" not in offer[0]["text"] and OWNER not in offer[0]["text"]  # no owner data before accepting
+    assert "260 €" in offer[0]["text"] and "Lo quiero" in offer[0]["text"] and "Marta" not in offer[0]["text"] and OWNER not in offer[0]["text"]  # no owner data before accepting
     assert sent(OWNER)[-1]["from"] == "managed" and "agente de tu zona" in sent(OWNER)[-1]["text"]
 
 
@@ -165,13 +165,14 @@ def test_the_first_agent_to_accept_gets_the_owner_pays_once_and_the_ai_steps_out
     r = agent_says(LAURA, "Lo quiero", "a1", offers_of(laura)[0])
     assert r == "accepted"
     detail = [m for m in sent(LAURA) if m["type"] == "text"][-1]["text"]
-    assert OWNER in detail and "Marta Gómez" in detail and "martes y jueves por la tarde" in detail and "30 €" in detail
+    assert OWNER in detail and "Marta Gómez" in detail and "martes y jueves por la tarde" in detail and "260 €" in detail
     assert "ListingUrl" not in detail and "example.test" not in detail  # CASAFARI listing data never reaches the agent
     with db.session_scope() as s:
         lead = s.get(Lead, lid)
         assert lead.status == "sold" and lead.human_owned
         sold = s.execute(select(Event).where(Event.name == "lead_sold")).scalars().all()
-        assert len(sold) == 1 and sold[0].account_id == laura and sold[0].data["price"] == 30
+        assert len(sold) == 1 and sold[0].account_id == laura and sold[0].data["price"] == 260
+        assert sold[0].data["source"] == "formula" and sold[0].data["accepted"] is True and sold[0].data["asking"] == 150901 and sold[0].data["rate"] == 0.0017 and sold[0].data["computed"] == 260  # the data for dynamic pricing later
     assert "Laura" in sent(OWNER)[-1]["text"] and "Remax Zaragoza" in sent(OWNER)[-1]["text"]  # the owner learns who will call
     assert agent_says(NAIM, "Lo quiero", "n1", offers_of(naim)[0]) == "late"  # second agent: already taken
     assert "ya lo ha cogido otro agente" in [m for m in sent(NAIM) if m["type"] == "text"][-1]["text"]
@@ -318,7 +319,7 @@ def test_a_bad_rating_on_the_shared_number_pauses_the_agency_search(clock):
 def test_the_sign_up_page_creates_an_agent_and_turns_zone_names_into_places():
     with TestClient(app) as c:
         page = c.get("/alta")
-        assert page.status_code == 200 and "Picarral" in page.text and "Casa Directa" in page.text and "const PRICE = 30, CONTACT = " in page.text and "/static/vendor/leaflet/leaflet.js" in page.text
+        assert page.status_code == 200 and "Picarral" in page.text and "Casa Directa" in page.text and "const PRICE = 50, CONTACT = " in page.text and "/static/vendor/leaflet/leaflet.js" in page.text
         ok = c.post("/api/alta", json={"name": "Diego Ruiz", "agency": "MundoCasa", "phone": "611 000 222", "zones": ["Picarral", "Actur", "Zona Inventada"], "accept": True})
         assert ok.json()["ok"] and ok.json()["zones"] == ["Picarral", "Actur"] and ok.json()["missing"] == ["Zona Inventada"] and ok.json()["pending"] is True
         assert c.post("/api/alta", json=["x"]).status_code == 400 and c.post("/api/alta", json={"zones": "Actur"}).status_code == 400  # not an object / not a list
@@ -526,3 +527,38 @@ def test_first_leads_cost_the_pilot_price_then_the_zone_rate_and_the_agent_pays_
     assert agent_says(LAURA, "Lo quiero", "a2", offers_of(laura)[-1]) == "accepted"
     with db.session_scope() as s:
         assert [e.data["price"] for e in s.execute(select(Event).where(Event.name == "lead_sold").order_by(Event.id)).scalars()] == [30, 55]
+
+
+@pytest.mark.parametrize("asking,expected", [(60000, 100), (100000, 170), (245000, 420), (400000, 680), (2000000, 3400), (20000, 50), (None, None), (0, None)])
+def test_the_price_is_017_percent_of_the_asking_price_floor_50_rounded_to_10_no_cap(asking, expected):
+    assert managed.formula_price(asking) == expected
+
+
+def test_a_listing_without_a_price_costs_the_default_price_and_the_operator_rates_and_agent_overrides_win(clock):
+    laura = buyer()
+    pull()
+    with db.session_scope() as s:
+        lead, agent = s.get(Lead, lead_by_phone()), s.get(Account, laura)
+        assert managed.price_breakdown(s, agent, lead)["source"] == "formula"
+        lead.price = None
+        bd = managed.price_breakdown(s, agent, lead)
+        assert bd["source"] == "default" and bd["price"] == 50 and bd["asking"] is None
+        lead.price = 400000
+        pool = s.get(Account, lead.account_id)
+        pool.settings = {**pool.settings, "zone_prices": {str(PICARRAL): 90}}
+        assert managed.price_breakdown(s, agent, lead)["price"] == 90  # the operator's rate for the zone
+        agent.settings = {**agent.settings, "lead_price": 120}
+        assert managed.price_breakdown(s, agent, lead)["price"] == 120 and managed.price_for(s, agent, lead) == 120  # the agent's own price wins
+
+
+def test_the_price_in_the_offer_is_the_price_billed_even_if_the_formula_changes_later(clock, monkeypatch):
+    laura = buyer()
+    lid = qualified_lead(clock)
+    offer = [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v3"][0]["text"]
+    assert "260 €" in offer
+    monkeypatch.setenv("MANAGED_PRICE_RATE", "0.01")
+    get_settings.cache_clear()
+    assert agent_says(LAURA, "Lo quiero", "p1", offers_of(laura)[0]) == "accepted"
+    with db.session_scope() as s:
+        sold = s.execute(select(Event).where(Event.name == "lead_sold")).scalars().one()
+        assert sold.data["price"] == 260

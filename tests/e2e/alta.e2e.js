@@ -8,7 +8,7 @@ const shot = (n) => cfg.shot.replace('.png', `-${n}.png`);
 async function stub(p) {
   await p.route('**/tile.openstreetmap.org/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
   await p.route('**/nominatim.openstreetmap.org/search**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-    { name: 'Picarral', display_name: 'Picarral, El Rabal, Zaragoza, Aragón, España', boundingbox: ['41.66', '41.69', '-0.89', '-0.85'], address: { suburb: 'Picarral', city_district: 'El Rabal', city: 'Zaragoza', county: 'Zaragoza' } }]) }));
+    { name: 'Delicias', display_name: 'Delicias, Zaragoza, Aragón, España', boundingbox: ['41.66', '41.69', '-0.89', '-0.85'], address: { suburb: 'Picarral', city_district: 'El Rabal', city: 'Zaragoza', county: 'Zaragoza' } }]) }));
   await p.route('**/nominatim.openstreetmap.org/reverse**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ address: { suburb: 'Picarral', city_district: 'El Rabal', city: 'Zaragoza', county: 'Zaragoza' } }) }));
 }
 const noScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
@@ -23,8 +23,8 @@ const noScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <=
     await p.goto(cfg.base + '/alta');
     const text = () => p.evaluate(() => document.body.innerText);
     const hasText = async (t) => (await text()).includes(t);
-    rec('alta: the first screen sells the offer, shows the WhatsApp offer preview, the price and a way to contact a person', (await hasText('Propietarios que quieren vender')) && (await hasText('Lo quiero')) && (await hasText('30 € (IVA incluido)')) && (await hasText('hola@sparrowai.eu')) && (await hasText('Escríbenos por WhatsApp')));
-    rec('alta: the offer preview is the real message (zone, price in the text, buttons), and the price is on the first screen', (await hasText('Precio: 30 € (IVA incluido)')) && (await hasText('Lo quiero')) && (await hasText('sin tarjeta')) && (await p.$eval('.pricechip', (e) => e.getBoundingClientRect().bottom < innerHeight)));
+    rec('alta: the first screen sells the offer, shows the WhatsApp offer preview, the price and a way to contact a person', (await hasText('Propietarios que quieren vender')) && (await hasText('Lo quiero')) && (await hasText('Desde 50 € (IVA incluido)')) && (await hasText('hola@sparrowai.eu')) && (await hasText('Escríbenos por WhatsApp')));
+    rec('alta: the offer preview is the real message (zone, price in the text, buttons), and the price is on the first screen', (await hasText('Precio: 310 € (IVA incluido)')) && (await hasText('Lo quiero')) && (await hasText('sin tarjeta')) && (await p.$eval('.pricechip', (e) => e.getBoundingClientRect().bottom < innerHeight)));
     rec('alta: the first screen has the main action above the fold and no sideways scroll', (await p.$eval('#next', (b) => { const r = b.getBoundingClientRect(); return r.bottom <= innerHeight && r.height >= 44; })) && (await noScroll(p)));
     rec('alta: the page has real landmarks (main, header, footer) and a skip link', !!(await p.$('main#app')) && !!(await p.$('header')) && !!(await p.$('footer')) && !!(await p.$('a.skip')));
     await p.screenshot({ path: shot(1) });
@@ -65,7 +65,7 @@ const noScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <=
     for (const [fx, fy] of [[0.3, 0.45], [0.7, 0.45], [0.7, 0.8], [0.3, 0.8]]) { await p.mouse.click(b2.x + b2.w * fx, b2.y + b2.h * fy); await p.waitForTimeout(120); }
     await p.click('#finish');
     await p.waitForSelector('.z input[data-name]'); await p.waitForSelector('.z .st.ok:has-text("Cubierta")');
-    rec('alta: the drawn zone is named after the neighbourhood and confirmed as covered', (await p.$eval('.z input[data-name]', (i) => i.value)) === 'Picarral' && !(await p.$eval('#next', (b) => b.disabled)));
+    rec('alta: the drawn zone is named after the place the agent searched (not after the map centre) and confirmed as covered', (await p.$eval('.z input[data-name]', (i) => i.value)) === 'Delicias' && !(await p.$eval('#next', (b) => b.disabled)));
     await p.fill('.z input[data-name]', 'Zona oficina'); await p.dispatchEvent('.z input[data-name]', 'change');
     const colour = await p.$eval('.z input[data-name]', (i) => getComputedStyle(i).color);
     rec('alta: zone names use the theme colour and the remove button is at least 44 px', colour !== 'rgb(0, 0, 0)' && (await p.$eval('.z .x', (b) => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))) >= 44, colour);

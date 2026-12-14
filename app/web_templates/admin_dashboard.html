@@ -53,6 +53,7 @@
       <tr><td class="small muted">{{ e.at.strftime('%d/%m %H:%M:%S') }}</td><td class="small">{{ e.name }}</td><td class="small">{{ e.account_id or '—' }}</td><td class="small">{{ e.data }}</td></tr>
     {% else %}<tr><td colspan="4" class="muted">Ninguno</td></tr>{% endfor %}
     </table>
+    {% if history_n %}<p class="small muted">Más {{ history_n }} avisos de historial (webhook_history) en las últimas 24 h, ocultos: son sincronizaciones de chats antiguos.</p>{% endif %}
   </div>
 
   <div class="card">

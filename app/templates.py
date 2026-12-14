@@ -218,7 +218,7 @@ LEAD_OFFER = Template(
     category="UTILITY",
     body="Hola {{1}}, tenemos un propietario en {{2}} ({{3}}) que quiere una valoración de su vivienda y ya ha dado sus horarios. Precio: {{4}} € (IVA incluido). Si lo quieres, pulsa «Lo quiero» y te paso sus datos.",
     params=("agent_first_name", "zone", "property", "price"),
-    example=("Laura", "Delicias", "piso, 185.000 €", "30"),
+    example=("Laura", "Delicias", "piso, 185.000 €", "310"),
     number="sparrow",
     buttons=("Lo quiero", "No, gracias"),
 )

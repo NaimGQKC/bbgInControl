@@ -21,7 +21,7 @@ EXPECTED = [
     "alta: chips have pressed state and the tray counts the zones",
     "alta: the search is off until the map has loaded, then works",
     "alta: drawing shows an instruction and a finish button, and the next button waits", "alta: Escape leaves drawing mode cleanly",
-    "alta: the drawn zone is named after the neighbourhood and confirmed as covered",
+    "alta: the drawn zone is named after the place the agent searched (not after the map centre) and confirmed as covered",
     "alta: zone names use the theme colour and the remove button is at least 44 px",
     "alta: reloading in the middle keeps the chosen zones",
     "alta: step 2 is one short form with the price promise and no card",

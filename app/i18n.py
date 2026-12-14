@@ -31,7 +31,7 @@ LANDING = {
            "text": "Un asistente de IA escribe por WhatsApp a cada propietario nuevo en 30 segundos y te agenda la valoración en tu Google Calendar. 30 € + IVA solo por cita agendada.",
            "cta": "Configurar mi asistente", "preparing": "Preparando tu asistente…",
            "privacy": "Privacidad", "terms": "Términos", "deletion": "Eliminación de datos",
-           "text_b": "Una IA habla por WhatsApp con propietarios de tu zona y te pasa los que quieren una valoración, con sus horarios. Pagas {price} € (IVA incluido) solo por cada propietario que aceptes. Sin cuota mensual.",
+           "text_b": "Una IA habla por WhatsApp con propietarios de tu zona y te pasa los que quieren una valoración, con sus horarios. Pagas desde {price} € (IVA incluido) solo por cada propietario que aceptes; el precio depende de la vivienda. Sin cuota mensual.",
            "cta_b": "Elegir mi zona", "alt_b": "¿Prefieres que escribamos desde tu propio WhatsApp y agendemos en tu Google Calendar?", "alt_cta": "Usa esta otra opción",
            "who": "Servicio de Zaragoza · Dudas:"},
     "en": {"title": "Sparrow AI · WhatsApp assistant for real estate agencies",

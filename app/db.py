@@ -63,6 +63,32 @@ def init_db():
     from . import models  # noqa: F401  (register tables)
 
     Base.metadata.create_all(get_engine())
+    ensure_indexes()
+
+
+# create_all never alters an existing table, so indexes added later are created here (idempotent, Postgres and SQLite). The first ones come from
+# production stats (14 Dec): webhook_events had 2.7M sequential scans (the watchdog and the sweeper filter on processed_at / received_at every few minutes).
+INDEXES = [
+    ("ix_webhook_events_received_at", "webhook_events", "received_at"),
+    ("ix_webhook_events_processed_received", "webhook_events", "processed_at, received_at"),
+    ("ix_jobs_status_run_at", "jobs", "status, run_at"),
+    ("ix_events_name_at", "events", "name, at"),
+    ("ix_events_account_name", "events", "account_id, name"),
+]
+
+
+def ensure_indexes() -> None:
+    from sqlalchemy import text
+
+    eng = get_engine()
+    for name, table, cols in INDEXES:
+        try:
+            with eng.begin() as c:
+                c.execute(text(f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({cols})"))
+        except Exception:  # an index is an optimisation: never stop the app from starting
+            import logging
+
+            logging.getLogger("sparrow.db").warning("could not create index %s", name, exc_info=True)
 
 
 @contextmanager

@@ -173,3 +173,13 @@ def test_the_tab_icon_is_the_sparrow_on_every_page_and_at_the_default_address():
             html = c.get(page).text
             assert "/static/brand/favicon.svg?v=3" in html and "/favicon.ico?v=3" in html, page
         assert "polygon" in c.get("/static/brand/favicon.svg").text
+
+
+def test_the_info_page_offers_both_ways_of_working_and_the_from_price():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    with TestClient(app) as c:
+        html = c.get("/info").text
+    assert "Recibir propietarios de tu zona" in html and "Usar tu propio WhatsApp" in html
+    assert 'href="/alta"' in html and 'action="/start?lang=es"' in html
+    assert "desde 50 € (IVA incluido)" in html and "30 € + IVA por cada cita agendada" in html

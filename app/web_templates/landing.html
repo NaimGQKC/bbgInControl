@@ -31,6 +31,10 @@
   .lp .who { margin-top:30px; display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
   .lp .who a { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; border-radius:12px; border:1.5px solid var(--line); background:var(--card); text-decoration:none; font-weight:650; color:var(--ink); }
   .lp footer { margin-top:36px; padding-top:16px; border-top:1px solid var(--line); font-size:13.5px; color:var(--muted); line-height:1.8; text-align:center; } .lp footer a { color:var(--muted); }
+  .choose { margin:34px 0 8px; } .choose h2 { font-size:22px; letter-spacing:-.02em; margin:0 0 14px; }
+  .choose .cards { display:grid; grid-template-columns:1fr 1fr; gap:14px; } @media (max-width:720px) { .choose .cards { grid-template-columns:1fr; } }
+  .choose .opt { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:20px; display:flex; flex-direction:column; gap:10px; box-shadow:var(--shadow); } .choose .opt h3 { margin:0; font-size:18px; } .choose .opt p { margin:0 0 6px; color:var(--muted); font-size:15.5px; flex:1; }
+  .choose .cta.alt { background:transparent; color:var(--accent); border:1.5px solid var(--accent); cursor:pointer; font-family:inherit; width:100%; }
 </style>
 <main class="lp">
   <div class="top">{{ lockup("Sparrow AI", "/info") }}
@@ -39,7 +43,7 @@
   <div class="grid2">
     <div>
       <h1>Propietarios que quieren vender, en tu zona</h1>
-      <p class="lead">Una IA habla con ellos por WhatsApp. Tú recibes solo a los que quieren una valoración, con sus horarios, y pagas {{ price }} € (IVA incluido) únicamente por los que aceptes.</p>
+      <p class="lead">Una IA habla con ellos por WhatsApp. Tú recibes solo a los que quieren una valoración, con sus horarios, y pagas desde {{ price }} € (IVA incluido) únicamente por los que aceptes; el precio depende de la vivienda.</p>
       <a class="cta" href="/alta">Elegir mi zona</a>
       <p class="sub">Sin cuotas, sin permanencia y sin tarjeta. Menos de 2 minutos.</p>
     </div>
@@ -50,6 +54,13 @@
     <li><i>2</i><b>La IA habla con los propietarios</b><span>Contacta, pregunta y acuerda horarios. Siempre dice que es una IA.</span></li>
     <li><i>3</i><b>Tú decides</b><span>Pulsa «Lo quiero» y recibes su nombre, teléfono y horarios. Si no, no pagas.</span></li>
   </ol>
+  <section class="choose" aria-labelledby="choose-h">
+    <h2 id="choose-h">Dos formas de trabajar con nosotros</h2>
+    <div class="cards">
+      <div class="opt"><h3>Recibir propietarios de tu zona</h3><p>Para agentes y agencias pequeñas. Hablamos con los propietarios desde nuestro número y te ofrecemos los que quieren una valoración. Pagas solo los que aceptes, desde {{ price }} € (IVA incluido).</p><a class="cta" href="/alta">Elegir mi zona</a></div>
+      <div class="opt"><h3>Usar tu propio WhatsApp</h3><p>Para agencias que quieren que el asistente escriba desde su número y agende las valoraciones en su Google Calendar. Pagas {{ meeting_fee }} € + IVA por cada cita agendada.</p><form method="post" action="/start?lang={{ lang }}"><button class="cta alt" type="submit">Configurar mi asistente</button></form></div>
+    </div>
+  </section>
   <div class="who"><span><b>{{ brand }}</b> es un servicio de Zaragoza.</span>{% if wa %}<a href="https://wa.me/{{ wa }}" rel="noopener">Escríbenos por WhatsApp</a>{% endif %}{% if contact_email %}<a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}</div>
   {% else %}
   <h1>Sparrow AI</h1>

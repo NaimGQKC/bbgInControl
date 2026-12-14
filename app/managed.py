@@ -267,8 +267,8 @@ def wanted_by_anyone(s, place_id: int, lat, lon) -> bool:
     return bool(buyers_for_place(s, place_id, lat=lat, lon=lon))
 
 
-def zone_price(s, lead: Lead) -> int:
-    """The rate of the lead's zone: the operator's table (pool settings["zone_prices"], {CASAFARI place id: euros}), else the default price."""
+def zone_rate(s, lead: Lead) -> int | None:
+    """An explicit rate the operator set for the lead's zone (pool settings["zone_prices"], {CASAFARI place id: euros}), else None."""
     src = (lead.facts or {}).get("_source") or {}
     pool = s.get(Account, lead.account_id)
     table = ((pool.settings or {}).get("zone_prices") or {}) if pool is not None else {}
@@ -278,31 +278,65 @@ def zone_price(s, lead: Lead) -> int:
                 return int(table[str(key)])
         except (TypeError, ValueError):
             continue
-    return int(get_settings().managed_lead_price_eur)
+    return None
+
+
+def zone_price(s, lead: Lead) -> int:  # kept for older callers and tests: the zone's rate, else the default price
+    return zone_rate(s, lead) or int(get_settings().managed_lead_price_eur)
+
+
+def formula_price(asking) -> int | None:
+    """0.17% of the asking price, at least 50 EUR, to the nearest 10 EUR, no cap. None when the listing has no price."""
+    try:
+        asking = float(asking)
+    except (TypeError, ValueError):
+        return None
+    if asking <= 0:
+        return None
+    st = get_settings()
+    step = max(1, int(st.managed_price_round_eur))
+    raw = asking * float(st.managed_price_rate)
+    return max(int(st.managed_price_floor_eur), int(raw / step + 0.5) * step)
+
+
+def price_breakdown(s, buyer: Account, lead: Lead) -> dict:
+    """What this agent pays for this lead and WHY (kept on the offer and sale events: the data for dynamic pricing later). Order: the agent's own fixed
+    price, the operator's rate for the zone, the formula on the asking price, the default price when the listing has no price."""
+    st = get_settings()
+    asking = float(lead.price) if lead.price else None
+    computed = formula_price(asking)
+    out = {"asking": asking, "rate": float(st.managed_price_rate), "computed": computed, "floor": int(st.managed_price_floor_eur)}
+    custom = (buyer.settings or {}).get("lead_price")
+    zone = zone_rate(s, lead)
+    if custom:
+        out.update(source="agent_override", price=int(custom))
+    elif int(st.managed_promo_leads) > 0 and len(s.execute(select(Event.id).where(Event.name == "lead_sold", Event.account_id == buyer.id)).all()) < int(st.managed_promo_leads):
+        out.update(source="promo", price=int(st.managed_promo_price_eur))
+    elif zone:
+        out.update(source="zone", price=zone)
+    elif computed is not None:
+        out.update(source="formula", price=computed)
+    else:
+        out.update(source="default", price=int(st.managed_lead_price_eur))
+    return out
 
 
 def price_for(s, buyer: Account, lead: Lead) -> int:
-    """What this agent pays for this lead: their own fixed price if the operator set one; the pilot price for their first MANAGED_PROMO_LEADS
-    accepted leads; then the rate of the lead's zone. Fixed when the offer is sent (see offered_price), so the agent pays what the button showed."""
-    custom = (buyer.settings or {}).get("lead_price")
-    if custom:
-        return int(custom)
-    st = get_settings()
-    if int(st.managed_promo_leads) > 0:
-        bought = len(s.execute(select(Event.id).where(Event.name == "lead_sold", Event.account_id == buyer.id)).all())
-        if bought < int(st.managed_promo_leads):
-            return int(st.managed_promo_price_eur)
-    return zone_price(s, lead)
+    """What this agent pays for this lead. Fixed when the offer is sent (see offered_price), so the agent pays what the button showed."""
+    return int(price_breakdown(s, buyer, lead)["price"])
+
+
+def offered_breakdown(s, buyer: Account, lead: Lead) -> dict:
+    """The breakdown in the offer this agent received (never a different one at the moment of accepting); computed now if there is no offer event."""
+    for e in s.execute(select(Event).where(Event.name == "lead_offer", Event.account_id == buyer.id, Event.lead_id == lead.id).order_by(Event.id.desc())).scalars():
+        d = dict(e.data or {})
+        if "price" in d:
+            return {k: d.get(k) for k in ("asking", "rate", "computed", "floor", "source", "price")}
+    return price_breakdown(s, buyer, lead)
 
 
 def offered_price(s, buyer: Account, lead: Lead) -> int:
-    """The price in the offer this agent received for this lead (never a different one at the moment of accepting)."""
-    for e in s.execute(select(Event).where(Event.name == "lead_offer", Event.account_id == buyer.id, Event.lead_id == lead.id).order_by(Event.id.desc())).scalars():
-        try:
-            return int((e.data or {})["price"])
-        except (KeyError, TypeError, ValueError):
-            break
-    return price_for(s, buyer, lead)
+    return int(offered_breakdown(s, buyer, lead)["price"])
 
 
 def _zone_text(zone) -> str:
@@ -346,7 +380,8 @@ def send_offer(s, buyer: Account, lead: Lead) -> bool:
     if wa is None or not buyer.personal_whatsapp:
         log_event(s, "offer_not_sent", buyer.id, lead.id, reason="no_number")
         return False
-    price = price_for(s, buyer, lead)
+    bd = price_breakdown(s, buyer, lead)
+    price = bd["price"]
     values = [first_name(tidy_name(buyer.agent_name)) or "hola", _zone_text(lead.zone), _property_label(lead), str(price)]
     try:
         wid = wa.send_template(buyer.personal_whatsapp, T.LEAD_OFFER, values, language=LANG)
@@ -355,7 +390,7 @@ def send_offer(s, buyer: Account, lead: Lead) -> bool:
         return False
     s.add(Message(account_id=buyer.id, direction="out", sender="system", type="template", text=T.LEAD_OFFER.render(values, LANG),
                   template_name=T.LEAD_OFFER.name, wa_message_id=wid, status="sent"))
-    log_event(s, "lead_offer", buyer.id, lead.id, wamid=wid, price=price)
+    log_event(s, "lead_offer", buyer.id, lead.id, wamid=wid, **bd)
     return True
 
 
@@ -395,7 +430,7 @@ def handle_agent_reply(s, buyer: Account, text: str, context_id: str | None, rep
         return None
     lead = s.get(Lead, offer.lead_id)
     if refuses:
-        log_event(s, "lead_declined", buyer.id, lead.id)
+        log_event(s, "lead_declined", buyer.id, lead.id, **offered_breakdown(s, buyer, lead))
         reply("Vale, sin problema. Te escribiremos cuando haya otro en tu zona.")
         return "declined"
     return accept_offer(s, buyer, lead, reply)
@@ -408,14 +443,15 @@ def accept_offer(s, buyer: Account, lead: Lead, reply) -> str:
         if lead.do_not_contact:
             reply("El propietario ha pedido que no le contacten, así que este lead ya no está disponible.")
             return "late"
-        price = offered_price(s, buyer, lead)
+        bd = offered_breakdown(s, buyer, lead)
+        price = int(bd["price"])
         won = s.execute(update(Lead).where(Lead.id == lead.id, Lead.status == "qualified").values(status="sold", human_owned=True)).rowcount
         if not won:
             reply("Ese lead ya lo ha cogido otro agente. Te avisamos con el siguiente de tu zona.")
             return "late"
         s.refresh(lead)
         jobs.cancel(s, lead.id, ["ai_turn", "followup", "mark_no_reply", "offer_expire", "chase"])  # the AI is out: the agent takes it by phone
-        log_event(s, "lead_sold", buyer.id, lead.id, price=price, zone=lead.zone, owner_account=lead.account_id)
+        log_event(s, "lead_sold", buyer.id, lead.id, zone=lead.zone, owner_account=lead.account_id, accepted=True, **{**bd, "price": price})
         s.commit()  # sold is sold: never lose (or repeat) it
     facts = {k: v for k, v in (lead.facts or {}).items() if not str(k).startswith("_")}
     extra = "; ".join(f"{k}: {v}" for k, v in facts.items() if k not in ("availability", "address") and v)
