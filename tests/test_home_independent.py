@@ -4,8 +4,18 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app import db, engine, lang as L, onboarding, web
+from app.config import get_settings
 from app.main import app
 from app.models import Account
+
+
+@pytest.fixture(autouse=True)
+def flow_a_home(monkeypatch):
+    """These tests are about the chat (flow A): the code default is the short sign-up (flow B), so the home page is switched back here."""
+    monkeypatch.setenv("DEFAULT_FLOW", "a")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def accounts():

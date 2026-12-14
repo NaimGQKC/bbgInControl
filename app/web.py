@@ -715,8 +715,8 @@ async def api_help(token: str, request: Request):
 # ---------------------------------------------------------------- Google OAuth
 
 @router.get("/oauth/google/start")
-def google_start(t: str):
-    return RedirectResponse(gcal.auth_url(_signer().dumps({"t": t})))
+def google_start(request: Request, t: str):
+    return RedirectResponse(gcal.auth_url(_signer().dumps({"t": t}), i18n.pick_lang(request)))
 
 
 @router.get("/oauth/google/callback")

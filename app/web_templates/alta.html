@@ -78,15 +78,16 @@
   .chip[aria-pressed=true] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
   .mapbox { position:relative; border-radius:18px; overflow:hidden; border:1px solid var(--line); box-shadow:var(--shadow); background:var(--soft); }
   #map { height:min(52vh,460px); min-height:300px; width:100%; z-index:1; }
-  .search { position:absolute; z-index:500; top:10px; left:10px; right:10px; }
+  .search { position:relative; z-index:500; padding:10px 10px 0; background:var(--card); }
   .searchrow { display:flex; gap:8px; } .searchrow > div { position:relative; flex:1; min-width:0; }
-  .search input { box-shadow:0 4px 18px rgba(0,0,0,.18); background:var(--card); padding-left:42px; }
+  .search input { background:var(--bg); padding-left:42px; }
   .search svg { position:absolute; left:14px; top:15px; width:18px; height:18px; stroke:var(--muted); fill:none; stroke-width:2; stroke-linecap:round; }
   .searchrow .go { flex:none; padding:0 16px; font-size:15px; }
   .results { margin-top:6px; background:var(--card); border:1px solid var(--line); border-radius:13px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,.2); }
   .results button { display:block; width:100%; text-align:left; background:transparent; color:var(--ink); border-radius:0; padding:12px 14px; font-weight:500; font-size:15px; border-bottom:1px solid var(--line); min-height:44px; }
   .results button:last-child { border-bottom:0; } .results small { color:var(--muted); display:block; font-weight:400; }
-  .tools { display:flex; gap:8px; flex-wrap:wrap; padding:10px; background:var(--card); border-top:1px solid var(--line); }
+  .tools { display:flex; gap:8px; flex-wrap:wrap; padding:10px; background:var(--card); border-bottom:1px solid var(--line); }
+  .results { position:absolute; left:10px; right:10px; z-index:600; }
   .tools button { flex:1; white-space:nowrap; padding:13px 14px; font-size:15px; }
   .draw { background:var(--accent); color:var(--accent-ink); }
   .hint { background:var(--tint); color:var(--accent); border-radius:11px; padding:9px 12px; font-size:14.5px; font-weight:650; width:100%; }
@@ -108,7 +109,7 @@
   .warn { color:var(--muted); font-size:15px; margin-top:12px; background:var(--soft); border-radius:12px; padding:10px 12px; text-align:left; }
   .actions { display:grid; gap:10px; margin:18px 0 0; } .actions a { display:flex; align-items:center; justify-content:center; min-height:52px; border-radius:13px; text-decoration:none; font-weight:700; font-size:16px; }
   .actions .p { background:var(--accent); color:var(--accent-ink); } .actions .s { border:1.5px solid var(--line); background:var(--card); color:var(--ink); }
-  .sitefoot { margin-top:30px; padding-top:16px; border-top:1px solid var(--line); font-size:13.5px; color:var(--muted); text-align:center; line-height:1.8; } .sitefoot a { color:var(--muted); }
+  .sitefoot { margin-top:30px; padding-top:16px; border-top:1px solid var(--line); font-size:13.5px; color:var(--muted); text-align:center; line-height:1.8; } .sitefoot a { color:var(--muted); display:inline-block; padding:13px 6px; }
   .hp { position:absolute; left:-9999px; }
   noscript .ns { max-width:620px; margin:30px auto; padding:0 16px; font-size:17px; }
   @media (max-height:520px) { .foot { position:static; } }
@@ -176,7 +177,7 @@ function go(n, push = true) {
 }
 window.addEventListener("popstate", (e) => { if (mem.done) return; const n = (e.state && e.state.step) || 0; teardownMap(); st.step = Math.min(n, 2); save(); render(); focusHeading(); });
 function footer(back, label, disabled, why) {
-  $why.textContent = why || "";
+  $why.textContent = why || ""; $why.classList.remove("bad");
   $foot.innerHTML = `${back ? '<button class="ghost" id="back" type="button">Atrás</button>' : ""}<button class="go" id="next" type="button" ${disabled ? "disabled" : ""}>${label}</button>`;
   const b = document.getElementById("back"); if (b) b.onclick = () => go(st.step - 1);
 }
@@ -296,7 +297,7 @@ function setDrawing(on) {
   drawing = on; const t = document.getElementById("tools"); if (!t) return;
   t.innerHTML = on
     ? `<div class="hint" id="dhint">Toca el mapa para marcar las esquinas. Al terminar, pulsa «Terminar zona». Sin ratón ni pantalla táctil: usa la lista de barrios.</div><button class="draw" id="finish" type="button">Terminar zona</button><button class="ghost" id="undo" type="button">Deshacer punto</button><button class="ghost" id="cancel" type="button">Cancelar</button>`
-    : `<button class="draw" id="start" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>Dibujar mi zona</button><button class="ghost" id="circ" type="button">Círculo de 1 km aquí</button>`;
+    : `<button class="draw" id="start" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>Dibujar mi zona</button><button class="ghost" id="circ" type="button">Círculo de 1 km aquí</button><button class="ghost" id="home" type="button">Volver a Zaragoza</button>`;
   const $ = (id) => document.getElementById(id);
   if (on) {
     $("finish").onclick = () => { try { drawer.completeShape(); } catch (e) {} const h = $("dhint"); if (drawing && h) h.textContent = "Marca al menos 3 esquinas."; };
@@ -305,6 +306,7 @@ function setDrawing(on) {
   } else {
     $("start").onclick = () => { drawer.enable(); setDrawing(true); };
     $("circ").onclick = () => { const c = map.getCenter(); addArea(circle(c.lat, c.lng, 1000)); };
+    $("home").onclick = () => map.setView([41.6488, -0.8891], 12);
   }
   renderTray();
 }
@@ -324,24 +326,24 @@ async function search() {
 function viewZones() {
   $app.innerHTML = `<h1 class="h2">¿Dónde quieres recibir propietarios?</h1>
     <p class="lead" style="font-size:16px;margin-bottom:14px">Toca tu barrio o pueblo, o dibuja tu zona en el mapa como en un portal. Puedes elegir varias.</p>
+    <div class="err" id="err" role="alert"></div>
     <div class="zgrid">
       <div>
         <div class="tray"><h3 id="zcount">Tus zonas</h3><div id="zlist"></div></div>
         <div class="tabs" role="tablist" aria-label="Cómo elegir tu zona"><button type="button" role="tab" id="tab-list" aria-selected="${st.tab !== "map"}" aria-controls="pane-list">Barrios y pueblos</button><button type="button" role="tab" id="tab-map" aria-selected="${st.tab === "map"}" aria-controls="pane-map">Dibujar en el mapa</button></div>
         <section class="pane-list" id="pane-list" role="tabpanel" aria-labelledby="tab-list" style="display:${st.tab === "map" ? "none" : "block"}">
-          <label class="sr-only" for="zfilter">Busca tu barrio</label><input id="zfilter" class="filter" type="search" placeholder="Busca tu barrio o pueblo" autocomplete="off">
+          <label class="sr-only" for="zfilter">Filtrar la lista de barrios</label><input id="zfilter" class="filter" type="search" placeholder="Filtrar la lista" autocomplete="off">
           <div id="chips"></div>
         </section>
       </div>
       <section class="pane-map" id="pane-map" role="tabpanel" aria-labelledby="tab-map" style="display:${st.tab === "map" ? "block" : "none"}">
         <div class="mapbox">
-          <div class="search"><div class="searchrow"><div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><label class="sr-only" for="q">Busca un lugar en el mapa</label><input id="q" type="search" placeholder="Busca tu barrio" enterkeyhint="search" autocomplete="off" disabled></div><button class="go" id="sbtn" type="button" disabled>Buscar</button></div><div id="results" aria-live="polite"></div></div>
-          <div id="map" role="application" aria-label="Mapa para dibujar tu zona"><div class="mapload" id="mapload">Cargando el mapa…</div></div>
+          <div class="search"><div class="searchrow"><div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><label class="sr-only" for="q">Busca un lugar en el mapa</label><input id="q" type="search" placeholder="Buscar en el mapa" enterkeyhint="search" autocomplete="off" disabled></div><button class="go" id="sbtn" type="button" disabled>Buscar</button></div><div id="results" aria-live="polite"></div></div>
           <div class="tools" id="tools"></div>
+          <div id="map" role="application" aria-label="Mapa para dibujar tu zona"><div class="mapload" id="mapload">Cargando el mapa…</div></div>
         </div>
       </section>
-    </div>
-    <div class="err" id="err" role="alert"></div>`;
+    </div>`;
   footer(true, "Elige al menos una zona", true);
   document.getElementById("next").onclick = () => {
     if (!count()) return setErr("Elige al menos una zona.");
@@ -360,7 +362,7 @@ function startMap() {
   if (map) { setTimeout(() => map.invalidateSize(), 30); return; }
   ensureLeaflet().then(() => {
     if (map || !document.getElementById("map")) return;
-    map = L.map("map", { zoomControl: false, attributionControl: false, zoomAnimation: false, markerZoomAnimation: false }).setView([41.6488, -0.8891], 12);
+    map = L.map("map", { zoomControl: false, attributionControl: false, zoomAnimation: false, markerZoomAnimation: false, scrollWheelZoom: false, maxBounds: [[27.0, -19.0], [44.5, 5.5]], maxBoundsViscosity: 1, minZoom: 5 }).setView([41.6488, -0.8891], 12);
     L.control.zoom({ position: "bottomright", zoomInTitle: "Acercar", zoomOutTitle: "Alejar" }).addTo(map); L.control.attribution({ prefix: false }).addAttribution("© OpenStreetMap").addTo(map);
     L.tileLayer(TILE, { maxZoom: 19 }).addTo(map); layer = L.featureGroup().addTo(map);
     L.drawLocal.draw.handlers.polygon.tooltip = { start: "Toca el mapa para marcar las esquinas", cont: "Toca para añadir otra esquina", end: "Toca la primera esquina para cerrar" };
@@ -443,6 +445,7 @@ function viewDone() {
     ${CONTACT ? `<p class="muted" style="text-align:center;font-size:14.5px;margin-top:16px">¿Dudas? Escríbenos a <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>.</p>` : ""}</div>`;
   $foot.parentElement.style.display = "none";
   try { sessionStorage.removeItem(KEY); } catch (e) {}
+  document.getElementById("live").textContent = "";
 }
 
 function render() {

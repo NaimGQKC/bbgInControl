@@ -566,11 +566,11 @@ def test_language_is_picked_from_query_cookie_then_browser(clock):
     with TestClient(app) as c:
         assert 'lang="es"' in c.get("/info").text
     with TestClient(app) as c:
-        assert "Configurar mi asistente" in c.get("/info", headers={"accept-language": "en-GB,en;q=0.9"}).text  # Spain first: an English browser still gets Spanish
+        assert "Elegir mi zona" in c.get("/info", headers={"accept-language": "en-GB,en;q=0.9"}).text  # Spain first: an English browser still gets Spanish
     with TestClient(app) as c:
-        assert "Configurer mon assistant" in c.get("/info", headers={"accept-language": "fr-FR,fr;q=0.9"}).text
+        assert "Choisir ma zone" in c.get("/info", headers={"accept-language": "fr-FR,fr;q=0.9"}).text
     with TestClient(app) as c:
-        assert 'lang="fr"' in c.get("/info?lang=fr").text and "Configurer mon assistant" in c.get("/info").text  # explicit choice is remembered
+        assert 'lang="fr"' in c.get("/info?lang=fr").text and "Choisir ma zone" in c.get("/info").text  # explicit choice is remembered
         assert "lang=fr" in c.get("/info?lang=fr").headers.get("set-cookie", "")
         assert c.post("/start?lang=fr", follow_redirects=False).headers["location"].endswith("?lang=fr")
 
