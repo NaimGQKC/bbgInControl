@@ -333,15 +333,20 @@ def _first_msg_state(acc: Account) -> dict:
             "status": cfg.get("status") or "", "reason": cfg.get("reason") or ""}
 
 
+def _sample_vals(acc: Account, lang: str) -> dict:
+    """The made-up owner and the agent's real details used for EVERY preview of the first message (editor and saved one), so they always match."""
+    return {"nombre": {"es": "Marta", "fr": "Marie", "en": "Emma"}[lang], "tipo": coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"])["tipo"],
+            "zona": (acc.zones.split(",")[0].strip() if acc.zones else L.text("your_zone", lang)),
+            "agente": first_name(tidy_name(acc.agent_name)) or L.text("your_agent", lang), "agencia": L.agency_label(acc)}
+
+
 def _first_message_preview(s, acc: Account) -> str:
     """What an owner will read: the agent's own text when they wrote one, else the standard first message."""
     lang = L.lead_lang(acc)
     sample = {"es": "Marta", "fr": "Marie", "en": "Emma"}[lang]
     cfg = warm_cfg(acc)
     if cfg.get("body"):
-        vals = {"nombre": sample, "tipo": coldmsg.SAMPLE[lang]["tipo"], "zona": (acc.zones.split(",")[0].strip() if acc.zones else L.text("your_zone", lang)),
-                "agente": first_name(tidy_name(acc.agent_name)) or L.text("your_agent", lang), "agencia": L.agency_label(acc)}
-        return coldmsg.render(cfg["body"], lang, "", vals, "warm")
+        return coldmsg.render(cfg["body"], lang, "", _sample_vals(acc, lang), "warm")
     return (engine_first_template(s, acc) if acc.status == "live" else T.LEAD_FIRST_CONTACT_V3).render(first_contact_values(acc, sample, ""), lang)
 
 
@@ -357,7 +362,7 @@ async def api_first_message_preview(token: str, request: Request):
         acc = _account_by_token(s, token)
         lang = L.lead_lang(acc)
         problems, warnings = coldmsg.validate(body)
-        text = coldmsg.render(body or coldmsg.default_body(lang, "warm"), lang, "", coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"]), "warm")
+        text = coldmsg.render(body or coldmsg.default_body(lang, "warm"), lang, "", _sample_vals(acc, lang), "warm")
         return {"text": text, "problems": problems, "warnings": warnings}
 
 
@@ -715,8 +720,8 @@ async def api_help(token: str, request: Request):
 # ---------------------------------------------------------------- Google OAuth
 
 @router.get("/oauth/google/start")
-def google_start(t: str):
-    return RedirectResponse(gcal.auth_url(_signer().dumps({"t": t})))
+def google_start(request: Request, t: str):
+    return RedirectResponse(gcal.auth_url(_signer().dumps({"t": t}), i18n.pick_lang(request)))
 
 
 @router.get("/oauth/google/callback")

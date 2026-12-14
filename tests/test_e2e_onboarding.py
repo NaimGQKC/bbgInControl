@@ -43,7 +43,7 @@ def _free_port():
 def _start_server(tmp, name, **extra):
     port = _free_port()
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{tmp}/{name}.db", "WHATSAPP_MODE": "fake", "CALENDAR_MODE": "fake", "LLM_MODE": "fake",
-           "RUN_WORKER_IN_WEB": "false", "SESSION_SECRET": "e2e", "META_APP_SECRET": "", **extra}
+           "RUN_WORKER_IN_WEB": "false", "SESSION_SECRET": "e2e", "META_APP_SECRET": "", "DEFAULT_FLOW": "a", **extra}
     proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port), "--log-level", "warning"], cwd=ROOT, env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(80):

@@ -23,7 +23,7 @@ def redirect_uri() -> str:
     return get_settings().base_url.rstrip("/") + "/oauth/google/callback"
 
 
-def auth_url(state: str) -> str:
+def auth_url(state: str, lang: str = "es") -> str:
     s = get_settings()
     if s.calendar_mode == "fake":  # demo / preview: "Google" approves instantly
         return redirect_uri() + "?" + urlencode({"state": state, "code": "fake-code"})
@@ -36,6 +36,7 @@ def auth_url(state: str) -> str:
         "prompt": "consent",
         "include_granted_scopes": "true",
         "state": state,
+        "hl": lang if lang in ("es", "en", "fr") else "es",  # Google's own screens in the agent's language
     }
     return "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(q)
 

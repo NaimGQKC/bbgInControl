@@ -269,6 +269,11 @@ def offered_price(s, buyer: Account, lead: Lead) -> int:
     return price_for(s, buyer, lead)
 
 
+def _zone_text(zone) -> str:
+    from .zones import pretty
+    return pretty(zone) if zone else "tu zona"
+
+
 def _property_label(lead: Lead) -> str:
     bits = [L.property_word(lead.property_type, LANG) if lead.property_type else "vivienda"]
     if lead.price:
@@ -306,7 +311,7 @@ def send_offer(s, buyer: Account, lead: Lead) -> bool:
         log_event(s, "offer_not_sent", buyer.id, lead.id, reason="no_number")
         return False
     price = price_for(s, buyer, lead)
-    values = [first_name(tidy_name(buyer.agent_name)) or "hola", lead.zone or "tu zona", _property_label(lead), str(price)]
+    values = [first_name(tidy_name(buyer.agent_name)) or "hola", _zone_text(lead.zone), _property_label(lead), str(price)]
     try:
         wid = wa.send_template(buyer.personal_whatsapp, T.LEAD_OFFER, values, language=LANG)
     except WhatsAppError as e:

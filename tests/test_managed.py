@@ -153,7 +153,7 @@ def test_a_qualified_owner_is_offered_only_to_the_agents_of_their_zone(clock):
         lead = s.get(Lead, lid)
         assert lead.status == "qualified" and lead.facts["availability"] == "martes y jueves por la tarde"
     assert len(offers_of(laura)) == 1 and offers_of(actur_only) == []
-    offer = [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v1"]
+    offer = [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v2"]
     assert len(offer) == 1 and offer[0]["from"] == "sparrow"
     assert "30 €" in offer[0]["text"] and "Lo quiero" in offer[0]["text"] and "Marta" not in offer[0]["text"] and OWNER not in offer[0]["text"]  # no owner data before accepting
     assert sent(OWNER)[-1]["from"] == "managed" and "agente de tu zona" in sent(OWNER)[-1]["text"]
@@ -252,7 +252,7 @@ def test_the_ai_cannot_hand_over_an_owner_without_hours(clock):
     run_jobs()
     with db.session_scope() as s:
         assert s.get(Lead, lead_by_phone()).status != "qualified"
-    assert not [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v1"]
+    assert not [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v2"]
 
 
 # ---------------------------------------------------------------- hard rules still hold for the agency account
@@ -267,7 +267,7 @@ def test_an_owner_who_says_baja_is_never_offered_to_anyone(clock):
     run_jobs()
     with db.session_scope() as s:
         assert s.get(Lead, lead_by_phone()).do_not_contact
-    assert not [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v1"]
+    assert not [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v2"]
 
 
 def test_an_owner_message_on_the_shared_number_reaches_the_agency_and_strangers_are_ignored(clock, monkeypatch):
@@ -324,7 +324,7 @@ def test_the_sign_up_page_creates_an_agent_and_turns_zone_names_into_places():
         assert c.post("/api/alta", json=["x"]).status_code == 400 and c.post("/api/alta", json={"zones": "Actur"}).status_code == 400  # not an object / not a list
         z = c.post("/api/alta", json={"name": "Z", "phone": "611000444", "zones": ["Zaragoza"], "accept": True}).json()
         assert z["ok"] and z["zones"] == [] and z["missing"] == ["Zaragoza"]  # the whole province/city is not a barrio: saved on the waiting list, searched later
-        assert c.post("/api/alta", json={"name": "Whole", "phone": "611000555", "zones": ["Toda Zaragoza capital"], "accept": True}).json()["zones"] == ["Toda Zaragoza capital"]
+        assert c.post("/api/alta", json={"name": "Whole", "phone": "611000555", "zones": ["Toda Zaragoza"], "accept": True}).json()["zones"] == ["Toda Zaragoza"]
         again = c.post("/api/alta", json={"name": "Dup", "phone": "611 000 222", "zones": ["Actur"], "accept": True}).json()
         assert again["ok"] and again["already"] is True  # same mobile again: a retry is a success for them, the first sign-up is never edited
         assert not c.post("/api/alta", json={"name": "X", "phone": "611000333", "zones": ["Picarral"], "accept": False}).json()["ok"]  # terms
@@ -342,14 +342,14 @@ def test_the_sign_up_page_creates_an_agent_and_turns_zone_names_into_places():
         assert s.get(Account, diego.id).status == "live" and {l["id"] for l in P.locations_for(P.config_for(managed.ensure_pool(s)))} == {PICARRAL, ACTUR}
 
 
-def test_home_sends_new_agents_to_flow_b_only_when_switched_on_and_flow_a_stays_reachable(monkeypatch):
+def test_home_sends_new_agents_to_the_short_sign_up_by_default_and_flow_a_stays_reachable(monkeypatch):
     with TestClient(app) as c:
-        assert c.get("/", headers={"user-agent": "Mozilla/5.0"}, follow_redirects=False).headers["location"].startswith("/o/")  # default: the chat (flow A)
-    monkeypatch.setenv("DEFAULT_FLOW", "b")
+        assert c.get("/", headers={"user-agent": "Mozilla/5.0"}, follow_redirects=False).headers["location"] == "/alta"  # the short flow is the core one
+        assert c.get("/?flow=a", headers={"user-agent": "Mozilla/5.0"}, follow_redirects=False).headers["location"].startswith("/o/")
+    monkeypatch.setenv("DEFAULT_FLOW", "a")  # the operator can still switch it back
     get_settings.cache_clear()
     with TestClient(app) as c:
-        assert c.get("/", headers={"user-agent": "Mozilla/5.0"}, follow_redirects=False).headers["location"] == "/alta"
-        assert c.get("/?flow=a", headers={"user-agent": "Mozilla/5.0"}, follow_redirects=False).headers["location"].startswith("/o/")
+        assert c.get("/", headers={"user-agent": "Mozilla/5.0"}, follow_redirects=False).headers["location"].startswith("/o/")
 
 
 def test_the_admin_page_and_hand_sign_up_work_and_billing_lists_accepted_leads(clock):

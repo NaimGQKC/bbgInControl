@@ -24,7 +24,7 @@ const noScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <=
     const text = () => p.evaluate(() => document.body.innerText);
     const hasText = async (t) => (await text()).includes(t);
     rec('alta: the first screen sells the offer, shows the WhatsApp offer preview, the price and a way to contact a person', (await hasText('Propietarios que quieren vender')) && (await hasText('Lo quiero')) && (await hasText('30 € + IVA')) && (await hasText('hola@sparrowai.eu')) && (await hasText('Escríbenos por WhatsApp')));
-    rec('alta: the offer preview is the real message (zone, price in the text, buttons), and the price is on the first screen', (await hasText('Precio de este lead')) && (await hasText('Lo quiero')) && (await hasText('sin tarjeta')) && (await p.$eval('.pricechip', (e) => e.getBoundingClientRect().bottom < innerHeight)));
+    rec('alta: the offer preview is the real message (zone, price in the text, buttons), and the price is on the first screen', (await hasText('Precio: 30 € + IVA')) && (await hasText('Lo quiero')) && (await hasText('sin tarjeta')) && (await p.$eval('.pricechip', (e) => e.getBoundingClientRect().bottom < innerHeight)));
     rec('alta: the first screen has the main action above the fold and no sideways scroll', (await p.$eval('#next', (b) => { const r = b.getBoundingClientRect(); return r.bottom <= innerHeight && r.height >= 44; })) && (await noScroll(p)));
     rec('alta: the page has real landmarks (main, header, footer) and a skip link', !!(await p.$('main#app')) && !!(await p.$('header')) && !!(await p.$('footer')) && !!(await p.$('a.skip')));
     await p.screenshot({ path: shot(1) });
@@ -59,7 +59,8 @@ const noScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <=
     rec('alta: Escape leaves drawing mode cleanly', !!(await p.$('#start')) && !(await p.$('#finish')));
     await p.click('#start');
     const box = await p.$eval('#map', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
-    await p.evaluate(() => document.getElementById('map').scrollIntoView({ block: 'center' }));
+    await p.evaluate(() => document.getElementById('map').scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await p.waitForTimeout(400);
     const b2 = await p.$eval('#map', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
     for (const [fx, fy] of [[0.3, 0.45], [0.7, 0.45], [0.7, 0.8], [0.3, 0.8]]) { await p.mouse.click(b2.x + b2.w * fx, b2.y + b2.h * fy); await p.waitForTimeout(120); }
     await p.click('#finish');

@@ -214,9 +214,9 @@ AGENT_LIVE = Template(
 
 # Flow B: a qualified owner is offered to the agents of the zone; the first one to accept gets the owner's details (and is billed).
 LEAD_OFFER = Template(
-    name="agent_lead_offer_v1",
+    name="agent_lead_offer_v2",
     category="UTILITY",
-    body="Hola {{1}}, tenemos un propietario en {{2}} ({{3}}) que quiere una valoración de su vivienda y ya ha dado sus horarios. Precio de este lead: {{4}} €. Si lo quieres, pulsa «Lo quiero» y te paso sus datos.",
+    body="Hola {{1}}, tenemos un propietario en {{2}} ({{3}}) que quiere una valoración de su vivienda y ya ha dado sus horarios. Precio: {{4}} € + IVA. Si lo quieres, pulsa «Lo quiero» y te paso sus datos.",
     params=("agent_first_name", "zone", "property", "price"),
     example=("Laura", "Delicias", "piso, 185.000 €", "30"),
     number="sparrow",
