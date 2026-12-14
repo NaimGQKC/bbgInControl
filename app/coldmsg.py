@@ -43,12 +43,19 @@ FOOTER_V2_INTRO = {  # when the agent's text does not introduce the assistant it
 }
 _INTRO_IN_BODY = {"es": r"asistente virtual de \{agente\}", "fr": r"assistant virtuel de \{agente\}", "en": r"virtual assistant of \{agente\}"}
 
+# Flow B closing line (founder, 14 Dec): short, the AI disclosure and the opt-out word; the body itself already says where the number comes from (the listing).
+FOOTER_MANAGED = {
+    "es": "Si prefieres que no te escriba más, responde BAJA. Soy una IA.",
+    "fr": "Si vous préférez que je ne vous écrive plus, répondez STOP. Je suis une IA.",
+    "en": "If you'd rather I didn't write again, reply STOP. I'm an AI.",
+}
+
 # Flow B (Sparrow-managed): the cold text of the agency that works with local agents. It never names an agent: the lead is offered to the agents of the
 # zone only after the owner has agreed. "asistente virtual" is the AI disclosure (G13); {agencia} is the brand name.
 MANAGED_BODY = {
-    "es": "Hola {nombre}, soy el asistente virtual de {agencia}. Hemos visto tu anuncio de {tipo} en {zona} y trabajamos con agentes de la zona que pueden hacerte una valoración de tu vivienda. ¿Sigues con la venta por tu cuenta?",
-    "fr": "Bonjour {nombre}, je suis l'assistant virtuel de {agencia}. Nous avons vu votre annonce de {tipo} à {zona} et nous travaillons avec des agents de la zone qui peuvent estimer votre bien. Vendez-vous toujours par vous-même ?",
-    "en": "Hi {nombre}, I'm the virtual assistant of {agencia}. We saw your listing for a {tipo} in {zona} and we work with local agents who can value your home. Are you still selling it yourself?",
+    "es": "Hola {nombre}, hemos visto tu anuncio de {tipo} en {zona} y trabajamos con agentes de la zona que pueden hacerte una valoración de tu vivienda. ¿Sigues con la venta por tu cuenta?",
+    "fr": "Bonjour {nombre}, nous avons vu votre annonce de {tipo} à {zona} et nous travaillons avec des agents de la zone qui peuvent estimer votre bien. Vendez-vous toujours par vous-même ?",
+    "en": "Hi {nombre}, we saw your listing for a {tipo} in {zona} and we work with local agents who can value your home. Are you still selling it yourself?",
 }
 
 # Owners who ASKED for a valuation (leads): the agent may rewrite the text; this closing line stays (assistant disclosure + opt-out).
@@ -110,7 +117,7 @@ def footer(lang: str, privacy_url: str, kind: str = "cold", v: int = 1, body: st
         return WARM_FOOTER.get(lang, WARM_FOOTER["es"])
     url = privacy_url if "#" in privacy_url else privacy_url + OWNERS_ANCHOR.get(lang, OWNERS_ANCHOR["es"])
     if kind == "managed":
-        base = FOOTER_V2.get(lang, FOOTER_V2["es"])
+        base = FOOTER_MANAGED.get(lang, FOOTER_MANAGED["es"])
     elif v >= 2:
         base = FOOTER_V2.get(lang, FOOTER_V2["es"])
         if not re.search(_INTRO_IN_BODY.get(lang, _INTRO_IN_BODY["es"]), body or "", re.I):

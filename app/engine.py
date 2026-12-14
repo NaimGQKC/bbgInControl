@@ -500,7 +500,7 @@ def _cold_first_contact(s, account: Account, lead: Lead) -> None:
         lang = L.lead_lang(account)
         lead.status = "contacted"
         # G13 safety net: if the agent's text doesn't say it, the AI introduces itself in its first reply
-        lead.introduced = L.has_intro(tpl.render(values, lang), lang)
+        lead.introduced = False if is_pool(account) else L.has_intro(tpl.render(values, lang), lang)  # Flow B: the first message only says "Soy una IA"; our first answer says whose assistant it is
         log_event(s, "first_message_sent", account.id, lead.id, seconds_after_lead=round((utcnow() - lead.created_at).total_seconds()),
                   template=tpl.name)
         if is_pool(account):  # Flow B (founder, 14 Dec): two value messages (day 1 and day 3), then silence; the one shared template set

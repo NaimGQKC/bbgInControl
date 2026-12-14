@@ -119,11 +119,11 @@ def test_the_owner_hears_from_the_agency_not_from_an_agent_and_not_from_sparrow(
     out = sent(OWNER)
     assert len(out) == 1 and out[0]["from"] == "managed" and out[0]["template"] == "cold_managed_v1"
     text = out[0]["text"]
-    assert "asistente virtual de Casa Directa" in text and "Hola Marta" in text and "BAJA" in text and "IA" in text and "http" not in text  # AI disclosure (G13) + opt-out
+    assert "Hola Marta" in text and "anuncio de piso" in text and text.endswith("Si prefieres que no te escriba más, responde BAJA. Soy una IA.") and "http" not in text and "asistente" not in text  # AI disclosure (G13) + opt-out, no agency or agent named
     assert "Laura" not in text and "Remax" not in text and "Sparrow" not in text
     with db.session_scope() as s:
         lead = s.get(Lead, lead_by_phone())
-        assert lead.introduced and lead.account_id == pool_id() and lead.facts["_source"]["place_id"] == PICARRAL
+        assert (not lead.introduced) and lead.account_id == pool_id() and lead.facts["_source"]["place_id"] == PICARRAL
 
 
 def test_nothing_is_searched_when_no_agent_has_chosen_a_zone():
@@ -153,7 +153,7 @@ def test_a_qualified_owner_is_offered_only_to_the_agents_of_their_zone(clock):
         lead = s.get(Lead, lid)
         assert lead.status == "qualified" and lead.facts["availability"] == "martes y jueves por la tarde"
     assert len(offers_of(laura)) == 1 and offers_of(actur_only) == []
-    offer = [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v2"]
+    offer = [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v3"]
     assert len(offer) == 1 and offer[0]["from"] == "sparrow"
     assert "30 €" in offer[0]["text"] and "Lo quiero" in offer[0]["text"] and "Marta" not in offer[0]["text"] and OWNER not in offer[0]["text"]  # no owner data before accepting
     assert sent(OWNER)[-1]["from"] == "managed" and "agente de tu zona" in sent(OWNER)[-1]["text"]
@@ -252,7 +252,7 @@ def test_the_ai_cannot_hand_over_an_owner_without_hours(clock):
     run_jobs()
     with db.session_scope() as s:
         assert s.get(Lead, lead_by_phone()).status != "qualified"
-    assert not [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v2"]
+    assert not [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v3"]
 
 
 # ---------------------------------------------------------------- hard rules still hold for the agency account
@@ -267,7 +267,7 @@ def test_an_owner_who_says_baja_is_never_offered_to_anyone(clock):
     run_jobs()
     with db.session_scope() as s:
         assert s.get(Lead, lead_by_phone()).do_not_contact
-    assert not [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v2"]
+    assert not [m for m in sent(LAURA) if m["template"] == "agent_lead_offer_v3"]
 
 
 def test_an_owner_message_on_the_shared_number_reaches_the_agency_and_strangers_are_ignored(clock, monkeypatch):

@@ -214,9 +214,9 @@ AGENT_LIVE = Template(
 
 # Flow B: a qualified owner is offered to the agents of the zone; the first one to accept gets the owner's details (and is billed).
 LEAD_OFFER = Template(
-    name="agent_lead_offer_v2",
+    name="agent_lead_offer_v3",
     category="UTILITY",
-    body="Hola {{1}}, tenemos un propietario en {{2}} ({{3}}) que quiere una valoración de su vivienda y ya ha dado sus horarios. Precio: {{4}} € + IVA. Si lo quieres, pulsa «Lo quiero» y te paso sus datos.",
+    body="Hola {{1}}, tenemos un propietario en {{2}} ({{3}}) que quiere una valoración de su vivienda y ya ha dado sus horarios. Precio: {{4}} € (IVA incluido). Si lo quieres, pulsa «Lo quiero» y te paso sus datos.",
     params=("agent_first_name", "zone", "property", "price"),
     example=("Laura", "Delicias", "piso, 185.000 €", "30"),
     number="sparrow",
@@ -239,10 +239,9 @@ MANAGED_NUDGE_2 = Template(
     name="managed_nudge_2_v1",
     category="MARKETING",
     body=("Hola {{1}}, por si se te pasó mi mensaje. Un consejo, lo vendas con quien lo vendas: si hablas con varias inmobiliarias, no firmes ninguna "
-          "exclusiva al principio; te ata y luego cambiar es complicado. Si quieres ver quiénes somos: {{2}}. Y si te interesa, un agente de {{3}} "
-          "te hace una valoración sin compromiso. Responde BAJA si no quieres más mensajes."),
-    params=("lead_name", "site", "zone"),
-    example=("Marta", "app.sparrowai.eu", "Delicias"),
+          "exclusiva al principio; te ata y luego cambiar es complicado. Y si te interesa, un agente de {{2}} te hace una valoración sin compromiso."),
+    params=("lead_name", "zone"),
+    example=("Marta", "Delicias"),
 )
 MANAGED_NUDGE_3 = Template(
     name="managed_nudge_3_v2",
