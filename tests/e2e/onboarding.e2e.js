@@ -125,6 +125,13 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
     await p.click('#mydata'); await p.waitForTimeout(700);
     const rows = await texts(p, '.row-edit');
     rec('"Mis datos" lists the first message and the independent choice', rows.some((r) => /Primer mensaje.*Tu texto \(pendiente\)/.test(r)) && rows.some((r) => /Inmobiliaria.*Independiente/.test(r)), JSON.stringify(rows).slice(0, 300));
+    await p.evaluate(() => offerPicker()); await p.waitForTimeout(500);
+    rec('offers picker: two choices and Guardar', (await texts(p, '.opts .btn')).join('|').includes('Certificado energético gratis') && (await texts(p, '.opts .btn')).includes('Guardar'));
+    await btn(p, 'Certificado energético gratis', '.opts.main').click(); await p.waitForTimeout(300);
+    rec('offers picker: a tick shows', (await texts(p, '.opts .btn')).includes('✓ Certificado energético gratis'));
+    await btn(p, 'Guardar', '.opts.main').click(); await p.waitForTimeout(900);
+    const saved = await p.evaluate(async (t) => (await (await fetch(`/api/o/${t}`)).json()).offers, cfg.tokens.flow);
+    rec('offers picker: saved on the account', JSON.stringify(saved) === '["cert"]', JSON.stringify(saved));
     await p.context().close();
   } catch (e) { rec('desktop flow', false, e.stack || e.message); }
 

@@ -69,6 +69,7 @@ def _state(s, acc: Account) -> dict:
             "email": acc.email,
             "personal_whatsapp": acc.personal_whatsapp,
             "extra_context": acc.extra_context,
+            "offers": (acc.settings or {}).get("offers") or [],
         },
         "independent": bool((acc.settings or {}).get("independent")),
         "agency_hint": _agency_hint(acc.email),
@@ -219,6 +220,10 @@ async def api_answers(token: str, request: Request):
                     acc.settings = {**(acc.settings or {}), "independent": ind}
                     v = "" if ind else v
                 setattr(acc, f, tidy_name(v) if f == "agent_name" else v)
+        if "offers" in data:  # flow A: what this agent can promise the owners they write to (the AI mentions only these)
+            from . import managed
+
+            acc.settings = {**(acc.settings or {}), "offers": managed.clean_offers(data["offers"])}
         if data.get("lead_lang") in L.LANGS and data["lead_lang"] != L.lead_lang(acc):
             onboarding.change_lead_lang(s, acc, data["lead_lang"])
         elif data.get("lead_lang") in L.LANGS:
@@ -926,7 +931,7 @@ async def api_alta(request: Request):
             drawn.append({"name": label, "polygon": poly, "place": place})
         try:
             acc = managed.create_buyer(s, name=str(d.get("name") or ""), agency=str(d.get("agency") or ""), phone=str(d.get("phone") or ""), zones=places,
-                                       email=str(d.get("email") or ""), areas=drawn, waitlist=missing, offers=d.get("offers"))
+                                       email=str(d.get("email") or ""), areas=drawn, waitlist=missing)
         except managed.DuplicateBuyer:
             # Someone retrying because they were not sure the first try worked: that is a success for them; the first sign-up is never edited, the operator is told.
             log_event(s, "buyer_signup_repeat", None, zones=len(places) + len(drawn), missing=len(missing))

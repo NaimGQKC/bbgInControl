@@ -550,11 +550,35 @@ def _managed_nudge(s, account: Account, lead: Lead, n: int) -> None:
         return
     tpl, values = got
     if send_to_lead(s, account, lead, kind="followup", template=tpl, values=values):
-        if tpl.name == T.MANAGED_NUDGE_3_CERT.name:
-            lead.facts = {**(lead.facts or {}), "_cert_promised": True}  # code-only: the offers then go only to agents who offer it
         log_event(s, f"followup_{n}_sent", account.id, lead.id, template=tpl.name)
         if n >= 3:
             jobs.schedule(s, "mark_no_reply", utcnow() + timedelta(days=2), lead_id=lead.id, account_id=account.id, dedupe_key=f"noreply:{lead.id}")
+
+
+GUIDE_TEXT = ("Aquí tienes los papeles que suelen pedir para vender un piso:\n"
+              "• Escritura de propiedad y DNI\n"
+              "• Nota simple del Registro de la Propiedad (se pide online)\n"
+              "• Certificado energético (obligatorio para anunciar la vivienda)\n"
+              "• Último recibo del IBI\n"
+              "• Certificado de la comunidad de que estás al corriente de pago\n"
+              "• Si hay hipoteca: certificado del banco con lo que queda por pagar\n"
+              "Tenerlo todo a mano evita retrasos cuando aparece un comprador.")
+_GUIDE_YES = re.compile(r"^\W*(s[ií]\b|claro|vale|ok\b|dale|por favor|quiero|env[ií]a|m[aá]nda)|env[ií]amela|m[aá]ndamela|la lista|la gu[ií]a", re.I)
+
+
+def _send_guide_if_asked(s, account: Account, lead: Lead, text: str, mtype: str) -> None:
+    """Flow B, message 3 offers the list of papers needed to sell (education is our gift: no money, no promises). When the owner says yes (the button
+    or a plain yes) it goes out at once as free text, once; the AI then carries on towards the valuation."""
+    if not is_pool(account) or (lead.facts or {}).get("_guide_sent") or _last_template(s, lead) != T.MANAGED_NUDGE_3.name:
+        return
+    if not (mtype == "button" or _GUIDE_YES.search(text or "")):
+        return
+    try:
+        if send_to_lead(s, account, lead, kind="ai_reply", text=GUIDE_TEXT):
+            lead.facts = {**(lead.facts or {}), "_guide_sent": True}  # code-only: never twice, and the AI is told not to repeat it
+            log_event(s, "guide_sent", account.id, lead.id)
+    except WhatsAppError as e:
+        log.warning("guide not sent to lead %s: %s", lead.id, e)
 
 
 CHASE_AFTER_HOURS = 20  # inside WhatsApp's 24 hours of free text, so no template is needed
@@ -865,6 +889,7 @@ def handle_inbound(s, account: Account, from_phone: str, msg: dict) -> str:
             return cold_soft_no(s, account, lead)
     if lead.status in ("new", "queued", "contacted", "no_reply", "not_interested"):
         lead.status = "in_conversation"
+    _send_guide_if_asked(s, account, lead, text, mtype)
     if mtype == "audio" and "sin transcribir" in text:
         send_to_lead(s, account, lead, kind="ai_reply", text=L.text("voice_not_supported", L.lead_lang(account)))
         return "asked_to_write"

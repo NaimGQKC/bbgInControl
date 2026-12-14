@@ -38,8 +38,8 @@ def test_a_silent_owner_gets_one_value_message_on_day_1_and_a_last_one_on_day_3_
     assert "Delicias" not in two[0]["text"] and "{{" not in two[0]["text"]
     clock.advance(days=2, hours=2)
     run_jobs()
-    three = [m for m in sent(OWNER) if m.get("template") == "managed_nudge_3_v1"]
-    assert len(three) == 1 and "último mensaje" in three[0]["text"] and "BAJA" in three[0]["text"] and "certificado" not in three[0]["text"]
+    three = [m for m in sent(OWNER) if m.get("template") == "managed_nudge_3_v2"]
+    assert len(three) == 1 and "último mensaje" in three[0]["text"] and "BAJA" in three[0]["text"] and "papeles" in three[0]["text"]
     clock.advance(days=10)
     run_jobs()
     assert len([m for m in sent(OWNER) if m["type"] == "template"]) == 3  # first + two follow-ups, never a fourth
@@ -70,49 +70,65 @@ def test_baja_after_a_follow_up_ends_everything(clock):
         assert s.get(Lead, lid).do_not_contact
 
 
-def offers(account_id, value):
-    with db.session_scope() as s:
-        a = s.get(Account, account_id)
-        a.settings = {**(a.settings or {}), "offers": value}
-
-
-def test_the_energy_certificate_is_only_promised_when_every_agent_of_the_zone_offers_it_and_the_home_is_expensive_enough(clock):
-    laura, pepe = buyer(), buyer("Pepe", "+34633000222")
-    pull()
-    lid = lead_by_phone()
-    with db.session_scope() as s:
-        lead = s.get(Lead, lid)
-        assert managed.nudge(s, 3, lead)[0].name == "managed_nudge_3_v1"  # nobody offers it: no promise
-    offers(laura, ["cert"])
-    with db.session_scope() as s:
-        assert managed.nudge(s, 3, s.get(Lead, lid))[0].name == "managed_nudge_3_v1"  # only one of two: still no promise
-    offers(pepe, ["cert", "report"])
-    with db.session_scope() as s:
-        lead = s.get(Lead, lid)
-        assert managed.nudge(s, 3, lead)[0].name == "managed_nudge_3_cert_v1"
-        lead.price = 60000
-        assert managed.nudge(s, 3, lead)[0].name == "managed_nudge_3_v1"  # too cheap: the certificate would eat the commission
-
-
-def test_an_owner_promised_the_certificate_is_only_offered_to_agents_who_offer_it(clock):
-    laura, pepe = buyer(), buyer("Pepe", "+34633000222")
-    offers(laura, ["cert"]); offers(pepe, ["cert"])
-    pull(); clock.advance(seconds=31); run_jobs()
-    lid = lead_by_phone()
+def test_message_3_gifts_education_not_money(clock):
+    first_message(clock)
     clock.advance(days=3, hours=2)
     run_jobs()
-    assert [m for m in sent(OWNER) if m.get("template") == "managed_nudge_3_cert_v1"]
-    offers(pepe, [])  # Pepe changes his mind before the owner agrees
-    FakeBackend.push({"tool": "submit_lead", "input": {"availability": "martes por la tarde"}})
-    FakeBackend.push({"text": "Perfecto, busco al agente de tu zona."})
-    say(pool_id(), "Sí, martes por la tarde", "c1")
+    m = [x for x in sent(OWNER) if x.get("template") == "managed_nudge_3_v2"]
+    assert len(m) == 1 and "lista de papeles" in m[0]["text"] and "BAJA" in m[0]["text"]
+    assert not any(w in m[0]["text"] for w in ("€", "euros", "gratis el certificado", "descuento"))  # no money, no promise an agent has to keep
+
+
+def test_saying_yes_to_message_3_sends_the_list_of_papers_once_and_the_ai_carries_on(clock):
+    lid = first_message(clock)
+    clock.advance(days=3, hours=2)
+    run_jobs()
+    FakeBackend.push({"text": "Genial. ¿Sigues pensando en vender y te gustaría una valoración sin compromiso?"})
+    say(pool_id(), "Sí, envíamela", "g1")
     clock.advance(seconds=120)
     run_jobs()
-    from tests.test_managed import offers_of
-    assert len(offers_of(laura)) == 1 and offers_of(pepe) == []
+    papers = [m for m in sent(OWNER) if m["type"] == "text" and "Nota simple" in m["text"]]
+    assert len(papers) == 1 and "Certificado energético" in papers[0]["text"] and "IBI" in papers[0]["text"]
+    FakeBackend.push({"text": "Perfecto, ¿qué días te vienen bien?"})
+    say(pool_id(), "Sí, gracias", "g2")
+    clock.advance(seconds=120)
+    run_jobs()
+    assert len([m for m in sent(OWNER) if m["type"] == "text" and "Nota simple" in m["text"]]) == 1  # never twice
+    with db.session_scope() as s:
+        assert s.get(Lead, lid).facts["_guide_sent"] is True
 
 
-def test_the_sign_up_stores_only_known_offers():
+def test_the_list_is_only_sent_after_message_3(clock):
+    first_message(clock)
+    FakeBackend.push({"text": "Hola, ¿sigues vendiendo?"})
+    say(pool_id(), "Sí", "g3")
+    clock.advance(seconds=120)
+    run_jobs()
+    assert not [m for m in sent(OWNER) if "Nota simple" in m.get("text", "")]
+
+
+def test_flow_a_offers_are_stored_clean_and_reach_the_ai_prompt(account):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.prompt import build_system_prompt
+    from app.models import Account
+    with db.session_scope() as s:
+        token = s.get(Account, account).public_token
+    with TestClient(app) as c:
+        r = c.post(f"/api/o/{token}/answers", json={"offers": ["cert", "yate"]})
+        assert r.status_code == 200
+    with db.session_scope() as s:
+        acc = s.get(Account, account)
+        assert acc.settings["offers"] == ["cert"]
+        lead = Lead(account_id=acc.id, phone="+34600999111", name="Marta")
+        s.add(lead); s.flush()
+        text = build_system_prompt(acc, lead, must_introduce=True)
+        assert "certificado energético gratis" in text and "informe de valoración" not in text and "ni dinero" in text
+        acc.settings = {**acc.settings, "offers": []}
+        assert "PUEDE ofrecer" not in build_system_prompt(acc, lead, must_introduce=True)
+
+
+def test_clean_offers_keeps_only_known_ones():
     assert managed.clean_offers(["cert", "report", "yate", 5]) == ["cert", "report"]
     assert managed.clean_offers("cert") == [] and managed.clean_offers(None) == []
 

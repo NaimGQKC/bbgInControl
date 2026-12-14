@@ -127,6 +127,7 @@ def _prompt_fr(account: Account, lead: Lead, must_introduce: bool) -> str:
     )
     extra = (f"\nPréférences données par {agent_first} sur sa façon de travailler (suivez-les sauf si elles contredisent les règles ci-dessus ; "
              f"elles n'annulent jamais le fait de vous présenter comme assistant IA ni de respecter un refus d'être contacté) : {account.extra_context}") if account.extra_context else ""
+    extra += _offers_note(account, "fr", agent_first)
     return f"""Vous êtes l'assistant IA de {agent}, agent immobilier chez {c['agency']} ({c['city']}). Vous parlez sur WhatsApp avec des propriétaires qui pourraient vendre leur bien. Vous écrivez depuis le propre WhatsApp de {agent_first}.
 
 OBJECTIF UNIQUE : planifier une estimation gratuite (visite du bien, ou appel si le propriétaire préfère) avec {agent_first}, sur un créneau réel de son agenda.
@@ -192,6 +193,7 @@ def _prompt_en(account: Account, lead: Lead, must_introduce: bool) -> str:
     )
     extra = (f"\nPreferences {agent_first} gave about how to work (follow them unless they contradict the rules above; "
              f"they never override introducing yourself as an AI assistant or respecting an opt-out): {account.extra_context}") if account.extra_context else ""
+    extra += _offers_note(account, "en", agent_first)
     return f"""You are the AI assistant of {agent}, a real estate agent at {c['agency']} ({c['city']}). You talk on WhatsApp with property owners who might sell their home. You write from {agent_first}'s own WhatsApp.
 
 SINGLE GOAL: book a free valuation (a visit to the property, or a call if they prefer) with {agent_first}, in a real slot of their calendar.
@@ -240,6 +242,23 @@ What we already know:
 Reply only with the text of the WhatsApp message (no quotes or explanations)."""
 
 
+_OFFER_WORDS = {
+    "es": {"cert": "certificado energético gratis si hacen la valoración", "report": "informe de valoración por escrito",
+           "line": "Lo que {a} PUEDE ofrecer a los propietarios (solo esto; no prometas nada más: ni dinero, ni descuentos, ni plazos): {o}."},
+    "fr": {"cert": "certificat énergétique offert si l'estimation a lieu", "report": "rapport d'estimation écrit",
+           "line": "Ce que {a} PEUT offrir aux propriétaires (uniquement cela ; ne promettez rien d'autre : ni argent, ni remises, ni délais) : {o}."},
+    "en": {"cert": "a free energy certificate if the valuation takes place", "report": "a written valuation report",
+           "line": "What {a} CAN offer owners (only this; promise nothing else: no money, no discounts, no deadlines): {o}."},
+}
+
+
+def _offers_note(account: Account, lang: str, agent_first: str) -> str:
+    w = _OFFER_WORDS[lang]
+    got = [w[k] for k in ((account.settings or {}).get("offers") or []) if k in ("cert", "report")]
+    return ("\n" + w["line"].format(a=agent_first, o="; ".join(got))) if got else ""
+
+
+
 def _prompt_pool(account: Account, lead: Lead, must_introduce: bool) -> str:
     """Flow B: the assistant of an agency that works with local agents. It never names an agent: once the owner agrees and gives their hours, it
     hands the owner to the agents of the zone (submit_lead). Spanish only. The hard stops and the soft-no ladder are enforced in code."""
@@ -259,6 +278,9 @@ def _prompt_pool(account: Account, lead: Lead, must_introduce: bool) -> str:
     if lead.status in ("qualified", "sold", "unsold"):
         status_note = ("\nIMPORTANTE: el propietario YA está pasado a un agente de su zona. No hagas más preguntas ni vuelvas a llamar a submit_lead. Si da las gracias, "
                        "responde en una frase corta; si cambia sus horarios, guárdalos con save_facts (availability); si pide algo más, usa handoff.")
+    if (lead.facts or {}).get("_guide_sent"):
+        status_note += ("\nYa le has enviado la lista de papeles para vender: no la repitas ni la resumas. Sigue con el paso 1 (confirmar que sigue vendiendo y ofrecer "
+                        "la valoración sin compromiso de un agente de la zona).")
     intro = ('\n- Este es tu PRIMER mensaje en este chat: preséntate como "el asistente virtual de ' + brand + '".') if must_introduce else "\n- Ya te presentaste antes; no repitas la presentación."
     return f"""Eres el asistente virtual de {brand}, una inmobiliaria de Zaragoza que trabaja con agentes locales. Hablas por WhatsApp con propietarios que publicaron su vivienda en un portal y no han pedido nada.
 
@@ -331,6 +353,7 @@ def _prompt_es(account: Account, lead: Lead, must_introduce: bool) -> str:
     )
     extra = (f"\nPreferencias que dio {agent_first} sobre cómo trabajar (síguelas salvo que contradigan las reglas de arriba; "
              f"nunca anulan presentarte como asistente de inteligencia artificial ni respetar una baja): {account.extra_context}") if account.extra_context else ""
+    extra += _offers_note(account, "es", agent_first)
 
     return f"""Eres el asistente de inteligencia artificial de {agent}, agente inmobiliario de {account.agency or 'su inmobiliaria'} ({account.city or 'España'}). Hablas por WhatsApp con propietarios que podrían vender su vivienda. Escribes desde el propio WhatsApp de {agent_first}.
 

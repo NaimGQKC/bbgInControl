@@ -245,23 +245,16 @@ MANAGED_NUDGE_2 = Template(
     example=("Marta", "app.sparrowai.eu", "Delicias"),
 )
 MANAGED_NUDGE_3 = Template(
-    name="managed_nudge_3_v1",
+    name="managed_nudge_3_v2",
     category="MARKETING",
-    body=("Hola {{1}}, es mi último mensaje, no quiero molestarte. Si te planteas vender en {{2}}, un agente de la zona puede hacerte una valoración "
-          "sin compromiso: solo dime qué días te vienen bien. Si no, sin problema. Responde BAJA y no te escribo más."),
+    body=("Hola {{1}}, es mi último mensaje, no quiero molestarte. Si te planteas vender en {{2}}, puedo mandarte gratis la lista de papeles que te van a "
+          "pedir para vender (nota simple, certificado energético, IBI…) y así lo tienes todo a punto. Pulsa el botón y te la envío. "
+          "Responde BAJA y no te escribo más."),
     params=("lead_name", "zone"),
     example=("Marta", "Delicias"),
+    buttons=("Sí, envíamela",),
 )
-MANAGED_NUDGE_3_CERT = Template(
-    name="managed_nudge_3_cert_v1",
-    category="MARKETING",
-    body=("Hola {{1}}, es mi último mensaje, no quiero molestarte. Si te planteas vender en {{2}}, un agente de la zona puede hacerte una valoración "
-          "sin compromiso y, si quedáis esta semana, te hace gratis el certificado energético, que es obligatorio para vender. "
-          "Solo dime qué días te vienen bien. Responde BAJA y no te escribo más."),
-    params=("lead_name", "zone"),
-    example=("Marta", "Delicias"),
-)
-MANAGED_NUDGES = (MANAGED_NUDGE_2, MANAGED_NUDGE_3, MANAGED_NUDGE_3_CERT)
+MANAGED_NUDGES = (MANAGED_NUDGE_2, MANAGED_NUDGE_3)
 
 # To you (the operator), not to agents: always Spanish
 OPS_NEEDS_HELP = Template(

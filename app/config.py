@@ -55,7 +55,6 @@ class Settings(BaseSettings):
     managed_promo_leads: int = 5  # a new agent's first leads cost the pilot price...
     managed_promo_price_eur: int = 30  # ...then the zone's own rate (settings["zone_prices"] of the pool), else managed_lead_price_eur
     managed_auto_approve: bool = False  # False: a new agent from /alta waits for the operator's OK before receiving any lead
-    managed_cert_min_price: int = 100000  # message 3 promises a free energy certificate only when every agent of the zone offers it, and only to homes advertised at this price or more
     managed_offer_hours: int = 24  # a lead nobody accepts in this time is reported to the operator
     default_flow: str = "b"  # "b" = new agents start in the short Sparrow-managed sign-up (/alta, the core flow); "a" = the agent's own number (chat onboarding)
     run_worker_in_web: bool = True  # one web app runs both the web server and the job worker

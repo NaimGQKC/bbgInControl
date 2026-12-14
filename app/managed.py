@@ -42,22 +42,11 @@ def clean_text(text: str, n: int) -> str:
     return " ".join(_SAFE.sub(" ", _LINK.sub(" ", str(text or ""))).split())[:n]
 
 
-OFFER_CHOICES = ("cert", "report")  # what an agent can promise owners: free energy certificate, written valuation report
+OFFER_CHOICES = ("cert", "report")  # flow A: what an agent can promise the owners they write to (free energy certificate, written valuation report)
 
 
 def clean_offers(offers) -> list[str]:
     return [o for o in OFFER_CHOICES if isinstance(offers, list) and o in offers]
-
-
-def cert_covered(s, lead: Lead) -> bool:
-    """May we promise this owner a free energy certificate? Only when EVERY agent who could take the lead offers it (whoever accepts first then keeps the
-    promise) and the home is advertised at the minimum price or more (the certificate must stay small next to the commission)."""
-    st = get_settings()
-    if not (lead.price and lead.price >= st.managed_cert_min_price):
-        return False
-    src = (lead.facts or {}).get("_source") or {}
-    buyers = buyers_for_place(s, src.get("place_id"), src.get("location_id"), lat=src.get("lat"), lon=src.get("lon"))
-    return bool(buyers) and all("cert" in ((b.settings or {}).get("offers") or []) for b in buyers)
 
 
 def brand() -> str:
@@ -114,7 +103,7 @@ class DuplicateBuyer(ValueError):
 
 
 def create_buyer(s, *, name: str, agency: str, phone: str, zones: list[dict], email: str = "", approved: bool = False, update_existing: bool = False,
-                 areas: list[dict] | None = None, waitlist: list[str] | None = None, offers=None) -> Account:
+                 areas: list[dict] | None = None, waitlist: list[str] | None = None) -> Account:
     """An agent. `zones` = [{"id": CASAFARI place id, "name": ...}]. Raises ValueError with a message for the agent.
     Not live until the operator approves (nobody gets owners' phones just by typing a number) unless `approved` (the operator creates them) or
     MANAGED_AUTO_APPROVE is on. A second sign-up with the same mobile never edits the first one."""
@@ -154,7 +143,7 @@ def create_buyer(s, *, name: str, agency: str, phone: str, zones: list[dict], em
         raise DuplicateBuyer("Ese móvil ya está registrado. Si quieres cambiar tus zonas, escríbenos.")
     live = approved or bool(get_settings().managed_auto_approve)
     acc = Account(agent_name=name, agency=agency, city="Zaragoza", email=(email or "").strip()[:200], personal_whatsapp=p,
-                  status="live" if live else "onboarding", onboarding_step="done", settings={"managed": True, "buyer": True, "lang": LANG, "zones": clean, "areas": drawn, "waitlist": wait, "offers": clean_offers(offers), "terms_at": utcnow().isoformat()})
+                  status="live" if live else "onboarding", onboarding_step="done", settings={"managed": True, "buyer": True, "lang": LANG, "zones": clean, "areas": drawn, "waitlist": wait, "terms_at": utcnow().isoformat()})
     s.add(acc)
     s.flush()
     log_event(s, "buyer_created", acc.id, zones=len(clean), approved=live)
@@ -198,16 +187,14 @@ def template_ready(name: str) -> bool:
 
 
 def nudge(s, n: int, lead: Lead):
-    """(template, values) for follow-up n (2 or 3) of the cold funnel, or None while Meta has not approved it. Message 3 promises the free energy
-    certificate only when every agent of the zone offers it (`cert_covered`); the promise is recorded so the lead goes only to agents who keep it."""
+    """(template, values) for follow-up n (2 or 3) of the cold funnel, or None while Meta has not approved it. No money and no promises: the gift is
+    education (advice on exclusives, then the list of papers needed to sell)."""
     st = get_settings()
     name = first_name(tidy_name(lead.name)) or L.text("greeting_fallback", LANG)
     zone = _zone_text(lead.zone) if lead.zone else "tu zona"
     if n == 2:
         site = re.sub(r"^https?://", "", st.base_url.strip()).rstrip("/")
         tpl, values = T.MANAGED_NUDGE_2, [name, site, zone]
-    elif template_ready(T.MANAGED_NUDGE_3_CERT.name) and cert_covered(s, lead):
-        tpl, values = T.MANAGED_NUDGE_3_CERT, [name, zone]
     else:
         tpl, values = T.MANAGED_NUDGE_3, [name, zone]
     return (tpl, values) if template_ready(tpl.name) else None
@@ -337,13 +324,6 @@ def dispatch_offers(s, lead: Lead) -> dict:
     src = (lead.facts or {}).get("_source") or {}
     place = src.get("place_id")
     buyers = buyers_for_place(s, place, src.get("location_id"), lat=src.get("lat"), lon=src.get("lon"))
-    promised = bool((lead.facts or {}).get("_cert_promised"))  # we told this owner the agent does their energy certificate for free
-    if promised:
-        keepers = [b for b in buyers if "cert" in ((b.settings or {}).get("offers") or [])]
-        if keepers:
-            buyers = keepers  # only agents who keep the promise get the lead
-        else:
-            alert_ops(s, pool, T.OPS_NEEDS_HELP, [brand(), "certificado prometido", lead.phone, "Ningún agente de la zona ofrece el certificado: díselo al propietario"])
     lead.status = "qualified"
     jobs.cancel(s, lead.id, ["followup", "mark_no_reply", "chase"])
     log_event(s, "lead_qualified", pool.id, lead.id, buyers=len(buyers))
@@ -446,8 +426,6 @@ def accept_offer(s, buyer: Account, lead: Lead, reply) -> str:
              f"Horarios que ha dado: {facts.get('availability') or 'sin indicar: pregúntale'}"]
     if extra:
         lines.append(extra)
-    if (lead.facts or {}).get("_cert_promised"):
-        lines.append("🎁 Le hemos dicho que le haces GRATIS el certificado energético si quedáis para la valoración.")
     lines.append(f"Llámale tú: ya sabe que le contactará un agente de la zona. Precio: {price} € (se factura a fin de mes).")
     pool = s.get(Account, lead.account_id)
     try:
