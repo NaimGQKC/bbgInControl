@@ -734,8 +734,9 @@ def job_reminder(s, job):
 
 @jobs.handler("meeting_check")
 def job_meeting_check(s, job):
-    """Billing proof, read from the agent's own Google Calendar: a meeting we booked counts when its event is still there after
-    the meeting time. Deleted before then = cancelled (not billable). Moved later = checked again after the new time."""
+    """Reads the agent's own Google Calendar after the meeting time. If the event is gone the meeting is marked 'cancelled' (shown on /admin/billing as
+    information). It does NOT change what the agent owes: the agent pays when the meeting is SCHEDULED, even if the event is deleted or moved later
+    (founder decision, 26 Nov 2026). Moved later = checked again after the new time."""
     account, lead = _load(s, job)
     meeting = s.execute(select(Meeting).where(Meeting.lead_id == lead.id)).scalar_one_or_none()
     if not meeting or meeting.status != "booked":

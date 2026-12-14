@@ -392,6 +392,10 @@ def lead_action(lead_id: int, action: str = Form(...)):
             jobmod.cancel(s, lead.id, ["ai_turn", "followup", "first_contact", "mark_no_reply", "reminder"])
             log_event(s, "opted_out", acc.id, lead.id, source="admin")
             return _back(url, "Marcado como no contactar")
+        if action in ("held_yes", "held_no"):  # did the valuation meeting really happen? (the agent tells you; no schema change: a code-only key on the lead)
+            lead.facts = {**(lead.facts or {}), "_meeting_held": "yes" if action == "held_yes" else "no"}
+            log_event(s, "meeting_held", acc.id, lead.id, value="yes" if action == "held_yes" else "no")
+            return _back(url, "Marcada: la reunión " + ("se hizo" if action == "held_yes" else "NO se hizo"))
         return _back(url)
 
 
@@ -451,7 +455,12 @@ def billing_page(month: str = ""):
                 amount = sum(int((x.data or {}).get("price") or 0) for x in sold)
                 lead_total += amount
                 lead_rows.append(f"<tr><td><a href='/admin/accounts/{acc.id}'>{e(acc.agent_name or str(acc.id))}</a></td><td><b>{len(sold)}</b></td><td><b>{amount} €</b></td></tr>")
-    leads_html = (f"<h2>Leads aceptados por agentes (flujo B)</h2><p>Cada lead que un agente acepta se cobra al precio con el que lo aceptó.</p>"
+    with session_scope() as s3:  # of the leads sold this month: how many ended in a real meeting? (marked by hand on the lead page)
+        sold_ids = [x.lead_id for x in s3.execute(select(Event).where(Event.name == "lead_sold", Event.at >= first, Event.at < last)).scalars()]
+        marks = [((s3.get(Lead, i).facts or {}).get("_meeting_held") or "") for i in sold_ids if s3.get(Lead, i) is not None]
+    held_line = (f"<p>De {len(marks)} leads vendidos, reunión realizada: <b>{marks.count('yes')} sí</b>, {marks.count('no')} no, {marks.count('') } sin marcar "
+                 f"(se marca en la ficha de cada lead).</p>") if marks else ""
+    leads_html = (f"<h2>Leads aceptados por agentes (flujo B)</h2><p>Cada lead que un agente acepta se cobra al precio con el que lo aceptó.</p>{held_line}"
                   f"<table border='1' cellpadding='6' cellspacing='0'><tr><th>Agente</th><th>Leads aceptados</th><th>Importe</th></tr>"
                   f"{''.join(lead_rows) or '<tr><td colspan=3>Ninguno este mes</td></tr>'}</table><p><b>Total leads: {lead_total} €</b></p>")
     head = "<tr><th>Agente</th><th>Reservadas (se cobran)</th><th>Evento borrado por el agente</th><th>Revisar: el lead pidió cancelar/cambiar</th><th>Importe</th></tr>"

@@ -71,7 +71,7 @@ def _valid_stripe_signature(body: bytes, header: str | None) -> bool:
 
 @router.post("/webhooks/stripe")
 async def stripe_webhook(request: Request):
-    """Stripe tells us the €90 was paid; the agent's onboarding chat then moves on by itself."""
+    """Stripe tells us the setup payment was made; the agent's onboarding chat then moves on by itself."""
     body = await request.body()
     if not _valid_stripe_signature(body, request.headers.get("stripe-signature")):
         raise HTTPException(401, "bad signature")

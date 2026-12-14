@@ -562,3 +562,18 @@ def test_the_price_in_the_offer_is_the_price_billed_even_if_the_formula_changes_
     with db.session_scope() as s:
         sold = s.execute(select(Event).where(Event.name == "lead_sold")).scalars().one()
         assert sold.data["price"] == 260
+
+
+def test_the_operator_marks_whether_the_meeting_happened_and_billing_shows_the_share(clock, monkeypatch):
+    laura = buyer()
+    lid = qualified_lead(clock)
+    assert agent_says(LAURA, "Lo quiero", "h1", offers_of(laura)[0]) == "accepted"
+    with TestClient(app) as c:
+        assert "Reunión hecha: sí" in c.get(f"/admin/leads/{lid}", auth=AUTH).text
+        assert "sin marcar" in c.get("/admin/billing", auth=AUTH).text
+        r = c.post(f"/admin/leads/{lid}/action", data={"action": "held_yes"}, auth=AUTH, follow_redirects=False)
+        assert r.status_code == 303
+        assert "1 sí" in c.get("/admin/billing", auth=AUTH).text
+    with db.session_scope() as s:
+        assert s.get(Lead, lid).facts["_meeting_held"] == "yes"
+        assert s.execute(select(Event).where(Event.name == "meeting_held", Event.lead_id == lid)).scalars().one().data["value"] == "yes"
