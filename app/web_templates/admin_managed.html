@@ -35,7 +35,7 @@
 
   <div class="card">
     <h2>Precio por zona</h2>
-    <p class="small muted">Precio por defecto: el 0,17 % del precio anunciado, mínimo {{ price }} €, redondeado a 10 €. Si pones un precio fijo para una zona, ese precio gana a la fórmula. Una zona por línea: <code>id de zona = euros</code>.</p>
+    <p class="small muted">Los {{ promo_n }} primeros leads de cada agente cuestan {{ promo_price }} €. Después: el precio fijo de la zona si lo pones aquí, y si no, el 0,17 % del precio anunciado (mínimo {{ price }} €, redondeado a 10 €). Una zona por línea: <code>id de zona = euros</code>.</p>
     <form method="post" action="/admin/managed/prices" style="display:grid; gap:8px; max-width:460px">
       <textarea name="prices" rows="5" placeholder="312416 = 40">{{ prices_text }}</textarea>
       <button class="btn">Guardar precios</button>

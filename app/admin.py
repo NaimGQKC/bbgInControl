@@ -884,6 +884,9 @@ def _pilot_page_html(msg: str = "") -> str:
         tpl_ok = managed.template_ready(managed.T.MANAGED_COLD_NAME) if ready else False
         area_rows = "".join(f"<tr><td>{e(a)}</td><td>{e(v['stratum'])}</td><td>{v['found']}</td><td>{v['contacted']}</td><td>{v['replied']}</td><td>{v['opted_out']}</td><td>{v['yes']}</td></tr>"
                             for a, v in sorted(n["areas"].items(), key=lambda kv: -kv[1]["found"]))
+        chk = (pool.settings or {}).get("pilot", {}).get("last_check")
+        check_html = (f"<p>Última prueba de zonas ({e(chk['at'])}): <b>CASAFARI conoce {chk['found']} de {chk['total']} lugares</b> de los 3 primeros días."
+                      + (f" No encontrados: {e(', '.join(chk['missing'])[:600])}." if chk["missing"] else "") + "</p>") if chk else "<p>Zonas aún sin probar contra CASAFARI: pulsa «Probar zonas» (no envía nada) antes de armar.</p>"
         sample_rows = "".join(f"<li>{e(a)} ({e(b)}) · {e(k)}</li>" for a, b, k in plan)
     pct = lambda x: "—" if x is None else f"{x * 100:.1f} %"
     eur = lambda x: "—" if x is None else f"{x:.2f} €"
@@ -895,9 +898,10 @@ def _pilot_page_html(msg: str = "") -> str:
 <form method='post' action='/admin/pilot/draw' style='display:inline'>Semilla (vacío = al azar): <input name='seed' size='10'> Inicio: <input name='start' value='{e(str(c['start']))}' size='10'> Días: <input name='days' value='{c['days']}' size='3'>
  Contactos/día: <input name='daily_cap' value='{c['daily_cap']}' size='4'> Gasto máx. €: <input name='spend_cap' value='{c['spend_cap_eur']:.0f}' size='5'> Lugares/día: <input name='places_per_day' value='{c['places_per_day']}' size='3'>
  <button>Sortear muestra</button></form>
+<form method='post' action='/admin/pilot/check' style='display:inline'><button>Probar zonas</button></form>
 <form method='post' action='/admin/pilot/arm' style='display:inline' onsubmit="return confirm('Esto empieza a escribir a propietarios reales de toda España. ¿Armar el piloto?')"><button>ARMAR</button></form>
 <form method='post' action='/admin/pilot/kill' style='display:inline' onsubmit="return confirm('¿Parar el piloto y cancelar todos los envíos pendientes?')"><button style='background:#b0302a;color:#fff'>PARAR YA</button></form>
-<h2>Prueba real a tu móvil (antes de armar nada)</h2>
+{check_html}<h2>Prueba real a tu móvil (antes de armar nada)</h2>
 <p>Así lo verá un propietario (con datos de ejemplo):</p><pre style='white-space:pre-wrap;background:#fff;border:1px solid #ccc;padding:10px;max-width:520px'>{e(first_message_preview())}</pre>
 <form method='post' action='/admin/pilot/test_send' onsubmit="return confirm('Esto envía UN WhatsApp real desde el número compartido al móvil que escribas. ¿Seguro?')">Tu móvil: <input name='phone' placeholder='6xx xxx xxx' size='14'> <button>Enviar prueba</button></form>
 <h2>Hoy ({_pilot_today_label()})</h2><ul>{sample_rows or '<li>Aún no hay muestra</li>'}</ul>
@@ -964,6 +968,18 @@ def pilot_draw(seed: str = Form(""), start: str = Form(""), days: str = Form("")
         except ValueError:
             return _back("/admin/pilot", "Datos no válidos: revisa la fecha y los números")
     return _back("/admin/pilot", f"Muestra sorteada con la semilla {r['seed']} ({r['places']} lugares). Sigue SIN armar.")
+
+
+@router.post("/pilot/check")
+def pilot_check():
+    from . import managed, pilot
+
+    with session_scope() as s:
+        pool = managed.ensure_pool(s)
+        if not (pool.settings or {}).get("pilot", {}).get("order"):
+            return _back("/admin/pilot", "Primero hay que sortear la muestra")
+        r = pilot.check_sample(s, pool)
+    return _back("/admin/pilot", f"CASAFARI conoce {r['found']} de {r['total']} lugares de los 3 primeros días. No se ha enviado nada.")
 
 
 @router.post("/pilot/arm")

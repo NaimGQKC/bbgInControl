@@ -66,6 +66,13 @@ def shared_cold_cfg(lang: str = LANG) -> dict:
             "cold_submitted": {"version": 1, "lang": lang, "body": body, "privacy_url": cold_privacy_url(), "footer_v": 2}}
 
 
+def _pilot_cap(pool: Account):
+    """The pool's daily cap: the national pilot's while it is armed and inside its dates (ensure_pool runs on every admin page view: it must not undo it), else none."""
+    from . import pilot
+
+    return int(pilot.cfg(pool)["daily_cap"]) if pilot.is_active(pool) else None
+
+
 def ensure_pool(s) -> Account:
     """The agency account that owns every conversation (created on first use; the brand name follows MANAGED_BRAND_NAME)."""
     pool = next((a for a in s.execute(select(Account).order_by(Account.id)).scalars() if is_pool(a)), None)
@@ -76,7 +83,7 @@ def ensure_pool(s) -> Account:
     pool.agent_name = pool.agency = brand()
     pool.personal_whatsapp = ops  # a handoff from an owner goes to the operator
     pr = dict((pool.settings or {}).get("prospecting") or {})
-    pr = {**shared_cold_cfg(), **pr, "enabled": pr.get("enabled", True), "daily_cap": None, "max_locations": 60, "ack_at": pr.get("ack_at") or utcnow().isoformat(),
+    pr = {**shared_cold_cfg(), **pr, "enabled": pr.get("enabled", True), "daily_cap": _pilot_cap(pool), "max_locations": 60, "ack_at": pr.get("ack_at") or utcnow().isoformat(),
           "ack_by": "operator", "decided_at": pr.get("decided_at") or utcnow().isoformat(), "confirmed_at": pr.get("confirmed_at") or utcnow().isoformat()}
     pool.settings = {**(pool.settings or {}), "prospecting": pr}
     s.flush()

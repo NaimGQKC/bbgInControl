@@ -128,6 +128,22 @@ def resolve_place(s, name: str, province: str, stratum: str) -> dict | None:
     return {"id": pick["id"], "name": pick["name"]} if pick else None
 
 
+def check_sample(s, pool: Account, days: int = 3) -> dict:
+    """The "does CASAFARI know these places?" dry run: look up (free search, remembered, no message, no lead) the places of the first days. A place CASAFARI does
+    not match by name and province is listed, never guessed. Nothing is verified against the real service until this has been run once with the real key."""
+    start, _ = window(pool)
+    found, missing = [], []
+    for d in range(max(1, days)):
+        for name, prov, k in planned_places(pool, start + timedelta(days=d)):
+            (found if resolve_place(s, name, prov, k) else missing).append(f"{name} ({prov})")
+    res = {"at": utcnow().isoformat(timespec="minutes"), "found": len(found), "total": len(found) + len(missing), "missing": missing}
+    save(pool, last_check=res)
+    return res
+
+
+MIN_FOUND_SHARE = 0.5  # arming is refused when CASAFARI knows fewer than this share of the first days' places
+
+
 def todays_locations(s, pool: Account) -> list[dict]:
     """The pool's search entries for today (empty unless the pilot is armed and inside its dates)."""
     if not is_active(pool):
@@ -205,6 +221,11 @@ def arm(s, pool: Account) -> tuple[bool, str]:
         return False, "El número compartido no está configurado en Railway (MANAGED_*)."
     if not managed.template_ready(managed.T.MANAGED_COLD_NAME):
         return False, "Meta todavía no ha aprobado la plantilla del primer mensaje (cold_managed_v1)."
+    chk = (pool.settings or {}).get("pilot", {}).get("last_check")
+    if not chk:
+        return False, "Antes de armar pulsa «Probar zonas»: comprueba que CASAFARI conoce los lugares del sorteo."
+    if chk["total"] == 0 or chk["found"] / chk["total"] < MIN_FOUND_SHARE:
+        return False, f"CASAFARI solo conoce {chk['found']} de {chk['total']} lugares del sorteo: no se puede armar. Revisa la lista o sortea otra vez."
     save(pool, armed=True, paused_reason="", armed_at=utcnow().isoformat())
     pr = dict((pool.settings or {}).get("prospecting") or {})
     pr.update({"enabled": True, "paused_reason": ""})

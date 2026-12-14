@@ -41,6 +41,8 @@ def drawn(seed=7, **kw):
     with db.session_scope() as s:
         p = managed.ensure_pool(s)
         pilot.draw(s, p, seed=seed, start=START, days=kw.get("days", 15), daily_cap=kw.get("daily_cap", 50), spend_cap=kw.get("spend_cap", 250), places_per_day=6)
+        if kw.get("checked", True):
+            pilot.save(p, last_check={"at": "t", "found": 18, "total": 18, "missing": []})  # the "Probar zonas" step (tested on its own below)
         return p.id
 
 
@@ -320,3 +322,57 @@ def test_the_operator_can_send_the_first_message_to_their_own_phone_and_sees_the
     assert len(out) == 1 and out[0]["text"].startswith("Hola Marta, hemos visto tu anuncio")
     with db.session_scope() as s:
         assert not s.execute(select(Lead)).scalars().all()  # a test send creates no lead
+
+
+def test_arming_needs_the_zone_check_and_refuses_when_casafari_knows_too_few_of_the_places(monkeypatch):
+    drawn(checked=False)
+    with db.session_scope() as s:
+        ok, why = pilot.arm(s, s.get(Account, pool()))
+        assert not ok and "Probar zonas" in why
+    # the real check against a CASAFARI that knows only some of the places (the fake one knows 3 names, so most are not found)
+    with db.session_scope() as s:
+        r = pilot.check_sample(s, s.get(Account, pool()))
+        assert r["total"] == 18 and r["found"] < 9 and r["missing"]
+        ok, why = pilot.arm(s, s.get(Account, pool()))
+        assert not ok and "solo conoce" in why
+    assert not [e for e in _events("pilot_armed")]
+    # a CASAFARI that knows them: the check passes and arming works
+    fake_places(monkeypatch)
+    with db.session_scope() as s:
+        r = pilot.check_sample(s, s.get(Account, pool()))
+        assert r["found"] == r["total"] == 18
+        assert pilot.arm(s, s.get(Account, pool()))[0]
+
+
+def _events(name):
+    with db.session_scope() as s:
+        return s.execute(select(Event).where(Event.name == name)).scalars().all()
+
+
+def test_the_zone_check_button_shows_what_casafari_does_not_know():
+    pool()
+    drawn(checked=False)
+    with TestClient(app) as c:
+        assert "sin probar" in c.get("/admin/pilot", auth=AUTH).text
+        r = c.post("/admin/pilot/check", auth=AUTH, follow_redirects=False)
+        assert r.status_code == 303
+        page = c.get("/admin/pilot", auth=AUTH).text
+    assert "CASAFARI conoce" in page and "No encontrados:" in page
+
+
+def test_the_half_hourly_scan_puts_todays_places_in_the_pool_and_queues_the_pull(clock, monkeypatch):
+    """The real job path (prospect_scan -> pilot.daily_refresh -> pool search -> prospect job), not just the functions."""
+    from app import jobs
+    fake_places(monkeypatch)
+    drawn()
+    with db.session_scope() as s:
+        assert pilot.arm(s, s.get(Account, pool()))[0]
+        jobs.schedule(s, "prospect_scan", db.utcnow(), dedupe_key="scan:test")
+    clock.advance(hours=2)  # after the 09:00 run hour in Madrid
+    run_jobs()
+    with db.session_scope() as s:
+        p = s.get(Account, pool())
+        locs = P.locations_for(P.config_for(p))
+        assert len(locs) == 6 and all(l.get("national") for l in locs) and {l["stratum"] for l in locs} == {"capital", "medium", "small"}
+        assert P.config_for(p)["daily_cap"] == 50
+        assert s.execute(select(Job).where(Job.type == "prospect", Job.account_id == p.id)).scalars().first() is not None

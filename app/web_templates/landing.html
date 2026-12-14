@@ -3,9 +3,9 @@
 {% block title %}{{ L.title }}{% endblock %}
 {% block htmlattr %} data-auto-dark{% endblock %}
 {% block head %}
-<meta name="description" content="{{ (L.text_b|replace('{price}', price|string)) if flow_b else L.text }}">
+<meta name="description" content="{{ (L.text_b|replace('{price}', price|string)|replace('{promo}', promo_price|string)|replace('{promo_n}', promo_n|string)) if flow_b else L.text }}">
 <meta property="og:title" content="{{ L.title }}">
-<meta property="og:description" content="{{ (L.text_b|replace('{price}', price|string)) if flow_b else L.text }}">
+<meta property="og:description" content="{{ (L.text_b|replace('{price}', price|string)|replace('{promo}', promo_price|string)|replace('{promo_n}', promo_n|string)) if flow_b else L.text }}">
 <meta property="og:type" content="website">
 {% endblock %}
 {% block body %}
@@ -43,7 +43,7 @@
   <div class="grid2">
     <div>
       <h1>Propietarios que quieren vender, en tu zona</h1>
-      <p class="lead">Una IA habla con ellos por WhatsApp. Tú recibes solo a los que quieren una valoración, con sus horarios, y pagas desde {{ price }} € (IVA incluido) únicamente por los que aceptes; el precio depende de la vivienda.</p>
+      <p class="lead">Una IA habla con ellos por WhatsApp. Tú recibes solo a los que quieren una valoración, con sus horarios, y pagas {{ promo_price }} € por cada uno de tus {{ promo_n }} primeros propietarios y, después, desde {{ price }} € según la vivienda (IVA incluido), solo por los que aceptes.</p>
       <a class="cta" href="/alta">Elegir mi zona</a>
       <p class="sub">Sin cuotas, sin permanencia y sin tarjeta. Menos de 2 minutos.</p>
     </div>
@@ -57,7 +57,7 @@
   <section class="choose" aria-labelledby="choose-h">
     <h2 id="choose-h">Dos formas de trabajar con nosotros</h2>
     <div class="cards">
-      <div class="opt"><h3>Recibir propietarios de tu zona</h3><p>Para agentes y agencias pequeñas. Hablamos con los propietarios desde nuestro número y te ofrecemos los que quieren una valoración. Pagas solo los que aceptes, desde {{ price }} € (IVA incluido).</p><a class="cta" href="/alta">Elegir mi zona</a></div>
+      <div class="opt"><h3>Recibir propietarios de tu zona</h3><p>Para agentes y agencias pequeñas. Hablamos con los propietarios desde nuestro número y te ofrecemos los que quieren una valoración. Pagas solo los que aceptes: {{ promo_price }} € tus {{ promo_n }} primeros y, después, desde {{ price }} € (IVA incluido).</p><a class="cta" href="/alta">Elegir mi zona</a></div>
       <div class="opt"><h3>Usar tu propio WhatsApp</h3><p>Para agencias que quieren que el asistente escriba desde su número y agende las valoraciones en su Google Calendar. Pagas {{ meeting_fee }} € + IVA por cada cita agendada.</p><form method="post" action="/start?lang={{ lang }}"><button class="cta alt" type="submit">Configurar mi asistente</button></form></div>
     </div>
   </section>
@@ -65,7 +65,7 @@
   {% else %}
   <h1>Sparrow AI</h1>
   {% if flow_b %}
-  <p class="lead">{{ L.text_b|replace('{price}', price|string) }}</p>
+  <p class="lead">{{ L.text_b|replace('{price}', price|string)|replace('{promo}', promo_price|string)|replace('{promo_n}', promo_n|string) }}</p>
   <p><a class="cta" href="/alta">{{ L.cta_b }}</a></p>
   <p class="sub">({{ {"en": "The sign-up page is in Spanish", "fr": "La page d'inscription est en espagnol"}.get(lang, "") }})</p>
   <p class="sub" style="margin-top:22px">{{ L.alt_b }}</p>
