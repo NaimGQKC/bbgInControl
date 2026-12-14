@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app import db, engine, jobs, managed
 from app.config import get_settings
 from app.llm import FakeBackend
-from app.models import Account, Job, Lead
+from app.models import Account, Event, Job, Lead
 from tests.conftest import run_jobs, sent
 from tests.test_managed import OWNER, buyer, lead_by_phone, pool_id, pull, say  # noqa: F401  (autouse env + fake CASAFARI come with the import)
 from tests.test_managed import env, fake_casafari  # noqa: F401
@@ -160,7 +160,7 @@ def test_an_owner_who_answered_but_never_agreed_is_chased_once_about_20_hours_la
     clock.advance(seconds=int(delta.total_seconds()) + 60)
     run_jobs()
     free = [m for m in sent(OWNER)[before:] if m["type"] == "text"]
-    assert len(free) == 1 and "agente de tu zona" in free[0]["text"] and "Sigo por aquí" in free[0]["text"]
+    assert len(free) == 1 and "qué te está costando más" in free[0]["text"] and "Sigo por aquí" in free[0]["text"]
     assert not [m for m in sent(OWNER)[before:] if m["type"] == "template"]  # inside the free 24 h window: never a template
 
 
@@ -194,3 +194,54 @@ def test_an_owner_who_agreed_is_not_chased(clock):
     clock.advance(days=2)
     run_jobs()
     assert not [m for m in sent(OWNER) if "Sigo por aquí" in m.get("text", "")]
+
+
+def test_the_ai_hands_over_the_checklist_once_and_the_text_is_ours(clock):
+    lid = first_message(clock)
+    FakeBackend.push({"tool": "send_guide", "input": {"which": "checklist"}})
+    FakeBackend.push({"text": "Te paso unas preguntas que conviene aclarar antes de firmar con cualquiera."})
+    say(pool_id(), "Ya hablo con una agencia, me han propuesto exclusiva", "k1")
+    clock.advance(seconds=120)
+    run_jobs()
+    docs = [m for m in sent(OWNER) if m["type"] == "text" and "Antes de firmar con una inmobiliaria" in m["text"]]
+    assert len(docs) == 1 and "¿Puedo cancelarlo?" in docs[0]["text"] and "por escrito" in docs[0]["text"]
+    FakeBackend.push({"tool": "send_guide", "input": {"which": "checklist"}})  # the model asks again: refused in code
+    FakeBackend.push({"text": "¿Sigues pensando en vender?"})
+    say(pool_id(), "vale gracias", "k2")
+    clock.advance(seconds=120)
+    run_jobs()
+    assert len([m for m in sent(OWNER) if "Antes de firmar con una inmobiliaria" in m.get("text", "")]) == 1
+    with db.session_scope() as s:
+        assert s.get(Lead, lid).facts["_guides"] == ["checklist"]
+        assert s.execute(select(Event).where(Event.name == "guide_sent", Event.lead_id == lid)).scalars().first().data["which"] == "checklist"
+
+
+def test_the_kit_and_an_unknown_guide(clock):
+    first_message(clock)
+    FakeBackend.push({"tool": "send_guide", "input": {"which": "kit"}})
+    FakeBackend.push({"tool": "send_guide", "input": {"which": "invented"}})
+    FakeBackend.push({"text": "Ahí tienes una ayuda para las visitas."})
+    say(pool_id(), "Vendo yo, pero me cuesta organizar las visitas", "k3")
+    clock.advance(seconds=120)
+    run_jobs()
+    kits = [m for m in sent(OWNER) if "Para llevar tú las visitas" in m.get("text", "")]
+    assert len(kits) == 1 and "Después de la visita" in kits[0]["text"]
+    assert not [m for m in sent(OWNER) if "invented" in m.get("text", "")]
+
+
+def test_the_pool_prompt_explains_the_documents_and_the_diagnostic_but_flow_a_has_no_such_tool():
+    from app.llm import TOOLS, TOOLS_POOL
+    from app.prompt import build_system_prompt
+    assert "send_guide" in [t["name"] for t in TOOLS_POOL] and "send_guide" not in [t["name"] for t in TOOLS]
+    with db.session_scope() as s:
+        pool = managed.ensure_pool(s)
+        lead = Lead(account_id=pool.id, phone="+34600999222", name="Ana")
+        s.add(lead); s.flush()
+        text = build_system_prompt(pool, lead, must_introduce=False)
+    assert "send_guide" in text and "bottleneck" in text and "consultas" in text and "sin cifras ni promesas" in text
+
+
+def test_every_funnel_step_is_counted_on_the_dashboard():
+    from app.admin import FUNNEL
+    for step in ("nudge_2_sent", "nudge_3_sent", "guide_sent", "chase_sent", "lead_qualified", "lead_sold"):
+        assert step in FUNNEL

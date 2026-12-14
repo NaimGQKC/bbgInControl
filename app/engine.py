@@ -550,10 +550,40 @@ def _managed_nudge(s, account: Account, lead: Lead, n: int) -> None:
         return
     tpl, values = got
     if send_to_lead(s, account, lead, kind="followup", template=tpl, values=values):
-        log_event(s, f"followup_{n}_sent", account.id, lead.id, template=tpl.name)
+        log_event(s, f"nudge_{n}_sent", account.id, lead.id, template=tpl.name)  # Flow B names: flow A already has followup_1/2_sent
         if n >= 3:
             jobs.schedule(s, "mark_no_reply", utcnow() + timedelta(days=2), lead_id=lead.id, account_id=account.id, dedupe_key=f"noreply:{lead.id}")
 
+
+# Documents the AI can hand over (Flow B). The text is ours, never the model's: it picks which one (tool `send_guide`), the code sends it, once each.
+CHECKLIST_TEXT = ("*Antes de firmar con una inmobiliaria*\n"
+                  "Preguntas que conviene dejar claras por escrito, sea con quien sea:\n\n"
+                  "1. ¿Cuánto dura el contrato y se renueva solo?\n"
+                  "2. ¿Puedo cancelarlo? ¿Con cuánto aviso y con qué coste?\n"
+                  "3. ¿Es en exclusiva? Si lo es, ¿qué me dan a cambio (fotos, anuncios, informes)?\n"
+                  "4. ¿Cuánto cobran, si lleva IVA y cuándo se paga?\n"
+                  "5. Si vendo yo a alguien que ya conocía, ¿tengo que pagar igualmente?\n"
+                  "6. ¿Quién hace las visitas y cada cuánto me cuentan cómo va?\n"
+                  "7. ¿Qué pasa si no se vende en el plazo?\n"
+                  "8. ¿Quién se encarga de los papeles hasta la firma?\n\n"
+                  "Pide las respuestas por escrito antes de firmar y sin prisa: una buena inmobiliaria no te va a meter presión por eso. "
+                  "Si tienes dudas con un contrato concreto, que lo mire un abogado o alguien de confianza.")
+KIT_TEXT = ("*Para llevar tú las visitas*\n"
+            "Tres cosas que te ahorran tiempo:\n\n"
+            "*1. Cuando te escriba alguien interesado, pregúntale:*\n"
+            "• ¿Cuándo te vendría bien venir a verlo?\n"
+            "• ¿Tienes ya mirada la financiación o necesitarás hipoteca?\n"
+            "• ¿Es para vivir o para alquilar?\n\n"
+            "*2. Antes de cada visita:*\n"
+            "• Ventila, sube las persianas y enciende las luces\n"
+            "• Ten a mano la nota simple, el IBI y el certificado energético\n"
+            "• Confirma la hora el día antes con un mensaje\n\n"
+            "*3. Después de la visita, pregunta:*\n"
+            "• ¿Qué es lo que más te ha gustado?\n"
+            "• ¿Qué te ha echado para atrás o qué cambiarías?\n"
+            "• ¿Cómo lo ves comparado con otros que has visto?\n\n"
+            "Apunta las respuestas: tras cinco visitas verás qué se repite, y eso te dice si el problema es el precio, el anuncio o el estado de la casa.")
+GUIDES = {"checklist": CHECKLIST_TEXT, "kit": KIT_TEXT}
 
 GUIDE_TEXT = ("Aquí tienes los papeles que suelen pedir para vender un piso:\n"
               "• Escritura de propiedad y DNI\n"
@@ -576,13 +606,13 @@ def _send_guide_if_asked(s, account: Account, lead: Lead, text: str, mtype: str)
     try:
         if send_to_lead(s, account, lead, kind="ai_reply", text=GUIDE_TEXT):
             lead.facts = {**(lead.facts or {}), "_guide_sent": True}  # code-only: never twice, and the AI is told not to repeat it
-            log_event(s, "guide_sent", account.id, lead.id)
+            log_event(s, "guide_sent", account.id, lead.id, which="papers")
     except WhatsAppError as e:
         log.warning("guide not sent to lead %s: %s", lead.id, e)
 
 
 CHASE_AFTER_HOURS = 20  # inside WhatsApp's 24 hours of free text, so no template is needed
-CHASE_TEXT = "Sigo por aquí 🙂 ¿Qué días y franja te vienen mejor para que un agente de tu zona te llame? Por ejemplo: entre semana por la tarde."
+CHASE_TEXT = "Sigo por aquí 🙂 Una pregunta rápida para orientarte mejor: ¿qué te está costando más ahora, que te lleguen consultas, que vengan a ver el piso o que hagan ofertas?"
 
 
 def _chase_time(account: Account, last_inbound: datetime) -> datetime | None:
@@ -1447,6 +1477,22 @@ def run_ai_turn(s, account: Account, lead: Lead) -> str:
             state["booked"] = True  # same rule as a booked meeting: the offers are out, a retry of this turn must never send them again
             s.commit()
             return {"ok": True, "note": "Dile que buscas al agente de su zona y que le contactará en esos horarios. No des nombres ni plazos."}
+        if name == "send_guide" and is_pool(account):
+            which, done = args.get("which"), list((lead.facts or {}).get("_guides") or [])
+            if which not in GUIDES:
+                return {"ok": False, "error": "guia_desconocida"}
+            if which in done:
+                return {"ok": False, "error": "ya_enviada", "hint": "Ya la tiene: no la repitas."}
+            try:
+                went = send_to_lead(s, account, lead, kind="ai_reply", text=GUIDES[which])
+            except WhatsAppError:
+                return {"ok": False, "error": "no_enviada"}
+            if not went:
+                return {"ok": False, "error": "no_enviada"}
+            lead.facts = {**(lead.facts or {}), "_guides": done + [which]}  # code-only: once each
+            log_event(s, "guide_sent", account.id, lead.id, which=which)
+            s.commit()
+            return {"ok": True, "note": "El documento ya está enviado. Escribe solo UNA frase corta que lo presente o lo siga, sin repetir su contenido."}
         if name == "handoff":
             state["terminal"], state["reason"] = "handoff", args.get("reason", "")
             return {"ok": True, "note": "El sistema avisa al agente y envía el mensaje al lead. No escribas nada más."}

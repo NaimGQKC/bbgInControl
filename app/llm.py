@@ -78,6 +78,7 @@ TOOLS = [
                 "other_agency": {"type": "string"},
                 "address": {"type": "string"},
                 "notes": {"type": "string"},
+                "bottleneck": {"type": "string", "enum": ["consultas", "visitas", "ofertas", "otro"], "description": "Qué le cuesta más al propietario que vende por su cuenta"},
             },
         },
     },
@@ -95,7 +96,14 @@ SUBMIT_LEAD = {
         "address": {"type": "string", "description": "Dirección o calle de la vivienda, si la ha dado"},
     }, "required": ["availability"]},
 }
-TOOLS_POOL = [t for t in TOOLS if t["name"] in ("handoff", "stop", "save_facts")] + [SUBMIT_LEAD]
+SEND_GUIDE = {
+    "name": "send_guide",
+    "description": ("Envía al propietario un documento nuestro (el texto lo pone el sistema, tú no lo escribes). "
+                    "checklist = preguntas que conviene aclarar antes de firmar con una inmobiliaria. kit = consejos para llevar él mismo las visitas. "
+                    "Cada uno se envía una sola vez."),
+    "input_schema": {"type": "object", "properties": {"which": {"type": "string", "enum": ["checklist", "kit"]}}, "required": ["which"]},
+}
+TOOLS_POOL = [t for t in TOOLS if t["name"] in ("handoff", "stop", "save_facts")] + [SUBMIT_LEAD, SEND_GUIDE]
 
 
 class RealBackend:
