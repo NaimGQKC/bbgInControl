@@ -439,6 +439,8 @@ async function unknownZones(val) {
   }
   return bad;
 }
+// only the zones that were not found go back to the box (the good ones stay, followed by a comma to add the fix)
+const keepGood = (val, bad) => { const ok = String(val).split(",").map((x) => x.trim()).filter((x) => x && !bad.includes(x)); return ok.length ? ok.join(", ") + ", " : ""; };
 // "No encuentro X": let them fix it, or keep it on purpose (some real barrios are missing from the portals' lists)
 function zoneDoubt(val, bad, keep, fix) {
   const list = bad.map((z) => `«${z}»`).join(", ");
@@ -703,7 +705,7 @@ async function flow(my) {
       };
       if (q.f === "zones") {
         const bad = await unknownZones(val);
-        if (bad.length) { add(val, "me"); document.querySelectorAll(".opts.main").forEach((e) => e.remove()); clearExpect(); return zoneDoubt(val, bad, save, () => askQ(val)); }
+        if (bad.length) { add(val, "me"); document.querySelectorAll(".opts.main").forEach((e) => e.remove()); clearExpect(); return zoneDoubt(val, bad, save, () => askQ(keepGood(val, bad))); }
       }
       save();
     } });
@@ -835,7 +837,7 @@ async function flow(my) {
   }
 
   // 8. Waiting for Meta / done
-  const tune = () => buttons([{ label: tr("Afinar cómo trabajo (opcional)"), secondary: true, onClick: () => editField("extra_context", tr("Cómo trabajo"), tr("Cuéntame cómo quieres que trabaje. Horarios, tono, lo que NO debo hacer…")) }]);
+  const tune = () => buttons([{ label: tr("Qué puedo ofrecer (opcional)"), secondary: true, onClick: () => offerPicker() }, { label: tr("Afinar cómo trabajo (opcional)"), secondary: true, onClick: () => editField("extra_context", tr("Cómo trabajo"), tr("Cuéntame cómo quieres que trabaje. Horarios, tono, lo que NO debo hacer…")) }]);
   if (state.status !== "live") {
     await bot(tr("Por tu parte, ya está. WhatsApp tiene que aprobar mis mensajes: tarda hasta un día y hasta entonces no puedo empezar. Te escribo en cuanto esté lista. Puedes cerrar esta página."));
     summaryCard(false); tune(); helpChips("waiting");
@@ -1104,6 +1106,14 @@ function editFirstMessage() {  // the agent's own text for owners who asked; Spa
     add(r.custom ? tr("Mensaje guardado. WhatsApp tiene que aprobarlo (de unas horas a un día). Mientras, uso el mensaje estándar.") : tr("Listo: uso el mensaje estándar."), "bot"); scroll();
   }, { path: "/first_message/preview", key: "body" });
 }
+function offerPicker() {  // what the agent can promise owners: the AI mentions only what is ticked (never money, discounts or deadlines)
+  const OPTS = [["cert", tr("Certificado energético gratis")], ["report", tr("Informe de valoración por escrito")]];
+  const on = new Set(state.offers || []);
+  add(tr("¿Qué puedes ofrecer a los propietarios? Solo prometo lo que marques."), "bot");
+  const draw = () => buttons([...OPTS.map(([k, label]) => ({ label: (on.has(k) ? "✓ " : "") + label, secondary: true, onClick: () => { on.has(k) ? on.delete(k) : on.add(k); draw(); } })),
+    { label: tr("Guardar"), onClick: async () => { await api("/answers", { offers: [...on] }); await render(); add(tr("Guardado ✓"), "bot"); scroll(); } }]);
+  draw();
+}
 function editField(f, label, q) {
   add(q, "bot");
   inputRow({ ph: label, type: f === "personal_whatsapp" ? "tel" : "text", value: state.answers[f] || "", zones: f === "zones", joiner: ", ", optional: true, skipLabel: tr("Cancelar"),
@@ -1120,7 +1130,7 @@ function editField(f, label, q) {
       };
       if (f === "zones") {
         const bad = await unknownZones(val);
-        if (bad.length) { add(val, "me"); document.querySelectorAll(".opts.main").forEach((e) => e.remove()); clearExpect(); return zoneDoubt(val, bad, save, () => editField(f, label, q)); }
+        if (bad.length) { add(val, "me"); document.querySelectorAll(".opts.main").forEach((e) => e.remove()); clearExpect(); return zoneDoubt(val, bad, save, () => { state.answers = { ...state.answers, zones: keepGood(val, bad) }; editField(f, label, q); }); }
       }
       return save();
     } });

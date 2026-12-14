@@ -36,7 +36,7 @@ def auth(creds: HTTPBasicCredentials = Depends(security)):
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(auth)])
 
-FUNNEL = ["lead_received", "first_message_sent", "replied", "slots_offered", "meeting_booked", "handoff", "opted_out"]
+FUNNEL = ["lead_received", "first_message_sent", "nudge_2_sent", "nudge_3_sent", "replied", "guide_sent", "chase_sent", "lead_qualified", "lead_sold", "slots_offered", "meeting_booked", "handoff", "opted_out"]
 
 
 def _back(url: str, msg: str = "") -> RedirectResponse:

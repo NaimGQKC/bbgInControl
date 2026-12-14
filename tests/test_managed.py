@@ -138,9 +138,9 @@ def test_the_shared_number_is_subscribed_to_our_webhook_with_the_template_button
     assert "Avisos del n" in r.headers["location"].replace("%C3%BA", "ú").replace("%20", " ")
 
 
-def test_the_shared_template_is_the_only_one_submitted_to_the_shared_number():
+def test_the_shared_templates_are_submitted_to_the_shared_number():
     rows = managed.submit_shared_templates()
-    assert [r["name"] for r in rows] == ["cold_managed_v1"] and all(r["ok"] for r in rows)
+    assert [r["name"] for r in rows] == ["cold_managed_v1", "managed_nudge_2_v1", "managed_nudge_3_v2"] and all(r["ok"] for r in rows)
 
 
 # ---------------------------------------------------------------- qualified owners are offered to the agents of the zone

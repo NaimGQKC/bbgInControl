@@ -69,6 +69,7 @@ def _state(s, acc: Account) -> dict:
             "email": acc.email,
             "personal_whatsapp": acc.personal_whatsapp,
             "extra_context": acc.extra_context,
+            "offers": (acc.settings or {}).get("offers") or [],
         },
         "independent": bool((acc.settings or {}).get("independent")),
         "agency_hint": _agency_hint(acc.email),
@@ -219,6 +220,10 @@ async def api_answers(token: str, request: Request):
                     acc.settings = {**(acc.settings or {}), "independent": ind}
                     v = "" if ind else v
                 setattr(acc, f, tidy_name(v) if f == "agent_name" else v)
+        if "offers" in data:  # flow A: what this agent can promise the owners they write to (the AI mentions only these)
+            from . import managed
+
+            acc.settings = {**(acc.settings or {}), "offers": managed.clean_offers(data["offers"])}
         if data.get("lead_lang") in L.LANGS and data["lead_lang"] != L.lead_lang(acc):
             onboarding.change_lead_lang(s, acc, data["lead_lang"])
         elif data.get("lead_lang") in L.LANGS:
@@ -335,7 +340,7 @@ def _first_msg_state(acc: Account) -> dict:
 
 def _sample_vals(acc: Account, lang: str) -> dict:
     """The made-up owner and the agent's real details used for EVERY preview of the first message (editor and saved one), so they always match."""
-    return {"nombre": {"es": "Marta", "fr": "Marie", "en": "Emma"}[lang], "tipo": coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"])["tipo"],
+    return {"nombre": {"es": "Carmen", "fr": "Camille", "en": "Emma"}[lang], "tipo": coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"])["tipo"],
             "zona": (acc.zones.split(",")[0].strip() if acc.zones else L.text("your_zone", lang)),
             "agente": first_name(tidy_name(acc.agent_name)) or L.text("your_agent", lang), "agencia": L.agency_label(acc)}
 

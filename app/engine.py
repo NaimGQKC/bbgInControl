@@ -24,6 +24,7 @@ from .guards import (
     warm_hard_stop,
     first_name,
     is_cold,
+    in_allowed_hours,
     next_allowed_time,
     normalize_phone,
     tidy_name,
@@ -502,7 +503,12 @@ def _cold_first_contact(s, account: Account, lead: Lead) -> None:
         lead.introduced = L.has_intro(tpl.render(values, lang), lang)
         log_event(s, "first_message_sent", account.id, lead.id, seconds_after_lead=round((utcnow() - lead.created_at).total_seconds()),
                   template=tpl.name)
-        # The owner never asked us: one message, no follow-ups (they read as pressure and hurt the agent's number).
+        if is_pool(account):  # Flow B (founder, 14 Dec): two value messages (day 1 and day 3), then silence; the one shared template set
+            for n, day in ((2, 1), (3, 3)):
+                jobs.schedule(s, "followup", _at_local(account, utcnow(), day), lead_id=lead.id, account_id=account.id,
+                              dedupe_key=f"followup{n}:{lead.id}", payload={"n": n})
+            return
+        # Flow A: the owner never asked us: one message, no follow-ups (they read as pressure and hurt the agent's number).
         jobs.schedule(s, "mark_no_reply", utcnow() + timedelta(days=3), lead_id=lead.id, account_id=account.id, dedupe_key=f"noreply:{lead.id}")
 
 
@@ -519,6 +525,8 @@ def job_followup(s, job):
     if not ok:
         return
     n = (job.payload or {}).get("n", 1)
+    if is_pool(account):
+        return _managed_nudge(s, account, lead, int(n))
     if n == 1:
         lang = L.lead_lang(account)
         sent = send_to_lead(s, account, lead, kind="followup", template=T.LEAD_FOLLOWUP_1,
@@ -530,6 +538,125 @@ def job_followup(s, job):
                           dedupe_key=f"noreply:{lead.id}")
     if sent:
         log_event(s, f"followup_{n}_sent", account.id, lead.id)
+
+
+def _managed_nudge(s, account: Account, lead: Lead, n: int) -> None:
+    """Flow B follow-up 2 (day 1) or 3 (day 3) to an owner who has not answered. Only with an approved template; after the last one, silence."""
+    from . import managed
+
+    got = managed.nudge(s, n, lead)
+    if got is None:
+        log_event(s, "nudge_skipped", account.id, lead.id, n=n, reason="template_not_approved")
+        return
+    tpl, values = got
+    if send_to_lead(s, account, lead, kind="followup", template=tpl, values=values):
+        log_event(s, f"nudge_{n}_sent", account.id, lead.id, template=tpl.name)  # Flow B names: flow A already has followup_1/2_sent
+        if n >= 3:
+            jobs.schedule(s, "mark_no_reply", utcnow() + timedelta(days=2), lead_id=lead.id, account_id=account.id, dedupe_key=f"noreply:{lead.id}")
+
+
+# Documents the AI can hand over (Flow B). The text is ours, never the model's: it picks which one (tool `send_guide`), the code sends it, once each.
+CHECKLIST_TEXT = ("*Antes de firmar con una inmobiliaria*\n"
+                  "Preguntas que conviene dejar claras por escrito, sea con quien sea:\n\n"
+                  "1. ¿Cuánto dura el contrato y se renueva solo?\n"
+                  "2. ¿Puedo cancelarlo? ¿Con cuánto aviso y con qué coste?\n"
+                  "3. ¿Es en exclusiva? Si lo es, ¿qué me dan a cambio (fotos, anuncios, informes)?\n"
+                  "4. ¿Cuánto cobran, si lleva IVA y cuándo se paga?\n"
+                  "5. Si vendo yo a alguien que ya conocía, ¿tengo que pagar igualmente?\n"
+                  "6. ¿Quién hace las visitas y cada cuánto me cuentan cómo va?\n"
+                  "7. ¿Qué pasa si no se vende en el plazo?\n"
+                  "8. ¿Quién se encarga de los papeles hasta la firma?\n\n"
+                  "Pide las respuestas por escrito antes de firmar y sin prisa: una buena inmobiliaria no te va a meter presión por eso. "
+                  "Si tienes dudas con un contrato concreto, que lo mire un abogado o alguien de confianza.")
+KIT_TEXT = ("*Para llevar tú las visitas*\n"
+            "Tres cosas que te ahorran tiempo:\n\n"
+            "*1. Cuando te escriba alguien interesado, pregúntale:*\n"
+            "• ¿Cuándo te vendría bien venir a verlo?\n"
+            "• ¿Tienes ya mirada la financiación o necesitarás hipoteca?\n"
+            "• ¿Es para vivir o para alquilar?\n\n"
+            "*2. Antes de cada visita:*\n"
+            "• Ventila, sube las persianas y enciende las luces\n"
+            "• Ten a mano la nota simple, el IBI y el certificado energético\n"
+            "• Confirma la hora el día antes con un mensaje\n\n"
+            "*3. Después de la visita, pregunta:*\n"
+            "• ¿Qué es lo que más te ha gustado?\n"
+            "• ¿Qué te ha echado para atrás o qué cambiarías?\n"
+            "• ¿Cómo lo ves comparado con otros que has visto?\n\n"
+            "Apunta las respuestas: tras cinco visitas verás qué se repite, y eso te dice si el problema es el precio, el anuncio o el estado de la casa.")
+GUIDES = {"checklist": CHECKLIST_TEXT, "kit": KIT_TEXT}
+
+GUIDE_TEXT = ("Aquí tienes los papeles que suelen pedir para vender un piso:\n"
+              "• Escritura de propiedad y DNI\n"
+              "• Nota simple del Registro de la Propiedad (se pide online)\n"
+              "• Certificado energético (obligatorio para anunciar la vivienda)\n"
+              "• Último recibo del IBI\n"
+              "• Certificado de la comunidad de que estás al corriente de pago\n"
+              "• Si hay hipoteca: certificado del banco con lo que queda por pagar\n"
+              "Tenerlo todo a mano evita retrasos cuando aparece un comprador.")
+_GUIDE_YES = re.compile(r"^\W*(s[ií]\b|claro|vale|ok\b|dale|por favor|quiero|env[ií]a|m[aá]nda)|env[ií]amela|m[aá]ndamela|la lista|la gu[ií]a", re.I)
+
+
+def _send_guide_if_asked(s, account: Account, lead: Lead, text: str, mtype: str) -> None:
+    """Flow B, message 3 offers the list of papers needed to sell (education is our gift: no money, no promises). When the owner says yes (the button
+    or a plain yes) it goes out at once as free text, once; the AI then carries on towards the valuation."""
+    if not is_pool(account) or (lead.facts or {}).get("_guide_sent") or _last_template(s, lead) != T.MANAGED_NUDGE_3.name:
+        return
+    if not (mtype == "button" or _GUIDE_YES.search(text or "")):
+        return
+    try:
+        if send_to_lead(s, account, lead, kind="ai_reply", text=GUIDE_TEXT):
+            lead.facts = {**(lead.facts or {}), "_guide_sent": True}  # code-only: never twice, and the AI is told not to repeat it
+            log_event(s, "guide_sent", account.id, lead.id, which="papers")
+    except WhatsAppError as e:
+        log.warning("guide not sent to lead %s: %s", lead.id, e)
+
+
+CHASE_AFTER_HOURS = 20  # inside WhatsApp's 24 hours of free text, so no template is needed
+CHASE_TEXT = "Sigo por aquí 🙂 Una pregunta rápida para orientarte mejor: ¿qué te está costando más ahora, que te lleguen consultas, que vengan a ver el piso o que hagan ofertas?"
+
+
+def _chase_time(account: Account, last_inbound: datetime) -> datetime | None:
+    """About 20 h after the owner's last message, inside the allowed hours and inside the 24 h window (None: no such moment)."""
+    base = last_inbound + timedelta(hours=CHASE_AFTER_HOURS)
+    for step in [0, *range(30, 181, 30), *range(-30, -(CHASE_AFTER_HOURS - 3) * 60, -30)]:  # 20 h, then up to 23 h, then earlier
+        at = base + timedelta(minutes=step)
+        if in_allowed_hours(account, at, cold=True):
+            return at
+    return None
+
+
+def schedule_chase(s, account: Account, lead: Lead) -> None:
+    """The owner answered and we answered back but they have not agreed to anything: one nudge about 20 h after their last message (Flow B)."""
+    if not is_pool(account) or lead.do_not_contact or lead.human_owned or (lead.facts or {}).get("_chased"):
+        return
+    if lead.status in ("qualified", "sold", "unsold", "no_buyer", "handoff", "opted_out", "skipped", "not_interested", "booked") or not lead.last_inbound_at:
+        return
+    at = _chase_time(account, lead.last_inbound_at)
+    if at is None or at <= utcnow():
+        return
+    jobs.schedule(s, "chase", at, lead_id=lead.id, account_id=account.id, dedupe_key=f"chase:{lead.id}", reuse=True, replace_run_at=True)
+
+
+@jobs.handler("chase")
+def job_chase(s, job):
+    account, lead = _load(s, job)
+    facts = dict(lead.facts or {})
+    if (facts.get("_chased") or lead.do_not_contact or lead.human_owned or not is_pool(account)
+            or lead.status in ("qualified", "sold", "unsold", "no_buyer", "handoff", "opted_out", "skipped", "not_interested", "booked")):
+        return
+    if not lead.last_inbound_at or utcnow() < lead.last_inbound_at + timedelta(hours=CHASE_AFTER_HOURS - 6):
+        return  # they wrote again: a newer chase is (or will be) scheduled after the next answer
+    last = s.execute(select(Message).where(Message.lead_id == lead.id).order_by(Message.id.desc())).scalars().first()
+    if last is None or last.direction != "out":
+        return  # the owner has the last word: the AI is about to answer, not chase
+    if not in_allowed_hours(account, cold=True):
+        return
+    facts["_chased"] = True  # code-only key: once, ever
+    lead.facts = facts
+    if send_to_lead(s, account, lead, kind="ai_reply", text=CHASE_TEXT):
+        log_event(s, "chase_sent", account.id, lead.id)
+    else:
+        log_event(s, "chase_blocked", account.id, lead.id)
 
 
 @jobs.handler("mark_no_reply")
@@ -764,7 +891,7 @@ def handle_inbound(s, account: Account, from_phone: str, msg: dict) -> str:
     lead.has_replied = True
     if first_reply:
         log_event(s, "replied", account.id, lead.id)
-    jobs.cancel(s, lead.id, ["followup", "mark_no_reply", "first_contact"])
+    jobs.cancel(s, lead.id, ["followup", "mark_no_reply", "first_contact", "chase"])
 
     # Exact STOP/BAJA/ARRÊT → opt out in code, no LLM needed. A plain "no" counts only as the answer to follow-up 2.
     word = text.strip().lower().rstrip(".!")
@@ -792,6 +919,7 @@ def handle_inbound(s, account: Account, from_phone: str, msg: dict) -> str:
             return cold_soft_no(s, account, lead)
     if lead.status in ("new", "queued", "contacted", "no_reply", "not_interested"):
         lead.status = "in_conversation"
+    _send_guide_if_asked(s, account, lead, text, mtype)
     if mtype == "audio" and "sin transcribir" in text:
         send_to_lead(s, account, lead, kind="ai_reply", text=L.text("voice_not_supported", L.lead_lang(account)))
         return "asked_to_write"
@@ -1349,6 +1477,22 @@ def run_ai_turn(s, account: Account, lead: Lead) -> str:
             state["booked"] = True  # same rule as a booked meeting: the offers are out, a retry of this turn must never send them again
             s.commit()
             return {"ok": True, "note": "Dile que buscas al agente de su zona y que le contactará en esos horarios. No des nombres ni plazos."}
+        if name == "send_guide" and is_pool(account):
+            which, done = args.get("which"), list((lead.facts or {}).get("_guides") or [])
+            if which not in GUIDES:
+                return {"ok": False, "error": "guia_desconocida"}
+            if which in done:
+                return {"ok": False, "error": "ya_enviada", "hint": "Ya la tiene: no la repitas."}
+            try:
+                went = send_to_lead(s, account, lead, kind="ai_reply", text=GUIDES[which])
+            except WhatsAppError:
+                return {"ok": False, "error": "no_enviada"}
+            if not went:
+                return {"ok": False, "error": "no_enviada"}
+            lead.facts = {**(lead.facts or {}), "_guides": done + [which]}  # code-only: once each
+            log_event(s, "guide_sent", account.id, lead.id, which=which)
+            s.commit()
+            return {"ok": True, "note": "El documento ya está enviado. Escribe solo UNA frase corta que lo presente o lo siga, sin repetir su contenido."}
         if name == "handoff":
             state["terminal"], state["reason"] = "handoff", args.get("reason", "")
             return {"ok": True, "note": "El sistema avisa al agente y envía el mensaje al lead. No escribas nada más."}
@@ -1445,4 +1589,5 @@ def run_ai_turn(s, account: Account, lead: Lead) -> str:
     except WhatsAppError as e:
         do_handoff(s, account, lead, L.text("send_failed_reason", L.lead_lang(account), err=e), notify_lead=False)
         return "send_failed_handoff"
+    schedule_chase(s, account, lead)
     return "replied"

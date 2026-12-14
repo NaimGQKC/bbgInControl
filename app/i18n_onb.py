@@ -526,6 +526,11 @@ EN_FR: dict[str, tuple[str, str]] = {
     "Puedes usar campos como [nombre del propietario] o [zona]: yo los relleno con los datos de cada anuncio.": ("You can use fields like [owner’s name] or [area]: I fill them in from each listing.", "Vous pouvez utiliser des champs comme [nom du propriétaire] ou [secteur] : je les remplis avec les données de chaque annonce."),
     "Mensaje guardado. WhatsApp tiene que aprobarlo (de unas horas a un día). Mientras, uso el mensaje estándar.": ("Message saved. WhatsApp has to approve it (a few hours to a day). Until then I use the standard message.", "Message enregistré. WhatsApp doit l’approuver (de quelques heures à un jour). En attendant, j’utilise le message standard."),
     "Listo: uso el mensaje estándar.": ("Done: I’ll use the standard message.", "C’est fait : j’utilise le message standard."),
+    "Qué puedo ofrecer (opcional)": ("What I can offer (optional)", "Ce que je peux offrir (facultatif)"),
+    "¿Qué puedes ofrecer a los propietarios? Solo prometo lo que marques.": ("What can you offer owners? I only promise what you tick.", "Que pouvez-vous offrir aux propriétaires ? Je ne promets que ce que vous cochez."),
+    "Certificado energético gratis": ("Free energy certificate", "Certificat énergétique offert"),
+    "Informe de valoración por escrito": ("Written valuation report", "Rapport d’estimation écrit"),
+    "Guardar": ("Save", "Enregistrer"),
 }
 
 
