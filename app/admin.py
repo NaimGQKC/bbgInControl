@@ -897,6 +897,9 @@ def _pilot_page_html(msg: str = "") -> str:
  <button>Sortear muestra</button></form>
 <form method='post' action='/admin/pilot/arm' style='display:inline' onsubmit="return confirm('Esto empieza a escribir a propietarios reales de toda España. ¿Armar el piloto?')"><button>ARMAR</button></form>
 <form method='post' action='/admin/pilot/kill' style='display:inline' onsubmit="return confirm('¿Parar el piloto y cancelar todos los envíos pendientes?')"><button style='background:#b0302a;color:#fff'>PARAR YA</button></form>
+<h2>Prueba real a tu móvil (antes de armar nada)</h2>
+<p>Así lo verá un propietario (con datos de ejemplo):</p><pre style='white-space:pre-wrap;background:#fff;border:1px solid #ccc;padding:10px;max-width:520px'>{e(first_message_preview())}</pre>
+<form method='post' action='/admin/pilot/test_send' onsubmit="return confirm('Esto envía UN WhatsApp real desde el número compartido al móvil que escribas. ¿Seguro?')">Tu móvil: <input name='phone' placeholder='6xx xxx xxx' size='14'> <button>Enviar prueba</button></form>
 <h2>Hoy ({_pilot_today_label()})</h2><ul>{sample_rows or '<li>Aún no hay muestra</li>'}</ul>
 <h2>Números (reales; el gasto es una estimación)</h2>
 <table border='1' cellpadding='6' cellspacing='0'><tr><th>Encontrados</th><th>Contactados</th><th>Contestan</th><th>Bajas</th><th>Dicen que sí</th><th>Sin agente</th><th>Vendidos</th></tr>
@@ -905,6 +908,37 @@ def _pilot_page_html(msg: str = "") -> str:
 <tr><td><b>{eur(n['spend'])}</b> de {c['spend_cap_eur']:.0f} €</td><td>{eur(n['cost_per_contact'])}</td><td>{eur(n['cost_per_reply'])}</td><td>{pct(n['reply_rate'])}</td><td>{pct(n['optout_rate'])}</td><td>{out} de {total} (para si &gt; {st.pilot_optout_max_rate * 100:.0f} %)</td></tr></table>
 <p class='small'>Gasto = plantillas entregadas × {st.pilot_meta_rate_eur} € (Meta) + leads encontrados × {st.pilot_casafari_lead_rate_eur} € (CASAFARI). Los dos precios son ajustes (PILOT_META_RATE_EUR, PILOT_CASAFARI_LEAD_RATE_EUR).</p>
 <h2>Por zona</h2><table border='1' cellpadding='6' cellspacing='0'><tr><th>Zona</th><th>Tipo</th><th>Encontrados</th><th>Contactados</th><th>Contestan</th><th>Bajas</th><th>Sí</th></tr>{area_rows or '<tr><td colspan=7>Sin datos todavía</td></tr>'}</table>"""
+
+
+def first_message_preview() -> str:
+    from . import managed
+    from .engine import cold_privacy_url
+
+    tpl = T.managed_cold(managed.LANG, cold_privacy_url())
+    return tpl.render(list(tpl.example), managed.LANG)
+
+
+@router.post("/pilot/test_send")
+def pilot_test_send(phone: str = Form(...)):
+    """ONE real first message from the shared number to a number the operator types (their own). Not a lead, not counted, only when the number works."""
+    from . import managed
+    from .engine import cold_privacy_url, managed_wa
+
+    to = normalize_phone(phone)
+    if not to:
+        return _back("/admin/pilot", "Ese móvil no es válido")
+    if not managed.ready():
+        return _back("/admin/pilot", "El número compartido no está configurado en Railway (MANAGED_*)")
+    if not managed.template_ready(T.MANAGED_COLD_NAME):
+        return _back("/admin/pilot", "Meta todavía no ha aprobado cold_managed_v1")
+    tpl = T.managed_cold(managed.LANG, cold_privacy_url())
+    try:
+        managed_wa().send_template(to, tpl, list(tpl.example), language=managed.LANG)
+    except WhatsAppError as e:
+        return _back("/admin/pilot", f"No se pudo enviar: {str(e)[:150]}")
+    with session_scope() as s:
+        log_event(s, "pilot_test_send", None, None, to_last4=to[-4:])
+    return _back("/admin/pilot", "Prueba enviada: mira tu WhatsApp")
 
 
 def _pilot_today_label() -> str:

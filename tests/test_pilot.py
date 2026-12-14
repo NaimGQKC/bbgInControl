@@ -306,3 +306,17 @@ def test_the_funnel_leaves_out_test_leads():
     with TestClient(app) as c:
         html = c.get("/admin", auth=AUTH).text
     assert "lead_received: <b>1</b>" in html  # two events of the test lead are not counted
+
+
+def test_the_operator_can_send_the_first_message_to_their_own_phone_and_sees_the_exact_text(clock):
+    pool()
+    with TestClient(app) as c:
+        page = c.get("/admin/pilot", auth=AUTH).text
+        assert "Hola Marta, hemos visto tu anuncio de piso en Zaragoza" in page and "Soy una IA." in page
+        r = c.post("/admin/pilot/test_send", data={"phone": "611 222 333"}, auth=AUTH, follow_redirects=False)
+        assert r.status_code == 303
+        assert c.post("/admin/pilot/test_send", data={"phone": "12"}, auth=AUTH, follow_redirects=False).headers["location"].endswith("no%20es%20v%C3%A1lido")
+    out = [m for m in sent("+34611222333") if m.get("template") == "cold_managed_v1"]
+    assert len(out) == 1 and out[0]["text"].startswith("Hola Marta, hemos visto tu anuncio")
+    with db.session_scope() as s:
+        assert not s.execute(select(Lead)).scalars().all()  # a test send creates no lead
