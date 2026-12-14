@@ -34,8 +34,8 @@ def test_a_silent_owner_gets_one_value_message_on_day_1_and_a_last_one_on_day_3_
     clock.advance(days=1, hours=2)
     run_jobs()
     two = [m for m in sent(OWNER) if m.get("template") == "managed_nudge_2_v1"]
-    assert len(two) == 1 and "exclusiva" in two[0]["text"] and "BAJA" in two[0]["text"] and "Soy" not in two[0]["text"] and "persona" not in two[0]["text"]
-    assert "Delicias" not in two[0]["text"] and "{{" not in two[0]["text"]
+    assert len(two) == 1 and "exclusiva" in two[0]["text"] and "Soy" not in two[0]["text"] and "persona" not in two[0]["text"]
+    assert "BAJA" not in two[0]["text"] and "sparrowai" not in two[0]["text"] and "quiénes somos" not in two[0]["text"] and "{{" not in two[0]["text"]
     clock.advance(days=2, hours=2)
     run_jobs()
     three = [m for m in sent(OWNER) if m.get("template") == "managed_nudge_3_v2"]
@@ -245,3 +245,13 @@ def test_every_funnel_step_is_counted_on_the_dashboard():
     from app.admin import FUNNEL
     for step in ("nudge_2_sent", "nudge_3_sent", "guide_sent", "chase_sent", "lead_qualified", "lead_sold"):
         assert step in FUNNEL
+
+
+def test_the_first_answer_introduces_the_assistant_because_the_first_message_no_longer_does(clock):
+    first_message(clock)
+    FakeBackend.push({"text": "Genial. ¿Te interesaría una valoración sin compromiso?"})
+    say(pool_id(), "Sí, sigo vendiendo", "i1")
+    clock.advance(seconds=120)
+    run_jobs()
+    reply = [m for m in sent(OWNER) if m["type"] == "text"][0]["text"]
+    assert "asistente" in reply.lower() and "Casa Directa" in reply  # G13: who writes, said once, in our first answer

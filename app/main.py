@@ -57,6 +57,14 @@ class CachedStatic(StaticFiles):
 
 app.add_middleware(GZipMiddleware, minimum_size=800)
 app.mount("/static", CachedStatic(directory=Path(__file__).parent / "static"), name="static")  # Leaflet (map of the sign-up page), self-hosted
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    """Browsers ask for /favicon.ico on their own: serve the sparrow (a day of caching, like the rest of /static)."""
+    from fastapi.responses import FileResponse
+
+    return FileResponse(Path(__file__).parent / "static" / "brand" / "favicon.ico", media_type="image/x-icon", headers={"Cache-Control": "public, max-age=86400"})
+
+
 app.include_router(webhooks.router)
 app.include_router(web.router)
 app.include_router(admin.router)

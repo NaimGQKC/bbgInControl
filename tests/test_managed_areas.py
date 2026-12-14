@@ -161,3 +161,15 @@ def test_pretty_place_names():
     assert pretty("Área de Utebo") == "Utebo"
     assert pretty("Actur") == "Actur"
     assert pretty("") == ""
+
+
+def test_the_tab_icon_is_the_sparrow_on_every_page_and_at_the_default_address():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    with TestClient(app) as c:
+        ico = c.get("/favicon.ico")
+        assert ico.status_code == 200 and ico.headers["content-type"] == "image/x-icon" and ico.content[:4] == b"\x00\x00\x01\x00"
+        for page in ("/alta", "/info", "/privacidad"):
+            html = c.get(page).text
+            assert "/static/brand/favicon.svg?v=3" in html and "/favicon.ico?v=3" in html, page
+        assert "polygon" in c.get("/static/brand/favicon.svg").text

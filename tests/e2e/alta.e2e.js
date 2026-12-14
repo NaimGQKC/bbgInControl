@@ -23,8 +23,8 @@ const noScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <=
     await p.goto(cfg.base + '/alta');
     const text = () => p.evaluate(() => document.body.innerText);
     const hasText = async (t) => (await text()).includes(t);
-    rec('alta: the first screen sells the offer, shows the WhatsApp offer preview, the price and a way to contact a person', (await hasText('Propietarios que quieren vender')) && (await hasText('Lo quiero')) && (await hasText('30 € + IVA')) && (await hasText('hola@sparrowai.eu')) && (await hasText('Escríbenos por WhatsApp')));
-    rec('alta: the offer preview is the real message (zone, price in the text, buttons), and the price is on the first screen', (await hasText('Precio: 30 € + IVA')) && (await hasText('Lo quiero')) && (await hasText('sin tarjeta')) && (await p.$eval('.pricechip', (e) => e.getBoundingClientRect().bottom < innerHeight)));
+    rec('alta: the first screen sells the offer, shows the WhatsApp offer preview, the price and a way to contact a person', (await hasText('Propietarios que quieren vender')) && (await hasText('Lo quiero')) && (await hasText('30 € (IVA incluido)')) && (await hasText('hola@sparrowai.eu')) && (await hasText('Escríbenos por WhatsApp')));
+    rec('alta: the offer preview is the real message (zone, price in the text, buttons), and the price is on the first screen', (await hasText('Precio: 30 € (IVA incluido)')) && (await hasText('Lo quiero')) && (await hasText('sin tarjeta')) && (await p.$eval('.pricechip', (e) => e.getBoundingClientRect().bottom < innerHeight)));
     rec('alta: the first screen has the main action above the fold and no sideways scroll', (await p.$eval('#next', (b) => { const r = b.getBoundingClientRect(); return r.bottom <= innerHeight && r.height >= 44; })) && (await noScroll(p)));
     rec('alta: the page has real landmarks (main, header, footer) and a skip link', !!(await p.$('main#app')) && !!(await p.$('header')) && !!(await p.$('footer')) && !!(await p.$('a.skip')));
     await p.screenshot({ path: shot(1) });

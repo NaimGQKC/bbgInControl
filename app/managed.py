@@ -193,8 +193,7 @@ def nudge(s, n: int, lead: Lead):
     name = first_name(tidy_name(lead.name)) or L.text("greeting_fallback", LANG)
     zone = _zone_text(lead.zone) if lead.zone else "tu zona"
     if n == 2:
-        site = re.sub(r"^https?://", "", st.base_url.strip()).rstrip("/")
-        tpl, values = T.MANAGED_NUDGE_2, [name, site, zone]
+        tpl, values = T.MANAGED_NUDGE_2, [name, zone]
     else:
         tpl, values = T.MANAGED_NUDGE_3, [name, zone]
     return (tpl, values) if template_ready(tpl.name) else None
