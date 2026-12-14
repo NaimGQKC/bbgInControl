@@ -1,234 +1,302 @@
-<!doctype html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
+{% extends "base.html" %}
+{% from "_brand.html" import lockup, offer %}
+{% block htmlattr %} data-auto-dark{% endblock %}
+{% block title %}Propietarios que quieren vender, en tu zona · {{ brand }}{% endblock %}
+{% block head %}
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Propietarios que quieren vender, en tu zona · {{ brand }}</title>
-<meta name="description" content="Hablamos con propietarios de tu zona y te pasamos solo los que quieren una valoración. Pagas únicamente los que aceptes.">
-<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.draw.css">
+<meta name="description" content="Una IA habla por WhatsApp con propietarios de tu zona y te pasa los que quieren una valoración. Pagas solo los que aceptes.">
+<meta property="og:title" content="Propietarios que quieren vender, en tu zona · {{ brand }}">
+<meta property="og:description" content="Una IA habla por WhatsApp con propietarios de tu zona y te pasa los que quieren una valoración, con sus horarios. Pagas {{ price }} € + IVA solo por cada propietario que aceptes.">
 <style>
-  :root {
-    --bg:#f5f3ee; --card:#fff; --ink:#17201c; --muted:#66706a; --line:#e3dfd6; --soft:#efece4;
-    --accent:#14724a; --accent-2:#0e5638; --accent-ink:#fff; --tint:#e6f2eb; --bad:#b3261e; --warn:#8a5a00;
-    --shadow:0 1px 2px rgba(20,30,25,.06), 0 8px 24px rgba(20,30,25,.06);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#101412; --card:#181d1b; --ink:#eef1ee; --muted:#9aa49e; --line:#29302d; --soft:#212825; --accent:#46b583; --accent-2:#6fcaa0; --accent-ink:#07130d; --tint:#17302441; --bad:#ff8a80; --warn:#f0c36a;
-            --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); }
-  }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html { scroll-behavior:smooth; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
-  .wrap { max-width:620px; margin:0 auto; padding:0 16px calc(104px + env(safe-area-inset-bottom)); }
+  html { scroll-padding-bottom:120px; scroll-behavior:smooth; }
+  body { overflow-x:hidden; }
+  .page { max-width:620px; margin:0 auto; padding:0 16px calc(120px + env(safe-area-inset-bottom)); }
   .top { display:flex; align-items:center; justify-content:space-between; padding:18px 0 10px; }
-  .brand { font-weight:750; letter-spacing:-.01em; font-size:17px; display:flex; align-items:center; gap:9px; }
-  .mark { width:28px; height:28px; border-radius:9px; background:var(--accent); display:grid; place-items:center; }
-  .mark svg { width:16px; height:16px; fill:none; stroke:var(--accent-ink); stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
-  .step-label { font-size:13px; color:var(--muted); font-weight:600; }
-  .bar { height:4px; background:var(--line); border-radius:4px; overflow:hidden; margin:2px 0 22px; }
-  .bar i { display:block; height:100%; background:var(--accent); border-radius:4px; transition:width .35s ease; }
-  h1 { font-size:clamp(26px,7vw,34px); line-height:1.12; letter-spacing:-.025em; margin:6px 0 10px; font-weight:780; }
-  h2 { font-size:22px; line-height:1.2; letter-spacing:-.02em; margin:4px 0 6px; font-weight:750; }
-  p.lead { color:var(--muted); font-size:17px; margin:0 0 20px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; box-shadow:var(--shadow); }
+  .brand { font-weight:780; letter-spacing:-.02em; font-size:18px; display:flex; align-items:center; gap:9px; color:var(--ink); text-decoration:none; }
+  .mark { width:30px; height:30px; border-radius:9px; background:var(--accent); display:grid; place-items:center; }
+  .mark svg { width:17px; height:17px; fill:none; stroke:var(--accent-ink); stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+  .step-label { font-size:13px; color:var(--muted); font-weight:650; }
+  .bar { height:4px; background:var(--line); border-radius:4px; overflow:hidden; margin:2px 0 22px; } .bar i { display:block; height:100%; background:var(--accent); border-radius:4px; transition:width .35s ease; }
+  h1 { font-size:clamp(28px,7.4vw,38px); line-height:1.1; letter-spacing:-.03em; margin:6px 0 12px; font-weight:800; }
+  h2 { font-size:24px; line-height:1.15; letter-spacing:-.025em; margin:4px 0 8px; font-weight:780; }
+  p.lead { color:var(--muted); font-size:17px; margin:0 0 18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; box-shadow:var(--shadow); margin:0; }
   .card + .card { margin-top:14px; }
-  .field { display:block; margin-bottom:14px; } .field:last-child { margin-bottom:0; }
-  .field > span { display:block; font-weight:650; font-size:14px; margin-bottom:6px; }
-  .field > span em { font-weight:500; color:var(--muted); font-style:normal; }
-  input[type=text], input[type=tel], input[type=search] { width:100%; font:inherit; font-size:17px; padding:14px 14px; border:1.5px solid var(--line); border-radius:13px; background:var(--bg); color:var(--ink); transition:border-color .15s, box-shadow .15s; }
-  input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
-  .foot { position:fixed; left:0; right:0; bottom:0; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); background:color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border-top:1px solid var(--line); z-index:900; }
-  .foot > div { max-width:620px; margin:0 auto; display:flex; gap:10px; }
+  .field { display:block; margin-bottom:16px; } .field:last-of-type { margin-bottom:0; }
+  .field label span { display:block; font-weight:650; font-size:14.5px; margin-bottom:6px; } .field label span em { font-weight:500; color:var(--muted); font-style:normal; }
+  input[type=text], input[type=tel], input[type=search] { width:100%; font:inherit; font-size:17px; padding:14px; border:1.5px solid var(--field); border-radius:13px; background:var(--bg); color:var(--ink); transition:border-color .15s, box-shadow .15s; min-width:0; }
+  input:focus { outline:none; border-color:var(--accent); box-shadow:var(--ring); }
+  input[aria-invalid=true] { border-color:var(--bad); }
+  .ferr { color:var(--bad); font-size:14.5px; margin:6px 0 0; font-weight:550; min-height:22px; }
+  .err { color:var(--bad); font-size:15px; margin:12px 0 0; font-weight:550; } .err:empty { display:none; }
+  ::placeholder { color:var(--muted); opacity:1; }
+  .h2 { font-size:24px; line-height:1.15; letter-spacing:-.025em; margin:4px 0 8px; font-weight:780; }
   button { font:inherit; font-weight:650; border:0; border-radius:13px; padding:15px 18px; cursor:pointer; transition:transform .06s, opacity .15s, background .15s; }
   button:active { transform:scale(.985); }
-  .go { background:var(--accent); color:var(--accent-ink); flex:1; font-size:17px; }
-  .go:hover { background:var(--accent-2); } .go[disabled] { opacity:.45; cursor:default; }
+  .go { background:var(--accent); color:var(--accent-ink); flex:1; font-size:17px; } .go:hover { background:var(--accent-2); } .go[disabled] { background:var(--soft); color:var(--muted); border:1.5px solid var(--line); cursor:default; } .go[disabled]:hover { background:var(--soft); }
   .ghost { background:var(--card); color:var(--ink); border:1.5px solid var(--line); }
-  .mini { padding:9px 13px; font-size:14px; border-radius:11px; }
-  .err { color:var(--bad); font-size:15px; margin:12px 0 0; min-height:0; } .err:empty { display:none; }
-  .perks { display:grid; gap:10px; margin:0 0 22px; padding:0; list-style:none; }
-  .perks li { display:flex; gap:12px; align-items:flex-start; font-size:16px; }
-  .perks b { display:block; font-weight:700; }
+  .foot { position:fixed; left:0; right:0; bottom:0; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); background:color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border-top:1px solid var(--line); z-index:900; }
+  .foot > div { max-width:620px; margin:0 auto; display:flex; gap:10px; }
+  .foot .why { max-width:620px; margin:0 auto 8px; font-size:13px; color:var(--muted); text-align:center; } .foot .why:empty { display:none; } .foot .why.bad { color:var(--bad); font-weight:650; font-size:14.5px; }
+  /* intro */
+  .hero-grid { display:grid; gap:18px; }
+  .offer { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:14px; box-shadow:var(--shadow); }
+  .offer .cap { font-size:12px; color:var(--muted); font-weight:650; text-transform:uppercase; letter-spacing:.06em; margin:0 0 10px; }
+  .bubble { background:var(--soft); border-radius:6px 16px 16px 16px; padding:12px 14px; font-size:15.5px; line-height:1.45; }
+  .bubble b { display:block; font-size:13px; color:var(--accent); margin-bottom:4px; }
+  .qr { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .qr span { text-align:center; padding:11px 8px; border-radius:12px; font-weight:700; font-size:15px; border:1.5px solid var(--line); background:var(--card); color:var(--accent); }
+  .offer .note { font-size:13.5px; color:var(--muted); margin:10px 2px 0; }
+  .perks { display:grid; gap:12px; margin:4px 0 0; padding:0; list-style:none; } .perks li { display:flex; gap:12px; align-items:flex-start; }
+  .perks b { display:block; font-weight:700; } .perks span.t { color:var(--muted); font-size:15px; }
   .ico { flex:none; width:34px; height:34px; border-radius:11px; background:var(--tint); display:grid; place-items:center; }
   .ico svg { width:18px; height:18px; fill:none; stroke:var(--accent); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-  /* map */
+  .who { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .who .avatar { width:44px; height:44px; border-radius:50%; background:var(--tint); display:grid; place-items:center; flex:none; } .who .avatar svg { width:22px; height:22px; stroke:var(--accent); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .who p { margin:0; font-size:15px; } .who a.btnlink { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; border-radius:12px; border:1.5px solid var(--line); background:var(--card); text-decoration:none; font-weight:650; color:var(--ink); }
+  /* zones */
+  .tabs { display:flex; background:var(--soft); border-radius:14px; padding:4px; gap:4px; margin:0 0 14px; }
+  .tabs button { flex:1; background:transparent; color:var(--muted); padding:11px 8px; font-size:15.5px; border-radius:11px; } .tabs button[aria-selected=true] { background:var(--card); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  .tray { margin:0 0 14px; } .tray h3 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 8px; font-weight:700; }
+  .z { scroll-margin-bottom:130px; display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:6px 6px 6px 12px; margin-bottom:8px; }
+  .z .dot { flex:none; width:12px; height:12px; border-radius:4px; background:var(--accent); }
+  .z .nm { flex:1; min-width:0; font-weight:650; overflow-wrap:anywhere; padding:6px 2px; } .z .pen { color:var(--muted); font-size:14px; }
+  .z input { flex:1; width:0; min-width:0; border:0; background:transparent; padding:8px 2px; font-weight:650; font-size:16px; color:var(--ink); border-bottom:1.5px dashed var(--line); border-radius:0; }
+  .z input:focus { border-bottom-color:var(--accent); box-shadow:none; }
+  .z .st { font-size:13px; font-weight:650; text-align:right; line-height:1.2; max-width:38%; } .z .st.ok { color:var(--ok); } .z .st.no { color:var(--muted); }
+  .z .x { flex:none; background:transparent; color:var(--muted); width:44px; height:44px; padding:0; font-size:22px; line-height:1; border-radius:12px; } .z .x:hover { background:var(--soft); color:var(--bad); }
+  .tray .empty { padding:2px 0 6px; border:0; text-align:left; font-size:14.5px; }
+  .empty { text-align:center; color:var(--muted); padding:16px 10px; border:1.5px dashed var(--line); border-radius:15px; font-size:15px; }
+  .filter { margin:0 0 10px; }
+  .grp { margin:12px 0 4px; font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:700; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 8px; }
+  .chip { background:var(--card); color:var(--ink); border:1.5px solid var(--line); border-radius:99px; padding:10px 15px; font-weight:600; font-size:15px; min-height:44px; }
+  .chip.soon { border-style:dashed; color:var(--muted); } .chip .sl { font-size:12px; font-weight:600; margin-left:4px; }
+  .pricechip { display:inline-block; background:var(--tint); color:var(--accent); font-weight:700; border-radius:99px; padding:7px 14px; font-size:14.5px; margin:0 0 6px; }
+  .a-cta { display:none; margin-top:18px; }
+  .mapload { position:absolute; inset:0; display:grid; place-items:center; color:var(--muted); font-weight:600; z-index:2; background:var(--soft); }
+  .chip[aria-pressed=true] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
   .mapbox { position:relative; border-radius:18px; overflow:hidden; border:1px solid var(--line); box-shadow:var(--shadow); background:var(--soft); }
-  #map { height:min(48vh,420px); min-height:280px; width:100%; z-index:1; }
+  #map { height:min(52vh,460px); min-height:300px; width:100%; z-index:1; }
   .search { position:absolute; z-index:500; top:10px; left:10px; right:10px; }
+  .searchrow { display:flex; gap:8px; } .searchrow > div { position:relative; flex:1; min-width:0; }
   .search input { box-shadow:0 4px 18px rgba(0,0,0,.18); background:var(--card); padding-left:42px; }
   .search svg { position:absolute; left:14px; top:15px; width:18px; height:18px; stroke:var(--muted); fill:none; stroke-width:2; stroke-linecap:round; }
+  .searchrow .go { flex:none; padding:0 16px; font-size:15px; }
   .results { margin-top:6px; background:var(--card); border:1px solid var(--line); border-radius:13px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,.2); }
-  .results button { display:block; width:100%; text-align:left; background:transparent; color:var(--ink); border-radius:0; padding:11px 14px; font-weight:500; font-size:15px; border-bottom:1px solid var(--line); }
+  .results button { display:block; width:100%; text-align:left; background:transparent; color:var(--ink); border-radius:0; padding:12px 14px; font-weight:500; font-size:15px; border-bottom:1px solid var(--line); min-height:44px; }
   .results button:last-child { border-bottom:0; } .results small { color:var(--muted); display:block; font-weight:400; }
   .tools { display:flex; gap:8px; flex-wrap:wrap; padding:10px; background:var(--card); border-top:1px solid var(--line); }
-  .draw { background:var(--accent); color:var(--accent-ink); } .tools button { flex:1; white-space:nowrap; padding:12px 14px; font-size:15px; }
-  .hint { background:var(--tint); color:var(--accent); border-radius:11px; padding:9px 12px; font-size:14.5px; font-weight:600; width:100%; }
-  .zlist { margin-top:14px; display:grid; gap:10px; }
-  .z { display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line); border-radius:15px; padding:10px 10px 10px 12px; }
-  .z .dot { flex:none; width:12px; height:12px; border-radius:4px; background:var(--accent); opacity:.85; }
-  .z input { border:0; background:transparent; padding:6px 4px; font-weight:650; font-size:16px; min-width:0; box-shadow:none !important; }
-  .z input:focus { background:var(--soft); border-radius:8px; }
-  .z .meta { font-size:13px; color:var(--muted); white-space:nowrap; }
-  .z .x { flex:none; background:transparent; color:var(--muted); padding:8px 10px; font-size:20px; line-height:1; border-radius:10px; }
-  .z .x:hover { background:var(--soft); color:var(--bad); }
-  details { margin-top:14px; } summary { cursor:pointer; font-weight:650; color:var(--accent); padding:6px 0; }
-  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 4px; }
-  .chip { background:var(--card); color:var(--ink); border:1.5px solid var(--line); border-radius:99px; padding:8px 14px; font-weight:550; font-size:15px; }
-  .chip.on { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
-  .empty { text-align:center; color:var(--muted); padding:18px 10px; border:1.5px dashed var(--line); border-radius:15px; font-size:15px; }
-  /* summary + done */
-  .sum { display:grid; gap:0; } .sum > div { display:flex; justify-content:space-between; gap:14px; padding:12px 0; border-bottom:1px solid var(--line); font-size:16px; } .sum > div:last-child { border-bottom:0; }
-  .sum span:first-child { color:var(--muted); } .sum span:last-child { font-weight:650; text-align:right; }
-  .price { background:var(--tint); border-radius:15px; padding:14px 16px; margin-top:14px; font-size:15.5px; }
-  .price b { font-size:18px; }
-  .terms { display:flex; gap:12px; align-items:flex-start; margin:16px 2px 0; font-size:15px; cursor:pointer; }
-  .terms input { margin-top:3px; width:21px; height:21px; flex:none; accent-color:var(--accent); }
-  .done { text-align:center; padding:26px 4px 6px; }
-  .tick { width:84px; height:84px; border-radius:50%; background:var(--accent); margin:0 auto 18px; display:grid; place-items:center; animation:pop .5s cubic-bezier(.2,1.4,.4,1) both; }
-  .tick svg { width:42px; height:42px; fill:none; stroke:var(--accent-ink); stroke-width:3.2; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:40; stroke-dashoffset:40; animation:draw .5s .25s ease forwards; }
-  @keyframes pop { from { transform:scale(.4); opacity:0 } to { transform:scale(1); opacity:1 } } @keyframes draw { to { stroke-dashoffset:0 } }
-  .tl { list-style:none; margin:18px 0 0; padding:0; text-align:left; }
-  .tl li { display:flex; gap:14px; padding:0 0 18px; position:relative; }
-  .tl li:not(:last-child)::before { content:""; position:absolute; left:15px; top:32px; bottom:2px; width:2px; background:var(--line); }
-  .tl .n { flex:none; width:32px; height:32px; border-radius:50%; background:var(--tint); color:var(--accent); font-weight:750; display:grid; place-items:center; font-size:15px; }
-  .tl b { display:block; } .tl span { color:var(--muted); font-size:15px; }
-  .pills { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:12px 0 0; }
-  .pill { background:var(--tint); color:var(--accent); font-weight:650; border-radius:99px; padding:6px 13px; font-size:14.5px; }
-  .note { font-size:14px; color:var(--muted); margin-top:18px; } .note a { color:var(--accent); }
-  .warn { color:var(--warn); font-size:15px; margin-top:12px; }
-  .hp { position:absolute; left:-9999px; }
+  .tools button { flex:1; white-space:nowrap; padding:13px 14px; font-size:15px; }
+  .draw { background:var(--accent); color:var(--accent-ink); }
+  .hint { background:var(--tint); color:var(--accent); border-radius:11px; padding:9px 12px; font-size:14.5px; font-weight:650; width:100%; }
   .leaflet-container { font-family:inherit; }
   .leaflet-tooltip.zt { background:var(--card); color:var(--ink); border:1px solid var(--line); font-weight:650; box-shadow:0 2px 8px rgba(0,0,0,.2); }
-  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } .tick svg { stroke-dashoffset:0; } }
+  /* data + done */
+  .sum { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 4px; } .pill { background:var(--tint); color:var(--accent); font-weight:650; border-radius:99px; padding:5px 12px; font-size:14px; }
+  .price { background:var(--tint); border-radius:15px; padding:14px 16px; margin:16px 0 0; font-size:15.5px; } .price b { font-size:17px; }
+  .terms { display:flex; gap:12px; align-items:flex-start; margin:16px 2px 0; font-size:15px; cursor:pointer; } .terms input { margin-top:3px; width:22px; height:22px; flex:none; accent-color:var(--accent); }
+  .linkbtn { background:none; border:0; color:var(--accent); padding:6px 2px; font-size:15px; text-decoration:underline; min-height:44px; }
+  .done { text-align:center; padding:22px 4px 6px; }
+  .tick { width:84px; height:84px; border-radius:50%; background:var(--ok); margin:0 auto 18px; display:grid; place-items:center; animation:pop .5s cubic-bezier(.2,1.4,.4,1) both; }
+  .tick svg { width:42px; height:42px; fill:none; stroke:#fff; stroke-width:3.2; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:40; stroke-dashoffset:40; animation:draw .5s .25s ease forwards; }
+  @keyframes pop { from { transform:scale(.4); opacity:0 } to { transform:scale(1); opacity:1 } } @keyframes draw { to { stroke-dashoffset:0 } }
+  .tl { list-style:none; margin:16px 0 0; padding:0; text-align:left; } .tl li { display:flex; gap:14px; padding:0 0 16px; position:relative; }
+  .tl li:not(:last-child)::before { content:""; position:absolute; left:15px; top:32px; bottom:2px; width:2px; background:var(--line); }
+  .tl .n { flex:none; width:32px; height:32px; border-radius:50%; background:var(--tint); color:var(--accent); font-weight:750; display:grid; place-items:center; font-size:15px; }
+  .tl b { display:block; } .tl span.t { color:var(--muted); font-size:15px; }
+  .warn { color:var(--muted); font-size:15px; margin-top:12px; background:var(--soft); border-radius:12px; padding:10px 12px; text-align:left; }
+  .actions { display:grid; gap:10px; margin:18px 0 0; } .actions a { display:flex; align-items:center; justify-content:center; min-height:52px; border-radius:13px; text-decoration:none; font-weight:700; font-size:16px; }
+  .actions .p { background:var(--accent); color:var(--accent-ink); } .actions .s { border:1.5px solid var(--line); background:var(--card); color:var(--ink); }
+  .sitefoot { margin-top:30px; padding-top:16px; border-top:1px solid var(--line); font-size:13.5px; color:var(--muted); text-align:center; line-height:1.8; } .sitefoot a { color:var(--muted); }
+  .hp { position:absolute; left:-9999px; }
+  noscript .ns { max-width:620px; margin:30px auto; padding:0 16px; font-size:17px; }
+  @media (max-height:520px) { .foot { position:static; } }
+  @media (forced-colors: active) {
+    .chip { border:2px solid ButtonText; } .chip[aria-pressed=true] { border-color:Highlight; outline:3px solid Highlight; }
+    .tabs button[aria-selected=true] { outline:3px solid Highlight; } .go { border:2px solid ButtonText; } .bar i { background:Highlight; } .bar { border:1px solid ButtonText; }
+  }
+  @media (min-width:1000px) {
+    .page { max-width:1120px; padding-bottom:60px; }
+    .foot { position:sticky; bottom:0; background:color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter:blur(10px); border-top:1px solid var(--line); padding:14px 0; margin-top:18px; }
+    body[data-step="0"] .foot { display:none; } .a-cta { display:block; } .foot > div, .foot .why { max-width:none; } .foot > div { justify-content:flex-end; } .foot .go { flex:none; min-width:280px; }
+    .intro { grid-template-columns:1.05fr .95fr; grid-template-areas:"head offer" "perks offer" "perks who"; align-items:start; column-gap:44px; row-gap:14px; }
+    .a-head { grid-area:head; } .a-offer { grid-area:offer; align-self:start; } .a-perks { grid-area:perks; } .a-who { grid-area:who; }
+    .zgrid { display:grid; grid-template-columns:420px 1fr; gap:26px; align-items:start; }
+    .tabs { display:none; } .pane-list, .pane-map { display:block !important; }
+    #map { height:calc(100vh - 250px); min-height:460px; max-height:760px; }
+  }
 </style>
-</head>
-<body>
-<div class="wrap">
-  <div class="top">
-    <div class="brand"><span class="mark"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>{{ brand }}</div>
-    <div class="step-label" id="steplabel"></div>
-  </div>
-  <div class="bar"><i id="bar" style="width:0"></i></div>
-  <div id="app"></div>
+{% endblock %}
+{% block body %}
+<a class="skip" href="#app">Ir al contenido</a>
+<div class="page">
+  <header class="top">
+    {{ lockup(brand, "/alta") }}
+    <div class="step-label" id="steplabel" aria-live="polite"></div>
+  </header>
+  <div class="bar" aria-hidden="true"><i id="bar" style="width:0"></i></div>
+  <main id="app" tabindex="-1"></main>
+  <noscript><div class="ns"><h1>Propietarios que quieren vender, en tu zona</h1><p>Esta página necesita JavaScript para elegir tu zona. Actívalo, o escríbenos{% if contact_email %} a <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}{% if wa %} o por <a href="https://wa.me/{{ wa }}">WhatsApp</a>{% endif %} y te damos de alta nosotros.</p></div></noscript>
+  <div class="foot" id="foot"><div class="why" id="why"></div><div id="footin"></div></div>
+  <footer class="sitefoot">{{ brand }} · Zaragoza{% if contact_email %} · <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}{% if wa %} · <a href="https://wa.me/{{ wa }}" rel="noopener">WhatsApp</a>{% endif %}<br>{{ legal_entity or "Sparrow AI" }}<br><a href="/privacidad" target="_blank" rel="noopener">Privacidad</a> · <a href="/terminos" target="_blank" rel="noopener">Términos</a> · <a href="/?flow=a">¿Prefieres usar tu propio WhatsApp?</a></footer>
 </div>
-<div class="foot" id="foot"><div id="footin"></div></div>
 <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-<script src="/static/vendor/leaflet/leaflet.js"></script>
-<script src="/static/vendor/leaflet/leaflet.draw.js"></script>
+<div class="sr-only" role="status" aria-live="polite" id="live"></div>
+<template id="tpl-offer">{{ offer() }}</template>
 <script>
-const PRICE = {{ price }}, PROMO_N = {{ promo_n }}, PROMO_PRICE = {{ promo_price }};
+const PRICE = {{ price }}, CONTACT = {{ contact_email|tojson }}, WA = {{ wa|tojson }}, BRAND = {{ brand|tojson }};
 const CATALOG = {{ zones | tojson }};
-const st = { step: 0, name: "", agency: "", phone: "", zones: [], areas: [], accept: false, busy: false, error: "", ctx: null, done: null };
-const $app = document.getElementById("app"), $foot = document.getElementById("footin");
+const KEY = "sparrow-alta-v2";
+const blank = () => ({ step: 0, name: "", agency: "", phone: "", zones: [], areas: [], accept: false, ctx: null, tab: "list" });
+let st = blank(), mem = { busy: false, done: null, zoneOk: {}, errors: {} };
+const $app = document.getElementById("app"), $foot = document.getElementById("footin"), $why = document.getElementById("why");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const live = (t) => { const l = document.getElementById("live"); l.textContent = ""; setTimeout(() => { l.textContent = t; }, 30); };
+function save() { try { sessionStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+function load() { try { const j = JSON.parse(sessionStorage.getItem(KEY) || "null"); if (j && typeof j === "object") st = { ...blank(), ...j, areas: (j.areas || []).map((a) => ({ ...a, looking: false })), step: Math.min(+j.step || 0, 2) }; } catch (e) {} }
 const ICON = {
   chat: '<svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
   pin: '<svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
   euro: '<svg viewBox="0 0 24 24"><path d="M17 6.5A6.5 6.5 0 1 0 17 17.5M4 10h9M4 14h9"/></svg>',
-  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   tick: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
 };
-const price1 = PROMO_N > 0 ? `Tus primeros <b>${PROMO_N} leads a ${PROMO_PRICE} €</b> cada uno. Después, el precio de cada zona: te lo enseñamos en cada oferta, antes de que aceptes.` : `<b>${PRICE} € por lead aceptado.</b> Te lo enseñamos en cada oferta, antes de que aceptes.`;
-const STEPS = 3;
-let map = null, layer = null, drawer = null, drawing = false;
+const PRICE_LINE = `<b>${PRICE} € + IVA por cada propietario que aceptes.</b> Sin cuotas ni permanencia. Hoy no pagas nada y no te pedimos tarjeta.`;
+let map = null, layer = null, drawer = null, drawing = false, leafletReady = null;
 
-function setStep(n) { st.step = n; st.error = ""; render(); window.scrollTo({ top: 0 }); }
-function footer(back, label, disabled, id = "next") {
-  $foot.innerHTML = `${back ? '<button class="ghost" id="back" type="button">Atrás</button>' : ""}<button class="go" id="${id}" type="button" ${disabled ? "disabled" : ""}>${label}</button>`;
-  const b = document.getElementById("back"); if (b) b.onclick = () => setStep(st.step - 1);
+// ---------------------------------------------------------------- navigation: every step has its own history entry; the sign-up survives reload and the Back button
+const TITLES = ["Propietarios que quieren vender, en tu zona", "Elige tu zona", "Tus datos", "¡Listo!"];
+function focusHeading() { const h = $app.querySelector("h1"); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } }
+function go(n, push = true) {
+  teardownMap(); st.step = n; mem.errors = {}; save();
+  if (push) { try { history.pushState({ step: n }, "", n ? "#paso" + n : location.pathname); } catch (e) {} }
+  render(); window.scrollTo(0, 0); focusHeading();
+}
+window.addEventListener("popstate", (e) => { if (mem.done) return; const n = (e.state && e.state.step) || 0; teardownMap(); st.step = Math.min(n, 2); save(); render(); focusHeading(); });
+function footer(back, label, disabled, why) {
+  $why.textContent = why || "";
+  $foot.innerHTML = `${back ? '<button class="ghost" id="back" type="button">Atrás</button>' : ""}<button class="go" id="next" type="button" ${disabled ? "disabled" : ""}>${label}</button>`;
+  const b = document.getElementById("back"); if (b) b.onclick = () => go(st.step - 1);
 }
 function header() {
-  document.getElementById("bar").style.width = (st.done ? 100 : ((st.step + 1) / STEPS) * 100) + "%";
-  document.getElementById("steplabel").textContent = st.done ? "" : `Paso ${st.step + 1} de ${STEPS}`;
+  document.getElementById("bar").style.width = (mem.done ? 100 : (st.step / 2) * 100) + "%";
+  document.getElementById("steplabel").textContent = mem.done || st.step === 0 ? "" : `Paso ${st.step} de 2`;
 }
-function setErr(msg) { st.error = msg; const e = document.getElementById("err"); if (e) e.textContent = msg; }
+function fieldError(id, msg) { mem.errors[id] = msg; const i = document.getElementById(id), e = document.getElementById("err-" + id); if (e) e.textContent = msg; if (i) i.setAttribute("aria-invalid", "true"); }
+function clearError(id) { delete mem.errors[id]; const i = document.getElementById(id), e = document.getElementById("err-" + id); if (e) e.textContent = ""; if (i) i.removeAttribute("aria-invalid"); }
+function failOn(id, msg) { fieldError(id, msg); const i = document.getElementById(id); if (i) { i.focus(); i.scrollIntoView({ block: "center" }); } live(msg); }
+function setErr(msg) { const e = document.getElementById("err"); if (e) e.textContent = msg; $why.classList.toggle("bad", !!msg); if (msg) { $why.textContent = msg; live(msg); if (e) e.scrollIntoView({ block: "center" }); } }
 
-// ------------------------------------------------------------------ step 1: who you are
-function viewData() {
-  $app.innerHTML = `<h1>Propietarios que quieren vender, en tu zona</h1>
-    <p class="lead">Hablamos con ellos por ti. Te pasamos solo los que quieren una valoración, con sus horarios, y pagas únicamente los que aceptes.</p>
-    <ul class="perks">
-      <li><span class="ico">${ICON.chat}</span><div><b>Nosotros hacemos la primera conversación</b>Un asistente virtual contacta, pregunta y acuerda horarios.</div></li>
-      <li><span class="ico">${ICON.pin}</span><div><b>Eliges tu zona en un mapa</b>Dibuja tu zona como en un portal. Solo recibes ofertas de ahí.</div></li>
-      <li><span class="ico">${ICON.euro}</span><div><b>Sin cuotas ni permanencia</b>Pagas por cada lead que aceptes. Si no lo quieres, no pagas.</div></li>
+// ---------------------------------------------------------------- 0 · the pitch
+function viewIntro() {
+  $app.innerHTML = `<div class="hero-grid intro">
+    <div class="a-head">
+      <h1>Propietarios que quieren vender, en tu zona</h1>
+      <p class="lead">Una IA habla con ellos por WhatsApp. Tú recibes solo a los que quieren una valoración, con sus horarios, y pagas únicamente los que aceptes.</p>
+      <p class="pricechip">${PRICE} € + IVA solo por cada propietario que aceptes · sin tarjeta</p>
+      <div class="a-cta"><button class="go" id="next2" type="button" style="min-width:280px">Elegir mi zona</button></div>
+    </div>
+    <div class="a-offer">${document.getElementById("tpl-offer").innerHTML}</div>
+    <ul class="perks a-perks">
+      <li><span class="ico" aria-hidden="true">${ICON.pin}</span><div><b>Eliges tu zona</b><span class="t">Un barrio, un pueblo o el área que dibujes en el mapa.</span></div></li>
+      <li><span class="ico" aria-hidden="true">${ICON.chat}</span><div><b>Nosotros hacemos la primera conversación</b><span class="t">La IA contacta, pregunta y acuerda horarios. Siempre dice que es una IA.</span></div></li>
+      <li><span class="ico" aria-hidden="true">${ICON.euro}</span><div><b>${PRICE} € + IVA solo si aceptas</b><span class="t">Sin cuotas, sin permanencia y sin tarjeta.</span></div></li>
     </ul>
-    <div class="card">
-      <label class="field"><span>Tu nombre</span><input id="name" type="text" autocomplete="name" placeholder="Nombre y apellidos" value="${esc(st.name)}"></label>
-      <label class="field"><span>Tu móvil <em>(te escribimos por WhatsApp)</em></span><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="600 123 456" value="${esc(st.phone)}"></label>
-      <label class="field"><span>Inmobiliaria <em>(opcional)</em></span><input id="agency" type="text" autocomplete="organization" placeholder="Si trabajas por tu cuenta, déjalo en blanco" value="${esc(st.agency)}"></label>
-      <div class="err" id="err">${esc(st.error)}</div>
-    </div>`;
-  footer(false, "Elegir mi zona");
-  document.getElementById("next").onclick = () => {
-    st.name = document.getElementById("name").value.trim(); st.phone = document.getElementById("phone").value.trim(); st.agency = document.getElementById("agency").value.trim();
-    if (st.name.length < 2) return setErr("Escribe tu nombre.");
-    if (st.phone.replace(/\D/g, "").replace(/^(0034|34)/, "").length !== 9) return setErr("Escribe tu móvil con 9 cifras, por ejemplo 600 123 456.");
-    setStep(1);
-  };
+    <div class="card who a-who"><span class="avatar" aria-hidden="true">${ICON.user}</span>
+      <p><b>${esc(BRAND)}</b> es un servicio de Zaragoza.<br><span class="muted">¿Dudas antes de empezar?</span></p>
+      ${WA ? `<a class="btnlink" href="https://wa.me/${esc(WA)}" rel="noopener">Escríbenos por WhatsApp</a>` : ""}${CONTACT ? `<a class="btnlink" href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>` : ""}
+    </div></div>`;
+  footer(false, "Elegir mi zona", false, "2 pasos · menos de 2 minutos");
+  document.getElementById("next").onclick = () => go(1); document.getElementById("next2").onclick = () => go(1);
 }
 
-// ------------------------------------------------------------------ step 2: zones on a map
+// ---------------------------------------------------------------- 1 · zones
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-function polyLayer(a) {
-  const pl = L.polygon(a.polygon, { color: "#14724a", weight: 3, fillColor: "#14724a", fillOpacity: 0.18 });
-  pl.bindTooltip(esc(a.name), { permanent: true, direction: "center", className: "zt" });
-  return pl;
+function ensureLeaflet() {
+  if (window.L && window.L.Draw) return Promise.resolve();
+  if (leafletReady) return leafletReady;
+  const loadJs = (src) => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+  ["/static/vendor/leaflet/leaflet.css", "/static/vendor/leaflet/leaflet.draw.css"].forEach((h) => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = h; document.head.appendChild(l); });
+  leafletReady = loadJs("/static/vendor/leaflet/leaflet.js").then(() => loadJs("/static/vendor/leaflet/leaflet.draw.js"));
+  return leafletReady;
 }
-function redrawAreas() {
-  if (!map) return;
-  layer.clearLayers(); st.areas.forEach((a) => polyLayer(a).addTo(layer));
-}
-function circle(lat, lon, m) {
-  const out = [], k = Math.cos(lat * Math.PI / 180);
-  for (let i = 0; i < 28; i++) { const t = (i / 28) * 2 * Math.PI; out.push([+(lat + (m / 111320) * Math.sin(t)).toFixed(5), +(lon + (m / (111320 * k)) * Math.cos(t)).toFixed(5)]); }
-  return out;
-}
+function polyLayer(a) { const pl = L.polygon(a.polygon, { color: "#A44A31", weight: 3, fillColor: "#A44A31", fillOpacity: 0.2 }); pl.bindTooltip(esc(a.name), { permanent: true, direction: "center", className: "zt" }); return pl; }
+function redrawAreas() { if (!map) return; layer.clearLayers(); st.areas.forEach((a) => polyLayer(a).addTo(layer)); }
+function circle(lat, lon, m) { const out = [], k = Math.cos(lat * Math.PI / 180); for (let i = 0; i < 28; i++) { const t = (i / 28) * 2 * Math.PI; out.push([+(lat + (m / 111320) * Math.sin(t)).toFixed(5), +(lon + (m / (111320 * k)) * Math.cos(t)).toFixed(5)]); } return out; }
 function centre(poly) { return [poly.reduce((s, p) => s + p[0], 0) / poly.length, poly.reduce((s, p) => s + p[1], 0) / poly.length]; }
 function hintsOf(addr) {
-  addr = addr || {};
-  const names = [addr.neighbourhood, addr.quarter, addr.suburb, addr.city_district, addr.borough, addr.village, addr.town, addr.city, addr.municipality];
-  const seen = new Set(), out = [];
-  names.forEach((n) => { if (n && !seen.has(norm(n))) { seen.add(norm(n)); out.push(n); } });
+  addr = addr || {}; const names = [addr.neighbourhood, addr.quarter, addr.suburb, addr.city_district, addr.borough, addr.village, addr.town, addr.city, addr.municipality];
+  const seen = new Set(), out = []; names.forEach((n) => { if (n && !seen.has(norm(n))) { seen.add(norm(n)); out.push(n); } });
   return { hints: out, province: addr.province || addr.county || addr.state_district || "" };
 }
+function polyError(poly) {
+  const lats = poly.map((p) => p[0]), lons = poly.map((p) => p[1]), dlat = Math.max(...lats) - Math.min(...lats), dlon = Math.max(...lons) - Math.min(...lons);
+  if (Math.min(...lats) < 27 || Math.max(...lats) > 44.5 || Math.min(...lons) < -19 || Math.max(...lons) > 5.5) return "Dibuja tu zona dentro de España.";
+  if (dlat > 0.3 || dlon > 0.4) return "Esta zona es demasiado grande. Prueba con un barrio o un pueblo.";
+  if (dlat < 0.002 && dlon < 0.002) return "Esta zona es muy pequeña. Dibújala un poco más grande.";
+  if (poly.length > 60) return "Esa zona tiene demasiadas esquinas. Dibújala con menos puntos.";
+  return "";
+}
+async function lookup(body) {
+  try { const r = await fetch("/api/alta/place", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); if (!r.ok) return { error: true }; const j = await r.json(); return j.ok ? { name: j.place } : { error: true }; }
+  catch (e) { return { error: true }; }
+}
 async function addArea(poly) {
+  const bad = polyError(poly) || (count() >= MAXZ ? `Puedes elegir hasta ${MAXZ} zonas. Quita alguna para añadir otra.` : ""); if (bad) { setErr(bad); redrawAreas(); return; }
+  setErr("");
   const a = { id: Date.now() + Math.random(), name: "Mi zona", polygon: poly.map((p) => [+p[0].toFixed(5), +p[1].toFixed(5)]), hints: [], province: "", looking: true };
-  st.areas.push(a); renderZones(); redrawAreas();
+  st.areas.push(a); renderTray(); redrawAreas(); save();
   try {
     const [lat, lon] = centre(a.polygon);
     const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=16&accept-language=es&lat=${lat}&lon=${lon}`);
-    const j = await r.json(); const h = hintsOf(j.address);
-    a.hints = h.hints; a.province = h.province;
-    if (a.name === "Mi zona") a.name = (h.hints[0] || "Mi zona");
+    const j = await r.json(); const h = hintsOf(j.address); a.hints = h.hints; a.province = h.province; if (a.name === "Mi zona") a.name = (h.hints[0] || "Mi zona");
   } catch (e) { /* the hints of the last search are used below */ }
-  if (!a.hints.length && st.ctx) { a.hints = st.ctx.hints; a.province = st.ctx.province; if (a.name === "Mi zona" && a.hints[0]) a.name = a.hints[0]; }
+  if (!a.hints.length && st.ctx) { a.hints = st.ctx.hints; a.province = st.ctx.province; }
   const same = st.areas.filter((x) => x !== a && norm(x.name) === norm(a.name)).length; if (same) a.name += " " + (same + 1);
-  a.looking = false; renderZones(); redrawAreas();
+  const r = a.hints.length && a.province ? await lookup({ hints: a.hints, province: a.province }) : { name: null };
+  a.place = r.name || null; a.unsure = !!r.error; a.looking = false; renderTray(); redrawAreas(); save();
 }
-function renderZones() {
+function count() { return st.areas.length + st.zones.length; }
+function renderTray() {
   const box = document.getElementById("zlist"); if (!box) return;
   const rows = [];
-  st.areas.forEach((a) => rows.push(`<div class="z" data-a="${a.id}"><span class="dot"></span><input aria-label="Nombre de la zona" value="${esc(a.name)}" maxlength="40" data-name="${a.id}"><span class="meta">${a.looking ? "buscando…" : "dibujada"}</span><button class="x" aria-label="Quitar zona" data-del="${a.id}" type="button">×</button></div>`));
-  st.zones.forEach((z) => rows.push(`<div class="z"><span class="dot" style="background:#7a8a82"></span><span style="flex:1;font-weight:650;padding:6px 4px">${esc(z)}</span><span class="meta">zona entera</span><button class="x" aria-label="Quitar zona" data-delz="${esc(z)}" type="button">×</button></div>`));
-  box.innerHTML = rows.length ? rows.join("") : `<div class="empty">Aún no has elegido ninguna zona.<br>Busca tu ciudad o barrio y dibuja tu zona en el mapa.</div>`;
-  box.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { st.areas = st.areas.filter((a) => String(a.id) !== b.dataset.del); renderZones(); redrawAreas(); });
-  box.querySelectorAll("[data-delz]").forEach((b) => b.onclick = () => { st.zones = st.zones.filter((z) => z !== b.dataset.delz); renderZones(); chips(); });
-  box.querySelectorAll("[data-name]").forEach((i) => { i.oninput = () => { const a = st.areas.find((x) => String(x.id) === i.dataset.name); if (a) { a.name = i.value; } }; i.onchange = redrawAreas; });
+  st.areas.forEach((a) => rows.push(`<div class="z" data-a="${a.id}"><span class="dot" aria-hidden="true"></span><label class="sr-only" for="zn-${a.id}">Nombre de la zona</label><input id="zn-${a.id}" value="${esc(a.name)}" maxlength="40" data-name="${a.id}"><span class="pen" aria-hidden="true">✎</span>${a.looking ? '<span class="st">comprobando…</span>' : a.place ? '<span class="st ok">✓ Cubierta</span>' : a.unsure ? '<span class="st no">Se confirmará</span>' : '<span class="st no">Aún no llegamos</span>'}<button class="x" aria-label="Quitar ${esc(a.name)}" data-del="${a.id}" type="button">×</button></div>`));
+  st.zones.forEach((z) => rows.push(`<div class="z"><span class="dot" style="background:var(--muted)" aria-hidden="true"></span><span class="nm">${esc(z)}</span>${mem.zoneOk[z] === undefined ? '<span class="st">comprobando…</span>' : mem.zoneOk[z] === "unsure" ? '<span class="st no">Se confirmará</span>' : mem.zoneOk[z] ? '<span class="st ok">✓ Barrio entero</span>' : '<span class="st no">Aún no llegamos</span>'}<button class="x" aria-label="Quitar ${esc(z)}" data-delz="${esc(z)}" type="button">×</button></div>`));
+  box.innerHTML = rows.length ? rows.join("") : `<div class="empty">Aún no has elegido ninguna zona.<br>Toca tu barrio en la lista o dibuja tu zona en el mapa.</div>`;
+  document.getElementById("zcount").textContent = rows.length ? `Tus zonas (${rows.length})` : "Tus zonas";
+  box.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { st.areas = st.areas.filter((a) => String(a.id) !== b.dataset.del); renderTray(); redrawAreas(); save(); });
+  box.querySelectorAll("[data-delz]").forEach((b) => b.onclick = () => { st.zones = st.zones.filter((z) => z !== b.dataset.delz); renderTray(); chips(); save(); });
+  box.querySelectorAll("[data-name]").forEach((i) => { i.oninput = () => { const a = st.areas.find((x) => String(x.id) === i.dataset.name); if (a) a.name = i.value; save(); }; i.onchange = redrawAreas; });
   box.querySelectorAll("[data-a]").forEach((r) => r.onclick = (e) => { if (e.target.closest("input,button")) return; const a = st.areas.find((x) => String(x.id) === r.dataset.a); if (a && map) map.fitBounds(L.polygon(a.polygon).getBounds(), { padding: [30, 30] }); });
-  const n = st.areas.length + st.zones.length; const nx = document.getElementById("next"); if (nx) nx.disabled = !n || st.areas.some((a) => a.looking);
+  const nx = document.getElementById("next"); if (nx) { const n = count(); nx.disabled = !n || drawing; nx.textContent = n ? `Continuar con ${n} zona${n > 1 ? "s" : ""}` : "Elige al menos una zona"; }
+  $why.textContent = drawing ? "Termina o cancela el dibujo para seguir" : "";
+}
+function groupsOf() { return [["Zaragoza ciudad", CATALOG.ciudad], ["Barrios de Zaragoza", CATALOG.barrios], ["Pueblos del entorno", CATALOG.pueblos]].filter(([, l]) => l && l.length); }
+const MAXZ = 12;
+function matches(z, q) {
+  const toks = norm(q).replace(/\b(el|la|los|las|de|del|zona|barrio)\b/g, " ").replace(/antiguo/g, "historico").split(/\s+/).filter(Boolean);
+  const n = norm(z); return !toks.length || toks.every((t) => n.includes(t));
 }
 function chips() {
   const el = document.getElementById("chips"); if (!el) return;
-  el.innerHTML = [...CATALOG.ciudad, ...CATALOG.barrios, ...CATALOG.pueblos].map((z) => `<button type="button" class="chip ${st.zones.includes(z) ? "on" : ""}" data-z="${esc(z)}">${esc(z)}</button>`).join("");
-  el.querySelectorAll("[data-z]").forEach((b) => b.onclick = () => { const z = b.dataset.z; st.zones = st.zones.includes(z) ? st.zones.filter((x) => x !== z) : [...st.zones, z]; renderZones(); chips(); });
+  const q = (document.getElementById("zfilter") || {}).value || "";
+  el.innerHTML = groupsOf().map(([t, list]) => { const items = list.filter((z) => matches(z, q)); return items.length ? `<div class="grp">${esc(t)}</div><div class="chips">${items.map((z) => `<button type="button" class="chip${mem.zoneOk[z] === false ? " soon" : ""}" aria-pressed="${st.zones.includes(z)}" data-z="${esc(z)}">${esc(z)}${mem.zoneOk[z] === false ? '<span class="sl">· pronto</span>' : ""}</button>`).join("")}</div>` : ""; }).join("") || `<p class="muted">No encuentro «${esc(q)}» en la lista. Prueba con otro nombre o dibújalo en la pestaña «Dibujar en el mapa».</p>`;
+  el.querySelectorAll("[data-z]").forEach((b) => b.onclick = () => {
+    const z = b.dataset.z;
+    if (!st.zones.includes(z) && count() >= MAXZ) { setErr(`Puedes elegir hasta ${MAXZ} zonas. Quita alguna para añadir otra.`); return; }
+    setErr("");
+    st.zones = st.zones.includes(z) ? st.zones.filter((x) => x !== z) : [...st.zones, z]; save(); renderTray(); chips();
+    if (st.zones.includes(z) && mem.zoneOk[z] === undefined) lookup({ zone: z }).then((r) => { mem.zoneOk[z] = r.error ? "unsure" : !!r.name; renderTray(); chips(); });
+    live(st.zones.includes(z) ? `${z} añadida` : `${z} quitada`);
+  });
 }
-function setDrawing(on, msg) {
+function setDrawing(on) {
   drawing = on; const t = document.getElementById("tools"); if (!t) return;
   t.innerHTML = on
-    ? `<div class="hint" id="dhint">${esc(msg || "Toca el mapa para marcar las esquinas de tu zona")}</div><button class="draw" id="finish" type="button">Terminar zona</button><button class="ghost" id="undo" type="button">Deshacer punto</button><button class="ghost" id="cancel" type="button">Cancelar</button>`
-    : `<button class="draw" id="start" type="button">✏️ Dibujar mi zona</button><button class="ghost" id="circ" type="button">Círculo de 1 km</button>`;
+    ? `<div class="hint" id="dhint">Toca el mapa para marcar las esquinas. Al terminar, pulsa «Terminar zona». Sin ratón ni pantalla táctil: usa la lista de barrios.</div><button class="draw" id="finish" type="button">Terminar zona</button><button class="ghost" id="undo" type="button">Deshacer punto</button><button class="ghost" id="cancel" type="button">Cancelar</button>`
+    : `<button class="draw" id="start" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>Dibujar mi zona</button><button class="ghost" id="circ" type="button">Círculo de 1 km aquí</button>`;
   const $ = (id) => document.getElementById(id);
   if (on) {
     $("finish").onclick = () => { try { drawer.completeShape(); } catch (e) {} const h = $("dhint"); if (drawing && h) h.textContent = "Marca al menos 3 esquinas."; };
@@ -238,113 +306,154 @@ function setDrawing(on, msg) {
     $("start").onclick = () => { drawer.enable(); setDrawing(true); };
     $("circ").onclick = () => { const c = map.getCenter(); addArea(circle(c.lat, c.lng, 1000)); };
   }
+  renderTray();
 }
 async function search() {
-  const q = document.getElementById("q").value.trim(); const box = document.getElementById("results");
-  if (q.length < 3) return;
+  const q = document.getElementById("q").value.trim(), box = document.getElementById("results");
+  if (q.length < 3) { box.innerHTML = `<div class="results"><button type="button" disabled>Escribe al menos 3 letras.</button></div>`; return; }
+  const bb0 = map.getBounds().pad(2), vb = `${bb0.getWest().toFixed(3)},${bb0.getNorth().toFixed(3)},${bb0.getEast().toFixed(3)},${bb0.getSouth().toFixed(3)}`;
   box.innerHTML = `<div class="results"><button type="button" disabled>Buscando…</button></div>`;
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=es&accept-language=es&q=${encodeURIComponent(q)}`);
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=es&accept-language=es&viewbox=${vb}&bounded=0&q=${encodeURIComponent(q)}`);
     const j = await r.json();
-    if (!j.length) { box.innerHTML = `<div class="results"><button type="button" disabled>No encuentro ese sitio. Prueba con otro nombre.</button></div>`; return; }
-    box.innerHTML = `<div class="results">${j.map((x, i) => `<button type="button" data-i="${i}">${esc((x.name || x.display_name.split(",")[0]))}<small>${esc(x.display_name.split(",").slice(1, 4).join(","))}</small></button>`).join("")}</div>`;
-    box.querySelectorAll("[data-i]").forEach((b) => b.onclick = () => {
-      const x = j[+b.dataset.i]; const bb = x.boundingbox.map(Number);
-      map.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 16 });
-      st.ctx = hintsOf(x.address); if (!st.ctx.hints.length) st.ctx.hints = [x.name]; box.innerHTML = "";
-    });
+    if (!j.length) { box.innerHTML = `<div class="results"><button type="button" disabled>No encuentro «${esc(q)}». Prueba con el nombre de un barrio o pueblo.</button></div>`; return; }
+    box.innerHTML = `<div class="results">${j.map((x, i) => `<button type="button" data-i="${i}">${esc(x.name || x.display_name.split(",")[0])}<small>${esc(x.display_name.split(",").slice(1, 4).join(","))}</small></button>`).join("")}</div>`;
+    box.querySelectorAll("[data-i]").forEach((b) => b.onclick = () => { const x = j[+b.dataset.i], bb = x.boundingbox.map(Number); map.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 16 }); st.ctx = hintsOf(x.address); if (!st.ctx.hints.length) st.ctx.hints = [x.name]; box.innerHTML = ""; });
   } catch (e) { box.innerHTML = `<div class="results"><button type="button" disabled>No he podido buscar ahora. Mueve el mapa a mano.</button></div>`; }
 }
 function viewZones() {
-  $app.innerHTML = `<h2>¿Dónde quieres recibir propietarios?</h2>
-    <p class="lead" style="font-size:16px;margin-bottom:14px">Busca tu barrio o ciudad y dibuja tu zona en el mapa, como en un portal. Puedes tener varias.</p>
-    <div class="mapbox">
-      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Busca una ciudad o un barrio" enterkeyhint="search" autocomplete="off"><div id="results"></div></div>
-      <div id="map"></div>
-      <div class="tools" id="tools"></div>
+  $app.innerHTML = `<h1 class="h2">¿Dónde quieres recibir propietarios?</h1>
+    <p class="lead" style="font-size:16px;margin-bottom:14px">Toca tu barrio o pueblo, o dibuja tu zona en el mapa como en un portal. Puedes elegir varias.</p>
+    <div class="zgrid">
+      <div>
+        <div class="tray"><h3 id="zcount">Tus zonas</h3><div id="zlist"></div></div>
+        <div class="tabs" role="tablist" aria-label="Cómo elegir tu zona"><button type="button" role="tab" id="tab-list" aria-selected="${st.tab !== "map"}" aria-controls="pane-list">Barrios y pueblos</button><button type="button" role="tab" id="tab-map" aria-selected="${st.tab === "map"}" aria-controls="pane-map">Dibujar en el mapa</button></div>
+        <section class="pane-list" id="pane-list" role="tabpanel" aria-labelledby="tab-list" style="display:${st.tab === "map" ? "none" : "block"}">
+          <label class="sr-only" for="zfilter">Busca tu barrio</label><input id="zfilter" class="filter" type="search" placeholder="Busca tu barrio o pueblo" autocomplete="off">
+          <div id="chips"></div>
+        </section>
+      </div>
+      <section class="pane-map" id="pane-map" role="tabpanel" aria-labelledby="tab-map" style="display:${st.tab === "map" ? "block" : "none"}">
+        <div class="mapbox">
+          <div class="search"><div class="searchrow"><div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><label class="sr-only" for="q">Busca un lugar en el mapa</label><input id="q" type="search" placeholder="Busca tu barrio" enterkeyhint="search" autocomplete="off" disabled></div><button class="go" id="sbtn" type="button" disabled>Buscar</button></div><div id="results" aria-live="polite"></div></div>
+          <div id="map" role="application" aria-label="Mapa para dibujar tu zona"><div class="mapload" id="mapload">Cargando el mapa…</div></div>
+          <div class="tools" id="tools"></div>
+        </div>
+      </section>
     </div>
-    <div class="zlist" id="zlist"></div>
-    <details><summary>O elige zonas enteras de Zaragoza</summary><div class="chips" id="chips"></div></details>
-    <div class="err" id="err">${esc(st.error)}</div>`;
-  footer(true, "Revisar y terminar", true);
-  map = L.map("map", { zoomControl: false, attributionControl: true }).setView([41.6488, -0.8891], 12);
-  L.control.zoom({ position: "bottomright" }).addTo(map);
-  L.tileLayer(TILE, { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
-  layer = L.featureGroup().addTo(map);
-  L.drawLocal.draw.handlers.polygon.tooltip = { start: "Toca el mapa para empezar", cont: "Toca para añadir otra esquina", end: "Toca la primera esquina para cerrar la zona" };
-  drawer = new L.Draw.Polygon(map, { allowIntersection: false, showArea: false, shapeOptions: { color: "#14724a", weight: 3, fillOpacity: 0.18 } });
-  map.on(L.Draw.Event.CREATED, (e) => { setDrawing(false); addArea(e.layer.getLatLngs()[0].map((p) => [p.lat, p.lng])); });
-  setDrawing(false); redrawAreas(); renderZones(); chips();
-  if (st.areas.length) map.fitBounds(layer.getBounds(), { padding: [30, 30] });
-  const q = document.getElementById("q");
-  q.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); search(); } };
+    <div class="err" id="err" role="alert"></div>`;
+  footer(true, "Elige al menos una zona", true);
   document.getElementById("next").onclick = () => {
-    if (!st.areas.length && !st.zones.length) return setErr("Elige al menos una zona.");
-    if (st.areas.some((a) => a.polygon.length > 60)) return setErr("Alguna zona tiene demasiadas esquinas. Dibújala con menos puntos.");
-    if (drawing) return setErr("Termina de dibujar la zona o cancela.");
-    teardownMap(); setStep(2);
+    if (!count()) return setErr("Elige al menos una zona.");
+    if (drawing) return setErr("Termina o cancela el dibujo para seguir.");
+    go(2);
   };
-  document.getElementById("back").onclick = () => { teardownMap(); setStep(0); };
-  setTimeout(() => map && map.invalidateSize(), 50);
+  document.getElementById("zfilter").oninput = chips;
+  const showTab = (t) => { st.tab = t; save(); document.getElementById("pane-list").style.display = t === "map" ? "none" : "block"; document.getElementById("pane-map").style.display = t === "map" ? "block" : "none"; document.getElementById("tab-list").setAttribute("aria-selected", t !== "map"); document.getElementById("tab-map").setAttribute("aria-selected", t === "map"); if (t === "map") startMap(); };
+  document.getElementById("tab-list").onclick = () => showTab("list"); document.getElementById("tab-map").onclick = () => showTab("map");
+  document.querySelector(".tabs").addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { const t = st.tab === "map" ? "list" : "map"; showTab(t); document.getElementById("tab-" + t).focus(); } });
+  renderTray(); chips();
+  st.zones.forEach((zn) => { if (mem.zoneOk[zn] === undefined) lookup({ zone: zn }).then((r) => { mem.zoneOk[zn] = r.error ? "unsure" : !!r.name; renderTray(); }); });
+  if (st.tab === "map" || matchMedia("(min-width:1000px)").matches) startMap();
 }
-function teardownMap() { if (map) { try { drawer.disable(); } catch (e) {} map.remove(); map = null; } }
+function startMap() {
+  if (map) { setTimeout(() => map.invalidateSize(), 30); return; }
+  ensureLeaflet().then(() => {
+    if (map || !document.getElementById("map")) return;
+    map = L.map("map", { zoomControl: false, attributionControl: false, zoomAnimation: false, markerZoomAnimation: false }).setView([41.6488, -0.8891], 12);
+    L.control.zoom({ position: "bottomright", zoomInTitle: "Acercar", zoomOutTitle: "Alejar" }).addTo(map); L.control.attribution({ prefix: false }).addAttribution("© OpenStreetMap").addTo(map);
+    L.tileLayer(TILE, { maxZoom: 19 }).addTo(map); layer = L.featureGroup().addTo(map);
+    L.drawLocal.draw.handlers.polygon.tooltip = { start: "Toca el mapa para marcar las esquinas", cont: "Toca para añadir otra esquina", end: "Toca la primera esquina para cerrar" };
+    drawer = new L.Draw.Polygon(map, { allowIntersection: false, showArea: false, shapeOptions: { color: "#A44A31", weight: 3, fillOpacity: 0.2 } });
+    map.on(L.Draw.Event.CREATED, (e) => { setDrawing(false); addArea(e.layer.getLatLngs()[0].map((p) => [p.lat, p.lng])); });
+    document.getElementById("q").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); search(); } };
+    document.getElementById("q").oninput = () => { document.getElementById("results").innerHTML = ""; };
+    document.getElementById("sbtn").onclick = search; map.on("click", () => { document.getElementById("results").innerHTML = ""; });
+    const ml = document.getElementById("mapload"); if (ml) ml.remove(); document.getElementById("q").disabled = false; document.getElementById("sbtn").disabled = false;
+    setDrawing(false); redrawAreas(); if (st.areas.length) map.fitBounds(layer.getBounds(), { padding: [30, 30] });
+    setTimeout(() => map && map.invalidateSize(), 50);
+  }).catch(() => { const m = document.getElementById("map"); if (m) m.innerHTML = '<p style="padding:20px">No he podido cargar el mapa. Elige tu barrio de la lista.</p>'; });
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && drawing) { try { drawer.disable(); } catch (x) {} setDrawing(false); live("Dibujo cancelado"); } });
+function teardownMap() { if (map) { try { drawer.disable(); map.stop(); } catch (e) {} map.remove(); map = null; } drawing = false; }
 
-// ------------------------------------------------------------------ step 3: review
-function viewReview() {
+// ---------------------------------------------------------------- 2 · who you are + confirm
+function digitsOf(v) { let d = String(v).replace(/\D/g, ""); if (d.startsWith("0034")) d = d.slice(4); else if (d.startsWith("34")) d = d.slice(2); return d.slice(0, 9); }  // a Spanish number never starts with 3, so a leading 34 is always the country code
+function formatPhone(v) { return digitsOf(v).replace(/(\d{3})(\d{0,3})(\d{0,3})/, (m, a, b, c) => [a, b, c].filter(Boolean).join(" ")); }
+const PHONE_OK = (d) => /^[67]\d{8}$/.test(d), PHONE_MSG = "Escribe un móvil español de 9 cifras que empiece por 6 o 7, por ejemplo 611 000 222.";
+function viewData() {
   const names = [...st.areas.map((a) => a.name), ...st.zones];
-  $app.innerHTML = `<h2>Revisa y empezamos</h2><p class="lead" style="font-size:16px">Esto es lo que activamos. Puedes cambiarlo escribiéndonos.</p>
-    <div class="card"><div class="sum">
-      <div><span>Nombre</span><span>${esc(st.name)}</span></div>
-      ${st.agency ? `<div><span>Inmobiliaria</span><span>${esc(st.agency)}</span></div>` : ""}
-      <div><span>WhatsApp</span><span>${esc(st.phone)}</span></div>
-      <div><span>Zonas</span><span>${names.map(esc).join(", ")}</span></div>
-    </div>
-    <div class="price">${price1}<br><span class="small" style="color:var(--muted);font-size:14px">Sin cuota fija ni permanencia. Si rechazas una oferta, no pagas nada.</span></div></div>
-    <label class="terms"><input type="checkbox" id="acc" ${st.accept ? "checked" : ""}><span>Acepto los <a href="/terminos" target="_blank" rel="noopener">términos</a> y la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>. Entiendo que los datos del propietario son solo para contactarle sobre su venta.</span></label>
-    <div class="err" id="err">${esc(st.error)}</div>`;
-  footer(true, st.busy ? "Enviando…" : "Terminar mi alta", st.busy);
-  document.getElementById("acc").onchange = (e) => { st.accept = e.target.checked; };
-  document.getElementById("next").onclick = submit;
+  $app.innerHTML = `<div class="datacard" style="max-width:560px;margin:0 auto"><h1 class="h2">Casi listo</h1><p class="lead" style="font-size:16px">Dinos quién eres y activamos tus ofertas.</p>
+    <div class="card" style="margin-bottom:14px"><div class="sum" aria-label="Tus zonas">${names.map((n) => `<span class="pill">${esc(n)}</span>`).join("")}</div><button class="linkbtn" id="chg" type="button">Cambiar zonas</button></div>
+    <form id="f" class="card" novalidate>
+      <div class="field"><label for="name"><span>Tu nombre</span></label><input id="name" name="name" type="text" autocomplete="name" enterkeyhint="next" placeholder="Nombre y apellidos" value="${esc(st.name)}" aria-describedby="err-name"><div class="ferr" id="err-name" role="alert"></div></div>
+      <div class="field"><label for="phone"><span>Tu móvil <em>(te escribimos por WhatsApp)</em></span></label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" placeholder="600 123 456" value="${esc(formatPhone(st.phone))}" aria-describedby="err-phone"><div class="ferr" id="err-phone" role="alert"></div></div>
+      <div class="field"><label for="agency"><span>Inmobiliaria <em>(opcional)</em></span></label><input id="agency" name="agency" type="text" autocomplete="organization" enterkeyhint="done" placeholder="Si trabajas por tu cuenta, déjalo en blanco" value="${esc(st.agency)}"></div>
+      <div class="price">${PRICE_LINE}</div>
+      <label class="terms"><input type="checkbox" id="acc" aria-describedby="err-acc" ${st.accept ? "checked" : ""}><span>Acepto los <a href="/terminos" target="_blank" rel="noopener">términos</a> y la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>. Los datos del propietario son solo para contactarle sobre su venta.</span></label><div class="ferr" id="err-acc" role="alert"></div>
+      <div class="err" id="err" role="alert"></div>
+    </form></div>`;
+  footer(true, mem.busy ? "Activando tus ofertas…" : "Activar mis ofertas", mem.busy, "Puedes darte de baja cuando quieras con un WhatsApp.");
+  const f = document.getElementById("f"), ph = document.getElementById("phone");
+  ph.oninput = () => { if (ph.selectionStart === ph.value.length) ph.value = formatPhone(ph.value); st.phone = ph.value; clearError("phone"); save(); };
+  document.getElementById("name").oninput = (e) => { st.name = e.target.value; clearError("name"); save(); };
+  document.getElementById("agency").oninput = (e) => { st.agency = e.target.value; save(); };
+  document.getElementById("acc").onchange = (e) => { st.accept = e.target.checked; clearError("acc"); setErr(""); save(); };
+  ph.onblur = () => { ph.value = formatPhone(ph.value); st.phone = ph.value; if (digitsOf(ph.value) && !PHONE_OK(digitsOf(ph.value))) fieldError("phone", PHONE_MSG); };
+  document.getElementById("chg").onclick = () => go(1);
+  const sub = (e) => { if (e) e.preventDefault(); submit(); };
+  f.onsubmit = sub; document.getElementById("next").onclick = sub;
+  f.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.type !== "checkbox") sub(e); });  // no submit button inside the form: Enter must still send it
 }
 async function submit() {
-  if (!st.accept) return setErr("Tienes que aceptar los términos para continuar.");
-  st.busy = true; render();
+  if (mem.busy) return;
+  const nm = st.name.trim(), digits = digitsOf(st.phone);
+  if (nm.length < 2) return failOn("name", "Escribe tu nombre.");
+  if (!PHONE_OK(digits)) return failOn("phone", PHONE_MSG);
+  if (!st.accept) return failOn("acc", "Marca la casilla para aceptar los términos.");
+  mem.busy = true; render();
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
   try {
-    const r = await fetch("/api/alta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-      name: st.name, agency: st.agency, phone: st.phone, zones: st.zones, accept: true, website: document.getElementById("website").value,
+    const r = await fetch("/api/alta", { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      name: nm, agency: st.agency.trim(), phone: digits, zones: st.zones, accept: true, website: document.getElementById("website").value,
       areas: st.areas.map((a) => ({ name: a.name, polygon: a.polygon, hints: a.hints, province: a.province })) }) });
-    const j = await r.json(); st.busy = false;
-    if (!j.ok) { st.error = j.error || "No he podido guardar tu alta. Inténtalo otra vez."; return render(); }
-    st.done = j; render();
-  } catch (e) { st.busy = false; st.error = "No hay conexión. Inténtalo otra vez."; render(); }
+    let j = null; try { j = await r.json(); } catch (e) { /* not JSON: our server failed */ }
+    mem.busy = false;
+    if (!j) { render(); setErr("Algo ha fallado por nuestra parte. Tus datos siguen aquí: inténtalo otra vez" + (CONTACT ? " o escríbenos a " + CONTACT : "") + "."); return; }
+    if (!j.ok) { render(); setErr(j.error || "No he podido guardar tu alta. Inténtalo otra vez."); return; }
+    mem.done = j; render(); window.scrollTo(0, 0); focusHeading();
+  } catch (e) { mem.busy = false; render(); setErr(e && e.name === "AbortError" ? "Está tardando más de lo normal. Tus datos siguen aquí: inténtalo otra vez." : "No hay conexión. Tus datos siguen aquí: inténtalo otra vez."); }
+  finally { clearTimeout(timer); }
 }
 
-// ------------------------------------------------------------------ done
+// ---------------------------------------------------------------- done
 function viewDone() {
-  const j = st.done;
-  $app.innerHTML = `<div class="done"><div class="tick">${ICON.tick}</div>
-    <h1 style="margin-bottom:6px">¡Listo, ${esc(st.name.split(" ")[0])}!</h1>
-    <p class="lead" style="margin-bottom:6px">${j.pending ? "Hemos recibido tu alta. La revisamos y te avisamos por WhatsApp." : "Ya estás dentro. Te avisaremos por WhatsApp."}</p>
-    ${j.zones && j.zones.length ? `<div class="pills">${j.zones.map((z) => `<span class="pill">${esc(z)}</span>`).join("")}</div>` : ""}
-    ${j.missing && j.missing.length ? `<p class="warn">No hemos podido situar: ${j.missing.map(esc).join(", ")}. Te escribiremos para ajustarlo.</p>` : ""}</div>
+  const j = mem.done, first = esc(st.name.trim().split(" ")[0] || ""), wait = j.missing || [];
+  $app.innerHTML = `<div class="donewrap" style="max-width:560px;margin:0 auto"><div class="done"><div class="tick" aria-hidden="true">${ICON.tick}</div>
+    <h1 style="margin-bottom:6px">¡Listo${first ? ", " + first : ""}!</h1>
+    <p class="lead" style="margin-bottom:6px">${j.already ? "Ya tenías una alta con este móvil. Te escribimos por WhatsApp para añadir estas zonas." : j.pending ? "Hemos recibido tu alta. La revisamos hoy y te escribimos por WhatsApp." : "Ya estás dentro. Te escribiremos por WhatsApp."}</p>
+    ${j.zones && j.zones.length ? `<div class="sum" style="justify-content:center;margin-top:10px">${j.zones.map((z) => `<span class="pill">✓ ${esc(z)}</span>`).join("")}</div>` : ""}
+    ${wait.length ? `<p class="warn">Aún no buscamos propietarios en <b>${wait.map(esc).join(", ")}</b>. Te avisamos por WhatsApp en cuanto abramos allí.</p>` : ""}</div>
+    ${WA ? `<div class="actions"><a class="p" href="/sparrow.vcf">Guardar el contacto de ${esc(BRAND)}</a><a class="s" href="https://wa.me/${esc(WA)}?text=${encodeURIComponent("Hola, soy " + (st.name.trim() || "un agente") + ", me acabo de dar de alta.")}" rel="noopener">Saludar por WhatsApp</a></div><p class="muted" style="text-align:center;font-size:14px;margin:8px 0 0">Las ofertas te llegarán desde ese número. Guárdalo para no perderte ninguna.</p>` : ""}
     <div class="card" style="margin-top:22px"><b style="font-size:17px">Qué pasa ahora</b>
-      <ol class="tl" style="margin-top:16px">
-        <li><span class="n">1</span><div><b>Revisamos tu alta</b><span>Normalmente el mismo día. Te escribimos por WhatsApp al ${esc(st.phone)}.</span></div></li>
-        <li><span class="n">2</span><div><b>Hablamos con propietarios de tu zona</b><span>Cuando uno quiere una valoración y nos da sus horarios, te llega una oferta por WhatsApp.</span></div></li>
-        <li><span class="n">3</span><div><b>Tú decides</b><span>Pulsa «Lo quiero» y te enviamos su nombre, teléfono y horarios. Si no, no pagas nada.</span></div></li>
-      </ol>
-      <div class="price" style="margin-top:4px">${price1}</div></div>
-    <p class="note">¿Prefieres que escribamos desde tu propio número de WhatsApp? <a href="/?flow=a">Usa la otra opción</a> (requiere conectar WhatsApp Business y puede llevar más tiempo).</p>`;
+      <ol class="tl"><li><span class="n">1</span><div><b>Revisamos tu alta</b><span class="t">Normalmente el mismo día.</span></div></li>
+        <li><span class="n">2</span><div><b>Hablamos con propietarios de tu zona</b><span class="t">Cuando uno quiere una valoración y da sus horarios, te llega una oferta por WhatsApp con el precio.</span></div></li>
+        <li><span class="n">3</span><div><b>Tú decides</b><span class="t">Pulsa «Lo quiero» y te enviamos su nombre, teléfono y horarios. Si no, no pagas nada.</span></div></li></ol>
+      <div class="price" style="margin-top:0">${PRICE_LINE}</div></div>
+    ${CONTACT ? `<p class="muted" style="text-align:center;font-size:14.5px;margin-top:16px">¿Dudas? Escríbenos a <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>.</p>` : ""}</div>`;
   $foot.parentElement.style.display = "none";
+  try { sessionStorage.removeItem(KEY); } catch (e) {}
 }
 
 function render() {
-  header();
-  $foot.parentElement.style.display = "";
-  if (st.done) return viewDone();
-  if (st.step === 0) viewData(); else if (st.step === 1) viewZones(); else viewReview();
+  header(); $foot.parentElement.style.display = ""; document.body.dataset.step = mem.done ? "done" : st.step; document.title = TITLES[mem.done ? 3 : st.step] + " · {{ brand }}";
+  if (mem.done) viewDone(); else if (st.step === 0) viewIntro(); else if (st.step === 1) viewZones(); else viewData();
+  if (!mem.done) save();
 }
+load();
+try { const n = parseInt((location.hash.match(/paso(\d)/) || [])[1] || "0", 10); st.step = n ? Math.min(n, st.step || n) : 0; } catch (e) {}
+if (st.step === 2 && !count()) st.step = 1;
+try { history.replaceState({ step: st.step }, "", st.step ? "#paso" + st.step : location.pathname); } catch (e) {}
 render();
 </script>
-</body>
-</html>
+{% endblock %}

@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Body, HTTPException, Request
 from datetime import timedelta
 
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -26,6 +26,7 @@ from .models import Account, Integration, Job
 log = logging.getLogger("sparrow.web")
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "web_templates"))
+templates.env.globals["public_base"] = lambda: get_settings().base_url.rstrip("/")  # absolute URLs for link previews (og:image)
 
 
 def _signer():
@@ -130,7 +131,9 @@ def home(request: Request):
 @router.get("/info", response_class=HTMLResponse)
 def landing(request: Request):
     lang = i18n.pick_lang(request)
-    r = templates.TemplateResponse(request, "landing.html", {"lang": lang, "L": i18n.LANDING[lang]})
+    st = get_settings()
+    r = templates.TemplateResponse(request, "landing.html", {"lang": lang, "L": i18n.LANDING[lang], "flow_b": st.default_flow == "b", "price": st.managed_lead_price_eur,
+                                                             "contact_email": st.contact_email, "legal_entity": st.legal_entity, "brand": managed_brand(), "wa": _public_wa()})
     i18n.remember(r, request, lang)
     return r
 
@@ -759,7 +762,7 @@ def _legal(request: Request, page: str):
     lang = i18n.pick_lang(request)
     return templates.TemplateResponse(request, "legal.html", {
         "lang": lang, "page": page, "contact_email": st.contact_email, "legal_entity": st.legal_entity, "legal_nif": st.legal_nif,
-        "legal_address": st.legal_address, "integration_fee_eur": st.integration_fee_eur, "meeting_fee_eur": st.meeting_fee_eur,
+        "legal_address": st.legal_address, "integration_fee_eur": st.integration_fee_eur, "meeting_fee_eur": st.meeting_fee_eur, "lead_price": st.managed_lead_price_eur,
     })
 
 
@@ -799,12 +802,70 @@ _alta_hits: dict[str, list[float]] = {}
 ALTA_PER_HOUR = 12
 
 
+def _public_wa() -> str:
+    """Sparrow's public WhatsApp number as digits, or "" (then no WhatsApp contact is shown anywhere)."""
+    return "".join(c for c in (get_settings().public_whatsapp or "") if c.isdigit())[:15]
+
+
+@router.get("/sparrow.vcf")
+def contact_card():
+    """A contact card agents save so Sparrow's WhatsApp offers do not get lost among unknown numbers."""
+    from fastapi.responses import Response
+
+    n = _public_wa()
+    if not n:
+        raise HTTPException(404)
+    brand = managed_brand()
+    body = f"BEGIN:VCARD\r\nVERSION:3.0\r\nFN:{brand}\r\nORG:{brand}\r\nTEL;TYPE=CELL:+{n}\r\nEND:VCARD\r\n"
+    return Response(body, media_type="text/vcard; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="sparrow-ai.vcf"'})
+
+
+def managed_brand() -> str:
+    from . import managed
+
+    return managed.brand()
+
+
+_place_hits: dict[str, list[float]] = {}
+PLACE_PER_HOUR = 40  # zone look-ups per visitor per hour while they draw (each answer is remembered, so repeats cost nothing)
+
+
+def _place_limit(request: Request) -> bool:
+    import time
+
+    ip = ((request.headers.get("x-forwarded-for", "") or "").split(",")[-1].strip() or (request.client.host if request.client else ""))
+    now = time.time()
+    if len(_place_hits) > 5000:
+        for k in [k for k, v in _place_hits.items() if not v or now - v[-1] > 3600]:
+            _place_hits.pop(k, None)
+    hits = [t for t in _place_hits.get(ip, []) if now - t < 3600]
+    _place_hits[ip] = hits + [now]
+    return len(hits) >= PLACE_PER_HOUR
+
+
+@router.post("/api/alta/place")
+def api_alta_place(request: Request, d: dict = Body(default={})):
+    """While the agent draws or taps a zone: which CASAFARI place does it become? The answer is remembered, so the sign-up itself is instant and the
+    agent learns at once whether we can serve that zone. Body: {"zone": "Utebo"} or {"hints": ["Picarral", "Zaragoza"], "province": "Zaragoza"}."""
+    from . import zones
+
+    if _place_limit(request):
+        return JSONResponse({"ok": False, "error": "rate_limited"}, 429)
+    with session_scope() as s:
+        if isinstance(d.get("zone"), str):
+            place = zones.resolve(s, d["zone"])
+        else:
+            place = zones.resolve_area(s, d.get("hints"), str(d.get("province") or ""), [3])
+    return {"ok": True, "place": place["name"] if place else None}
+
+
 @router.get("/alta", response_class=HTMLResponse)
 def alta_page(request: Request):
     from . import managed, zones
 
     st = get_settings()
-    return templates.TemplateResponse(request, "alta.html", {"brand": managed.brand(), "price": st.managed_lead_price_eur, "promo_n": st.managed_promo_leads, "promo_price": st.managed_promo_price_eur, "zones": zones.catalog()})
+    return templates.TemplateResponse(request, "alta.html", {"brand": managed.brand(), "price": st.managed_lead_price_eur, "zones": zones.catalog(), "contact_email": st.contact_email,
+                                                       "legal_entity": st.legal_entity, "wa": _public_wa()})
 
 
 @router.post("/api/alta")
@@ -833,6 +894,14 @@ async def api_alta(request: Request):
     _alta_hits[ip] = hits + [now]
     if not d.get("accept"):
         return {"ok": False, "error": "Tienes que aceptar los términos"}
+    raw = "".join(c for c in str(d.get("phone") or "") if c.isdigit())
+    if raw.startswith("0034"):
+        raw = raw[4:]
+    elif raw.startswith("34") and len(raw) > 9:
+        raw = raw[2:]
+    if not (len(raw) == 9 and raw[0] in "67"):  # offers go to WhatsApp: a mobile, never a landline
+        return {"ok": False, "error": "Escribe un móvil español de 9 cifras que empiece por 6 o 7, por ejemplo 611 000 222."}
+    d["phone"] = raw
     names = [x.strip()[:80] for x in d.get("zones", []) if isinstance(x, str) and x.strip()][: managed.MAX_ZONES]
     with session_scope() as s:
         places, missing, drawn = [], [], []
@@ -852,10 +921,18 @@ async def api_alta(request: Request):
             drawn.append({"name": label, "polygon": poly, "place": place})
         try:
             acc = managed.create_buyer(s, name=str(d.get("name") or ""), agency=str(d.get("agency") or ""), phone=str(d.get("phone") or ""), zones=places,
-                                       email=str(d.get("email") or ""), areas=drawn)
+                                       email=str(d.get("email") or ""), areas=drawn, waitlist=missing)
+        except managed.DuplicateBuyer:
+            # Someone retrying because they were not sure the first try worked: that is a success for them; the first sign-up is never edited, the operator is told.
+            log_event(s, "buyer_signup_repeat", None, zones=len(places) + len(drawn), missing=len(missing))
+            try:
+                from .engine import alert_ops
+
+                alert_ops(s, managed.ensure_pool(s), T.OPS_NEEDS_HELP, [str(d.get("name") or "")[:40], "alta repetida: quiere zonas " + ", ".join([p["name"] for p in places] + [a["name"] for a in drawn] + missing)[:80], "", "Ya tiene cuenta"])
+            except Exception:
+                log.warning("repeat sign-up alert failed", exc_info=True)
+            return {"ok": True, "already": True, "zones": [p["name"] for p in places] + [a["name"] for a in drawn], "missing": missing, "pending": False}
         except ValueError as e:
-            if missing and str(e) == "Elige al menos una zona":
-                return {"ok": False, "error": "No hemos podido situar tu zona (" + ", ".join(missing[:3]) + "). Muévete por el mapa hasta una ciudad o barrio conocido y vuelve a dibujarla, o elige una zona entera."}
             return {"ok": False, "error": str(e)}
         log_event(s, "buyer_signup", acc.id, zones=len(places), areas=len(drawn), missing=len(missing))
         return {"ok": True, "zones": [p["name"] for p in places] + [a["name"] for a in drawn], "missing": missing, "pending": acc.status != "live"}

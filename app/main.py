@@ -6,6 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import admin, engine, jobs, onboarding, prospecting, web, webhooks  # noqa: F401  (engine/onboarding/prospecting register job handlers)
@@ -44,7 +45,18 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Sparrow AI", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")  # Leaflet (map of the sign-up page), self-hosted
+class CachedStatic(StaticFiles):
+    """Static files (Leaflet, fonts, brand images) never change between deploys of the same URL in practice: let browsers keep them a day."""
+
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        if r.status_code == 200:
+            r.headers["Cache-Control"] = "public, max-age=86400"
+        return r
+
+
+app.add_middleware(GZipMiddleware, minimum_size=800)
+app.mount("/static", CachedStatic(directory=Path(__file__).parent / "static"), name="static")  # Leaflet (map of the sign-up page), self-hosted
 app.include_router(webhooks.router)
 app.include_router(web.router)
 app.include_router(admin.router)

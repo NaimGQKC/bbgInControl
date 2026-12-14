@@ -1,15 +1,73 @@
 {% extends "base.html" %}
+{% from "_brand.html" import lockup, offer %}
 {% block title %}{{ L.title }}{% endblock %}
+{% block htmlattr %} data-auto-dark{% endblock %}
+{% block head %}
+<meta name="description" content="{{ (L.text_b|replace('{price}', price|string)) if flow_b else L.text }}">
+<meta property="og:title" content="{{ L.title }}">
+<meta property="og:description" content="{{ (L.text_b|replace('{price}', price|string)) if flow_b else L.text }}">
+<meta property="og:type" content="website">
+{% endblock %}
 {% block body %}
-<div class="wrap" style="max-width:560px; padding-top:12vh">
-  <p class="small muted" style="text-align:right">{% for code in ["es", "en", "fr"] %}{% if not loop.first %} · {% endif %}{% if code == lang %}<b>{{ code|upper }}</b>{% else %}<a href="/?lang={{ code }}">{{ code|upper }}</a>{% endif %}{% endfor %}</p>
+<style>
+  .lp { max-width:1040px; margin:0 auto; padding:0 18px 40px; }
+  .lp .top { display:flex; align-items:center; justify-content:space-between; padding:20px 0 6px; }
+  .lp .brand { font-weight:780; font-size:18px; letter-spacing:-.02em; display:flex; align-items:center; gap:9px; color:var(--ink); text-decoration:none; }
+  .lp .mark { width:30px; height:30px; border-radius:9px; background:var(--accent); display:grid; place-items:center; } .lp .mark svg { width:17px; height:17px; fill:none; stroke:var(--accent-ink); stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+  .lp .langs a, .lp .langs b { display:inline-block; padding:12px 8px; font-size:13.5px; } .lp .langs b { color:var(--ink); } .lp .langs a { color:var(--muted); }
+  .lp h1 { font-size:clamp(32px,6vw,52px); line-height:1.06; letter-spacing:-.035em; margin:26px 0 14px; font-weight:800; max-width:16ch; }
+  .lp .lead { font-size:18px; color:var(--muted); max-width:48ch; margin:0 0 22px; }
+  .lp .cta { display:inline-flex; align-items:center; justify-content:center; min-height:54px; padding:0 26px; border-radius:14px; background:var(--accent); color:var(--accent-ink); font-weight:700; font-size:17px; text-decoration:none; }
+  .lp .cta:hover { background:var(--accent-2); }
+  .lp .sub { font-size:14.5px; color:var(--muted); margin:10px 0 0; }
+  .lp .grid2 { display:grid; gap:24px; margin-top:8px; } @media (min-width:900px) { .lp .grid2 { grid-template-columns:1.1fr .9fr; gap:56px; align-items:center; } }
+  .lp .offer { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:16px; box-shadow:var(--shadow); max-width:440px; }
+  .lp .offer .cap { font-size:12px; color:var(--muted); font-weight:650; text-transform:uppercase; letter-spacing:.06em; margin:0 0 10px; }
+  .lp .bubble { background:var(--soft); border-radius:6px 16px 16px 16px; padding:12px 14px; font-size:15.5px; line-height:1.45; } .lp .bubble b { display:block; font-size:13px; color:var(--accent); margin-bottom:4px; }
+  .lp .qr { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; } .lp .qr span { text-align:center; padding:11px 8px; border-radius:12px; font-weight:700; border:1.5px solid var(--line); background:var(--card); color:var(--accent); }
+  .lp .steps { display:grid; gap:14px; margin:34px 0 0; padding:0; list-style:none; } @media (min-width:800px) { .lp .steps { grid-template-columns:repeat(3,1fr); } }
+  .lp .steps li { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; } .lp .steps b { display:block; margin:6px 0 4px; font-size:17px; } .lp .steps span { color:var(--muted); font-size:15px; }
+  .lp .steps i { font-style:normal; width:30px; height:30px; border-radius:50%; background:var(--tint); color:var(--accent); font-weight:750; display:inline-grid; place-items:center; }
+  .lp .who { margin-top:30px; display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  .lp .who a { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; border-radius:12px; border:1.5px solid var(--line); background:var(--card); text-decoration:none; font-weight:650; color:var(--ink); }
+  .lp footer { margin-top:36px; padding-top:16px; border-top:1px solid var(--line); font-size:13.5px; color:var(--muted); line-height:1.8; text-align:center; } .lp footer a { color:var(--muted); }
+</style>
+<main class="lp">
+  <div class="top">{{ lockup("Sparrow AI", "/info") }}
+    <nav class="langs" aria-label="Idioma">{% for code in ["es", "en", "fr"] %}{% if code == lang %}<b>{{ code|upper }}</b>{% else %}<a href="/info?lang={{ code }}" hreflang="{{ code }}">{{ code|upper }}</a>{% endif %}{% endfor %}</nav></div>
+  {% if flow_b and lang == "es" %}
+  <div class="grid2">
+    <div>
+      <h1>Propietarios que quieren vender, en tu zona</h1>
+      <p class="lead">Una IA habla con ellos por WhatsApp. Tú recibes solo a los que quieren una valoración, con sus horarios, y pagas {{ price }} € + IVA únicamente por los que aceptes.</p>
+      <a class="cta" href="/alta">Elegir mi zona</a>
+      <p class="sub">Sin cuotas, sin permanencia y sin tarjeta. Menos de 2 minutos.</p>
+    </div>
+    <div>{{ offer(False) }}</div>
+  </div>
+  <ol class="steps">
+    <li><i>1</i><b>Eliges tu zona</b><span>Un barrio, un pueblo o el área que dibujes en el mapa.</span></li>
+    <li><i>2</i><b>La IA habla con los propietarios</b><span>Contacta, pregunta y acuerda horarios. Siempre dice que es una IA.</span></li>
+    <li><i>3</i><b>Tú decides</b><span>Pulsa «Lo quiero» y recibes su nombre, teléfono y horarios. Si no, no pagas.</span></li>
+  </ol>
+  <div class="who"><span><b>{{ brand }}</b> es un servicio de Zaragoza.</span>{% if wa %}<a href="https://wa.me/{{ wa }}" rel="noopener">Escríbenos por WhatsApp</a>{% endif %}{% if contact_email %}<a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}</div>
+  {% else %}
   <h1>Sparrow AI</h1>
-  <p class="muted">{{ L.text }}</p>
-  <form method="post" action="/start?lang={{ lang }}" id="go"><button class="btn" type="submit">{{ L.cta }}</button></form>
-  <p class="small muted" style="margin-top:32px"><a href="/privacidad?lang={{ lang }}">{{ L.privacy }}</a> · <a href="/terminos?lang={{ lang }}">{{ L.terms }}</a> · <a href="/eliminar-datos?lang={{ lang }}">{{ L.deletion }}</a></p>
-</div>
+  {% if flow_b %}
+  <p class="lead">{{ L.text_b|replace('{price}', price|string) }}</p>
+  <p><a class="cta" href="/alta">{{ L.cta_b }}</a></p>
+  <p class="sub">({{ {"en": "The sign-up page is in Spanish", "fr": "La page d'inscription est en espagnol"}.get(lang, "") }})</p>
+  <p class="sub" style="margin-top:22px">{{ L.alt_b }}</p>
+  <form method="post" action="/start?lang={{ lang }}" id="go"><button class="btn secondary" type="submit">{{ L.alt_cta }}</button></form>
+  {% else %}
+  <p class="lead">{{ L.text }}</p>
+  <form method="post" action="/start?lang={{ lang }}" id="go"><button class="cta" style="border:0;cursor:pointer;font-family:inherit" type="submit">{{ L.cta }}</button></form>
+  {% endif %}
+  {% endif %}
+  <footer>{% if contact_email %}{{ L.who }} <a href="mailto:{{ contact_email }}">{{ contact_email }}</a><br>{% endif %}<a href="/privacidad?lang={{ lang }}">{{ L.privacy }}</a> · <a href="/terminos?lang={{ lang }}">{{ L.terms }}</a> · <a href="/eliminar-datos?lang={{ lang }}">{{ L.deletion }}</a>{% if flow_b and lang == "es" %} · <form method="post" action="/start?lang=es" style="display:inline"><button style="background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font:inherit;padding:10px 0" type="submit">¿Prefieres usar tu propio WhatsApp?</button></form>{% endif %}</footer>
+</main>
 <script>
-// coming from our own website: no second click, straight into the conversation (anyone else sees this page and the button)
-try { if (/^https:\/\/(www\.)?sparrowai\.eu\//.test(document.referrer)) { document.querySelector("#go .btn").textContent = {{ L.preparing|tojson }}; setTimeout(() => document.getElementById("go").submit(), 500); } } catch (e) {}
+// coming from our own website: no second click, straight into the sign-up (anyone else sees this page and the buttons)
+try { if (/^https:\/\/(www\.)?sparrowai\.eu\//.test(document.referrer)) { {% if flow_b %}location.href = "/alta";{% else %}var g = document.getElementById("go"); if (g) g.submit();{% endif %} } } catch (e) {}
 </script>
 {% endblock %}

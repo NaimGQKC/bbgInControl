@@ -1,14 +1,18 @@
 {% extends "base.html" %}
-{% block title %}{% if page == "privacidad" %}Política de privacidad · Privacy policy · Confidentialité{% elif page == "terminos" %}Términos del servicio · Terms of service · Conditions{% else %}Eliminación de datos · Data deletion · Suppression des données{% endif %} · Sparrow AI{% endblock %}
+{% from "_brand.html" import lockup %}
+{% block title %}{% if page == "privacidad" %}{{ {"es": "Política de privacidad", "en": "Privacy policy", "fr": "Politique de confidentialité"}[lang] }}{% elif page == "terminos" %}{{ {"es": "Términos del servicio", "en": "Terms of service", "fr": "Conditions d'utilisation"}[lang] }}{% else %}{{ {"es": "Eliminación de datos", "en": "Data deletion", "fr": "Suppression des données"}[lang] }}{% endif %} · Sparrow AI{% endblock %}
+{% block htmlattr %} data-auto-dark{% endblock %}
+{% block head %}<meta name="description" content="Términos del servicio y política de privacidad de Sparrow AI.">
+<style>section[id="es"], section[id="en"], section[id="fr"] { display:none; } section[id="{{ lang }}"] { display:block; } .wrap { overflow-wrap:anywhere; max-width:720px !important; font-size:16.5px; line-height:1.65 !important; } .wrap h1 { font-size:32px; letter-spacing:-.03em; margin-top:22px; } .wrap h2 { margin-top:30px; font-size:21px; } .wrap h3 { margin-top:18px; } .wrap ul, .wrap ol { padding-left:22px; } .wrap li { margin:6px 0; } .legalbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:6px 0 14px; border-bottom:1px solid var(--line); margin-bottom:8px; } .legalbar nav a { display:inline-block; padding:11px 8px; }</style>{% endblock %}
 {% block body %}
-<div class="wrap" style="max-width:780px; line-height:1.6">
-<p><a href="/">← Sparrow AI</a> &nbsp;·&nbsp; <a href="#es">Español</a> &nbsp;·&nbsp; <a href="#en">English</a> &nbsp;·&nbsp; <a href="#fr">Français</a></p>
+<div class="wrap" role="main" style="max-width:780px; line-height:1.6">
+<div class="legalbar">{{ lockup("Sparrow AI", "/info") }}<nav aria-label="Idioma"><a href="?lang=es" hreflang="es">Español</a> · <a href="?lang=en" hreflang="en">English</a> · <a href="?lang=fr" hreflang="fr">Français</a></nav></div>
 
 {# ============================================================ PRIVACIDAD / PRIVACY #}
 {% if page == "privacidad" %}
 <section id="es">
 <h1>Política de privacidad</h1>
-<p class="muted">Última actualización: noviembre de 2026. Borrador pendiente de revisión legal. <a href="#en">English version below</a>.</p>
+<p class="muted">Última actualización: diciembre de 2026. Borrador pendiente de revisión legal. <a href="?lang=en">English version below</a>.</p>
 <p><b>¿Te ha escrito por WhatsApp el asistente virtual de un agente inmobiliario?</b> Lo que necesitas saber está en la <a href="#propietarios">sección 10</a>.</p>
 
 <h2>1. Quiénes somos</h2>
@@ -101,7 +105,7 @@
 <p>Los mensajes los redacta un asistente virtual, que se identifica como tal al inicio de cada conversación; el agente puede tomar el control del chat en cualquier momento. El asistente solo conversa, responde dudas sencillas y propone horarios: no toma decisiones basadas únicamente en un tratamiento automatizado que produzcan efectos jurídicos sobre ti o te afecten de forma significativa. El servicio no está dirigido a menores de edad.</p>
 
 <h2 id="propietarios">10. Si eres propietario y te ha escrito el asistente de un agente</h2>
-<p>Esta sección, junto con el pie del primer mensaje (identificación como asistente virtual, palabra para darte de baja, origen del contacto y enlace a esta página), te da la información que exige el artículo 14 del RGPD cuando los datos no se obtienen de ti.</p>
+<p>Esta sección, junto con el pie del primer mensaje (identificación como IA, palabra para darte de baja y origen del contacto) y con el enlace a esta página que te enviamos en nuestra primera respuesta (o cuando lo pidas), te da la información que exige el artículo 14 del RGPD cuando los datos no se obtienen de ti.</p>
 <ul>
 <li><b>Quién te ha escrito y quién es responsable:</b> el agente inmobiliario y la agencia que aparecen en el mensaje. El agente es el responsable de tus datos; puedes hablar con él respondiendo en el mismo chat de WhatsApp. Sparrow AI ({{ legal_entity or "Sparrow AI" }}, <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>) es el proveedor técnico que trata tus datos por cuenta del agente, y solo es responsable de lo descrito en la sección 5 (seguridad, lista de bajas y estadísticas agregadas).</li>
 <li><b>Por qué te ha escrito:</b> porque has publicado un anuncio de tu inmueble o has pedido una valoración, y el agente quiere preguntarte por él y ofrecerte sus servicios, por ejemplo una valoración.</li>
@@ -115,13 +119,26 @@
 <li><b>Inteligencia artificial:</b> te escribe un asistente de inteligencia artificial (una IA), que lo dice en el pie del primer mensaje («Soy IA») y nunca dice ser una persona. El agente puede intervenir en cualquier momento. No se toman decisiones automatizadas con efectos jurídicos sobre ti.</li>
 <li>No tienes ninguna obligación de responder.</li>
 </ul>
+
+<h2 id="gestionado">11. Si eres propietario y te ha escrito el asistente de Sparrow (servicio gestionado)</h2>
+<p>Algunos mensajes no vienen de un agente concreto, sino de un asistente virtual (una IA) de Sparrow AI, que se presenta con la marca que aparece en el mensaje y trabaja con agentes locales.</p>
+<ul>
+<li><b>Quién es responsable:</b> Sparrow AI ({{ legal_entity or "Sparrow AI" }}, <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>).</li>
+<li><b>Por qué te escribe:</b> has publicado un anuncio de tu vivienda y te proponemos una valoración gratuita por un agente de tu zona.</li>
+<li><b>De dónde salen tus datos:</b> de tu anuncio público en un portal inmobiliario, que nos facilita un proveedor de datos (CASAFARI). Datos: nombre (si figura), teléfono, datos del anuncio, tus mensajes y los horarios que nos des.</li>
+<li><b>Con quién los compartimos:</b> solo si aceptas la valoración y nos das tus horarios, comunicamos tu nombre, teléfono y horarios a <b>un solo agente</b> de tu zona (el primero que acepta), que te llamará en esos horarios y desde entonces es responsable de esos datos. No los damos a otros agentes ni los publicamos. Proveedores técnicos: sección 6.</li>
+<li><b>Base jurídica:</b> nuestro interés legítimo (art. 6.1.f RGPD) en ofrecer este servicio a quien anuncia públicamente su vivienda, con identificación clara y baja inmediata; y tu aceptación expresa en el chat para comunicar tus datos al agente.</li>
+<li><b>Cuánto tiempo:</b> si no respondes, tus datos se borran en la fecha que marca el proveedor de datos (normalmente dentro de 12 meses). Si te das de baja solo queda un código unidireccional (hash) de tu número para no volver a escribirte.</li>
+<li><b>Tus derechos:</b> responde <b>BAJA</b>, <b>STOP</b> o <b>ARRÊT</b>, o escribe a <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>, y no volverás a recibir mensajes. También puedes pedir acceso, rectificación, supresión, limitación y portabilidad, y reclamar ante la AEPD (<a href="https://www.aepd.es">www.aepd.es</a>).</li>
+<li>Te escribe una IA, que no toma decisiones automatizadas con efectos jurídicos sobre ti. No tienes ninguna obligación de responder.</li>
+</ul>
 </section>
 
 <hr>
 
 <section id="en">
 <h1>Privacy policy</h1>
-<p class="muted">Last updated: November 2026. Draft pending legal review. <a href="#es">Versión en español arriba</a>.</p>
+<p class="muted">Last updated: December 2026. Draft pending legal review. <a href="?lang=es">Versión en español arriba</a>.</p>
 <p><b>Did a real estate agent's virtual assistant message you on WhatsApp?</b> What you need to know is in <a href="#owners">section 10</a>.</p>
 
 <h2>1. Who we are</h2>
@@ -214,7 +231,7 @@
 <p>Messages are written by a virtual assistant that identifies itself as such at the start of every conversation; the agent can take over the chat at any time. The assistant only chats, answers simple questions and offers time slots: it makes no decisions based solely on automated processing that produce legal effects on you or similarly significantly affect you. The service is not directed at minors.</p>
 
 <h2 id="owners">10. If you are a property owner and an agent's assistant messaged you</h2>
-<p>This section, together with the footer of the first message (identification as a virtual assistant, the word to opt out, where your contact came from and a link to this page), gives you the information required by Article 14 GDPR when data is not obtained from you.</p>
+<p>This section, together with the footer of the first message (identification as an AI, the word to opt out and where your contact came from) and with the link to this page that we send in our first reply (or whenever you ask), gives you the information required by Article 14 GDPR when data is not obtained from you.</p>
 <ul>
 <li><b>Who messaged you and who is responsible:</b> the real estate agent and agency named in the message. The agent is the controller of your data; you can talk to them by replying in the same WhatsApp chat. Sparrow AI ({{ legal_entity or "Sparrow AI" }}, <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>) is the technical provider that processes your data on the agent's behalf, and is only responsible for what section 5 describes (security, the opt-out list and aggregated statistics).</li>
 <li><b>Why they messaged you:</b> because you published a listing for your property or asked for a valuation, and the agent wants to ask you about it and offer their services, for example a valuation.</li>
@@ -228,12 +245,25 @@
 <li><b>Artificial intelligence:</b> you are messaged by an artificial intelligence assistant (an AI), which says so in the footer of the first message ("I'm an AI") and never claims to be a person. The agent can step in at any time. No automated decisions with legal effects on you are made.</li>
 <li>You are under no obligation to reply.</li>
 </ul>
+
+<h2 id="managed">11. If you are a property owner and Sparrow's assistant messaged you (managed service)</h2>
+<p>Some messages do not come from one particular agent but from a virtual assistant (an AI) of Sparrow AI, which introduces itself with the brand shown in the message and works with local agents.</p>
+<ul>
+<li><b>Who is responsible:</b> Sparrow AI ({{ legal_entity or "Sparrow AI" }}, <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>).</li>
+<li><b>Why it messaged you:</b> you published a listing for your home and we offer you a free valuation by a local agent.</li>
+<li><b>Where your data comes from:</b> your public listing on a property portal, supplied to us by a data provider (CASAFARI). Data: name (if shown), phone number, listing details, your messages and the times you give us.</li>
+<li><b>Who we share it with:</b> only if you accept the valuation and give us your availability, we pass your name, phone number and availability to <b>one agent</b> in your area (the first to accept), who will call you at those times and is responsible for that data from then on. We do not give it to other agents or publish it. Technical providers: section 6.</li>
+<li><b>Legal basis:</b> our legitimate interest (art. 6(1)(f) GDPR) in offering this service to someone who publicly advertises their home, with clear identification and immediate opt-out; and your express agreement in the chat to pass your data to the agent.</li>
+<li><b>How long:</b> if you do not reply, your data is deleted on the date set by the data provider (normally within 12 months). If you opt out, only a one-way code (hash) of your number remains so we never message you again.</li>
+<li><b>Your rights:</b> reply <b>BAJA</b>, <b>STOP</b> or <b>ARRÊT</b>, or write to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>, and you will not receive more messages. You can also ask for access, rectification, erasure, restriction and portability, and complain to the AEPD (<a href="https://www.aepd.es">www.aepd.es</a>).</li>
+<li>You are being written to by an AI, which makes no automated decisions with legal effects on you. You have no obligation to reply.</li>
+</ul>
 </section>
 
 <hr>
 <section id="fr">
 <h1>Politique de confidentialité</h1>
-<p class="muted">Dernière mise à jour : novembre 2026. Projet en attente de relecture juridique. <a href="#es">Versión en español</a> · <a href="#en">English version</a>.</p>
+<p class="muted">Dernière mise à jour : décembre 2026. Projet en attente de relecture juridique. <a href="?lang=es">Versión en español</a> · <a href="?lang=en">English version</a>.</p>
 <p><b>L'assistant virtuel d'un agent immobilier vous a écrit sur WhatsApp ?</b> Ce que vous devez savoir figure à la <a href="#proprietaires">section 10</a>.</p>
 
 <h2>1. Qui sommes-nous</h2>
@@ -326,7 +356,7 @@
 <p>Les messages sont rédigés par un assistant virtuel qui se présente comme tel au début de chaque conversation ; l'agent peut reprendre la main sur la conversation à tout moment. L'assistant se limite à converser, répondre à des questions simples et proposer des créneaux : il ne prend aucune décision fondée exclusivement sur un traitement automatisé produisant des effets juridiques vous concernant ou vous affectant de manière significative. Le service ne s'adresse pas aux mineurs.</p>
 
 <h2 id="proprietaires">10. Si vous êtes propriétaire et que l'assistant d'un agent vous a écrit</h2>
-<p>Cette section, avec le pied du premier message (identification comme assistant virtuel, mot pour vous désinscrire, origine du contact et lien vers cette page), vous donne les informations exigées par l'article 14 du RGPD lorsque les données ne sont pas collectées auprès de vous.</p>
+<p>Cette section, avec le pied du premier message (identification comme IA, mot pour vous désinscrire et origine du contact) et avec le lien vers cette page que nous envoyons dans notre première réponse (ou sur demande), vous donne les informations exigées par l'article 14 du RGPD lorsque les données ne sont pas collectées auprès de vous.</p>
 <ul>
 <li><b>Qui vous a écrit et qui est responsable :</b> l'agent immobilier et l'agence indiqués dans le message. L'agent est le responsable du traitement de vos données ; vous pouvez lui parler en répondant dans la même conversation WhatsApp. Sparrow AI ({{ legal_entity or "Sparrow AI" }}, <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>) est le prestataire technique qui traite vos données pour le compte de l'agent, et n'est responsable que de ce que décrit la section 5 (sécurité, liste d'opposition et statistiques agrégées).</li>
 <li><b>Pourquoi il vous a écrit :</b> parce que vous avez publié une annonce pour votre bien ou demandé une estimation, et l'agent souhaite vous interroger à ce sujet et vous proposer ses services, par exemple une estimation.</li>
@@ -340,13 +370,34 @@
 <li><b>Intelligence artificielle :</b> c'est un assistant d'intelligence artificielle (une IA) qui vous écrit ; il le dit dans le pied du premier message (« Je suis une IA ») et ne prétend jamais être une personne. L'agent peut intervenir à tout moment. Aucune décision automatisée produisant des effets juridiques à votre égard n'est prise.</li>
 <li>Vous n'êtes pas obligé de répondre.</li>
 </ul>
+
+<h2 id="gere">11. Si vous êtes propriétaire et que l'assistant de Sparrow vous a écrit (service géré)</h2>
+<p>Certains messages ne viennent pas d'un agent en particulier mais d'un assistant virtuel (une IA) de Sparrow AI, qui se présente sous la marque indiquée dans le message et travaille avec des agents locaux.</p>
+<ul>
+<li><b>Qui est responsable :</b> Sparrow AI ({{ legal_entity or "Sparrow AI" }}, <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>).</li>
+<li><b>Pourquoi on vous écrit :</b> vous avez publié une annonce pour votre logement et nous vous proposons une estimation gratuite par un agent de votre zone.</li>
+<li><b>D'où viennent vos données :</b> de votre annonce publique sur un portail immobilier, fournie par un prestataire de données (CASAFARI). Données : nom (s'il figure), téléphone, détails de l'annonce, vos messages et les horaires que vous nous donnez.</li>
+<li><b>Avec qui nous les partageons :</b> uniquement si vous acceptez l'estimation et nous donnez vos disponibilités, nous transmettons votre nom, téléphone et horaires à <b>un seul agent</b> de votre zone (le premier qui accepte), qui vous appellera à ces horaires et devient responsable de ces données. Nous ne les donnons pas à d'autres agents et ne les publions pas. Prestataires techniques : section 6.</li>
+<li><b>Base juridique :</b> notre intérêt légitime (art. 6.1.f RGPD) à proposer ce service à quiconque annonce publiquement son logement, avec identification claire et désinscription immédiate ; et votre accord exprès dans le chat pour transmettre vos données à l'agent.</li>
+<li><b>Durée :</b> sans réponse, vos données sont supprimées à la date fixée par le prestataire de données (normalement sous 12 mois). Si vous vous désinscrivez, il ne reste qu'un code à sens unique (hash) de votre numéro pour ne plus jamais vous écrire.</li>
+<li><b>Vos droits :</b> répondez <b>BAJA</b>, <b>STOP</b> ou <b>ARRÊT</b>, ou écrivez à <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>, et vous ne recevrez plus de messages. Vous pouvez aussi demander l'accès, la rectification, l'effacement, la limitation et la portabilité, et saisir l'AEPD (<a href="https://www.aepd.es">www.aepd.es</a>) ou la CNIL (<a href="https://www.cnil.fr">www.cnil.fr</a>).</li>
+<li>Vous écrit une IA, qui ne prend aucune décision automatisée produisant des effets juridiques à votre égard. Vous n'avez aucune obligation de répondre.</li>
+</ul>
 </section>
 
 {# ============================================================ TÉRMINOS / TERMS #}
 {% elif page == "terminos" %}
 <section id="es">
 <h1>Términos del servicio</h1>
-<p class="muted">Última actualización: noviembre de 2026. Borrador pendiente de revisión legal. <a href="#en">English version below</a>.</p>
+<p class="muted">Última actualización: diciembre de 2026. Borrador pendiente de revisión legal. <a href="?lang=en">English version below</a>.</p>
+<div class="card" style="margin:14px 0"><b>En 5 líneas</b>
+<ul>
+<li><b>Quién somos:</b> {{ legal_entity or "Sparrow AI" }}, en Zaragoza{% if contact_email %} ({{ contact_email }}){% endif %}.</li>
+<li><b>Qué hacemos:</b> un asistente de IA habla por WhatsApp con propietarios que anuncian su vivienda y agenda valoraciones, o te pasa a los que quieren una (servicio gestionado).</li>
+<li><b>Cuánto cuesta:</b> {{ meeting_fee_eur }} € por cita agendada (con tu propio WhatsApp) o {{ lead_price }} € por cada propietario que aceptes (servicio gestionado). Sin cuota fija. IVA aparte.</li>
+<li><b>Tus datos y los de los propietarios:</b> los usamos solo para prestar el servicio. Nunca los vendemos.</li>
+<li><b>Cómo darte de baja:</b> cuando quieras, escribiéndonos. Los propietarios responden BAJA y no se les escribe más.</li>
+</ul></div>
 <p>Estos términos son el contrato entre el operador de Sparrow AI y el agente inmobiliario que usa el servicio, e incluyen el encargo de tratamiento de datos (sección 9). El agente los acepta al completar el alta o al usar el servicio.</p>
 
 <h2>1. Las partes</h2>
@@ -383,7 +434,7 @@
 
 <h2>6. Elementos obligatorios y suspensión</h2>
 <ul>
-<li>Todo primer mensaje a un propietario que no ha contactado antes con el agente lleva elementos que Sparrow añade y que el agente <b>no puede quitar ni modificar</b>: la identificación como asistente virtual del agente, la palabra para darse de baja (BAJA / STOP / ARRÊT), el origen del contacto (un anuncio en un portal inmobiliario) y el enlace a la Política de privacidad. Sparrow puede rechazar textos con enlaces, promesas o contenidos que no cumplan estas reglas o las de Meta.</li>
+<li>Todo primer mensaje a un propietario que no ha contactado antes con el agente lleva elementos que Sparrow añade y que el agente <b>no puede quitar ni modificar</b>: la identificación como asistente virtual del agente, la palabra para darse de baja (BAJA / STOP / ARRÊT), el origen del contacto (un anuncio en un portal inmobiliario). El enlace a la Política de privacidad se envía en la primera respuesta del asistente al propietario. Sparrow puede rechazar textos con enlaces, promesas o contenidos que no cumplan estas reglas o las de Meta.</li>
 <li>Sparrow puede <b>suspender o pausar de inmediato</b>, sin previo aviso y sin responsabilidad, la prospección, cualquier flujo de mensajes o el servicio si detecta una bajada de calidad del número o avisos de Meta, quejas o denuncias, tasas altas de baja o de bloqueo, restricciones del proveedor de datos o de un portal, un requerimiento de una autoridad, o un riesgo legal. Sparrow avisará al agente lo antes posible y le explicará el motivo cuando pueda.</li>
 </ul>
 
@@ -458,11 +509,30 @@
 <li><b>Comunicaciones:</b> por email, a la dirección con la que el agente se dio de alta y a <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</li>
 <li><b>Idioma:</b> si hay diferencias entre versiones, prevalece la versión en español.</li>
 </ul>
+
+<h2 id="gestionado">17. Servicio gestionado: introducciones a propietarios</h2>
+<p>Si el agente se da de alta en el servicio gestionado (página /alta) en lugar de conectar su propio WhatsApp, se aplican estas reglas. En ese caso no se aplican las secciones 2 (número y calendario del agente), 5 y 6 sobre su número y su prospección.</p>
+<ul>
+<li><b>Qué es.</b> Sparrow, bajo su propia marca, contacta con propietarios que anuncian su vivienda mediante un asistente virtual de IA desde un número de WhatsApp de Sparrow. Si el propietario quiere una valoración y da sus horarios, Sparrow ofrece la introducción a los agentes que eligieron esa zona.</li>
+<li><b>Zonas.</b> El agente elige sus zonas por nombre o dibujándolas en un mapa. Sparrow las traduce al área de búsqueda de su proveedor de datos y filtra por las coordenadas aproximadas del anuncio. No garantiza cobertura ni volumen en ninguna zona.</li>
+<li><b>Oferta y aceptación.</b> Sparrow envía la oferta por WhatsApp con su precio. El primer agente que la acepta con el botón «Lo quiero» (o con esas palabras) recibe el nombre, teléfono y horarios del propietario; los demás no reciben ningún dato. No se cobra por ofertas rechazadas o no aceptadas. Las aprobaciones de alta las decide Sparrow.</li>
+<li><b>Precio.</b> {{ lead_price }} € por introducción aceptada durante el piloto, en todas las zonas, sin IVA. Si más adelante Sparrow aplica tarifas por zona, las mostrará en cada oferta antes de aceptar y el precio mostrado es el que se cobra. Se factura al aceptar.</li>
+<li><b>Datos recibidos.</b> Desde que el agente acepta, es responsable del tratamiento de los datos de ese propietario. Debe usarlos solo para contactarle sobre la valoración de esa vivienda, llamar en los horarios indicados, atender de inmediato cualquier oposición o baja (y comunicársela a Sparrow), y no cederlos ni revenderlos.</li>
+<li><b>Sin garantías.</b> La introducción es un contacto cualificado por una IA, no una cita confirmada ni una promesa de que el propietario contrate al agente. Los datos de contacto proceden de anuncios públicos y se entregan tal cual (sección 10).</li>
+</ul>
 </section>
 <hr>
 <section id="en">
 <h1>Terms of service</h1>
-<p class="muted">Last updated: November 2026. Draft pending legal review. <a href="#es">Versión en español arriba</a>.</p>
+<p class="muted">Last updated: December 2026. Draft pending legal review. <a href="?lang=es">Versión en español arriba</a>.</p>
+<div class="card" style="margin:14px 0"><b>In 5 lines</b>
+<ul>
+<li><b>Who we are:</b> {{ legal_entity or "Sparrow AI" }}, in Zaragoza{% if contact_email %} ({{ contact_email }}){% endif %}.</li>
+<li><b>What we do:</b> an AI assistant talks on WhatsApp with owners who advertise their home and books valuations, or passes you the owners who want one (managed service).</li>
+<li><b>What it costs:</b> €{{ meeting_fee_eur }} per booked meeting (your own WhatsApp) or €{{ lead_price }} per owner you accept (managed service). No fixed fee. VAT extra.</li>
+<li><b>Your data and owners' data:</b> used only to provide the service. Never sold.</li>
+<li><b>How to leave:</b> any time, by writing to us. Owners reply BAJA and are not messaged again.</li>
+</ul></div>
 <p>These terms are the contract between the operator of Sparrow AI and the real estate agent who uses the service, and they include the data processing agreement (section 9). The agent accepts them by completing sign-up or using the service.</p>
 
 <h2>1. The parties</h2>
@@ -499,7 +569,7 @@
 
 <h2>6. Mandatory elements and suspension</h2>
 <ul>
-<li>Every first message to an owner who has not contacted the agent before carries elements that Sparrow adds and that the agent <b>cannot remove or change</b>: identification as the agent's virtual assistant, the opt-out word (BAJA / STOP / ARRÊT), where the contact came from (a listing on a property portal) and the link to the Privacy policy. Sparrow may reject texts with links, promises or content that break these rules or Meta's.</li>
+<li>Every first message to an owner who has not contacted the agent before carries elements that Sparrow adds and that the agent <b>cannot remove or change</b>: identification as the agent's virtual assistant, the opt-out word (BAJA / STOP / ARRÊT), where the contact came from (a listing on a property portal). The link to the Privacy policy is sent in the assistant's first reply to the owner. Sparrow may reject texts with links, promises or content that break these rules or Meta's.</li>
 <li>Sparrow may <b>suspend or pause immediately</b>, without notice and without liability, prospecting, any message flow or the service if it detects a drop in the number's quality or warnings from Meta, complaints or reports, high opt-out or block rates, restrictions from the data provider or a portal, a request from an authority, or a legal risk. Sparrow will tell the agent as soon as possible and explain why when it can.</li>
 </ul>
 
@@ -574,12 +644,31 @@
 <li><b>Notices:</b> by email, to the address the agent signed up with and to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</li>
 <li><b>Language:</b> if versions differ, the Spanish version prevails.</li>
 </ul>
+
+<h2 id="managed">17. Managed service: introductions to owners</h2>
+<p>If the agent signs up for the managed service (the /alta page) instead of connecting their own WhatsApp, these rules apply. Sections 2 (the agent's own number and calendar), 5 and 6 about their own number and prospecting then do not apply.</p>
+<ul>
+<li><b>What it is.</b> Sparrow, under its own brand, contacts owners who advertise their home through an AI virtual assistant from a Sparrow WhatsApp number. If the owner wants a valuation and gives their availability, Sparrow offers the introduction to the agents who chose that zone.</li>
+<li><b>Zones.</b> The agent chooses their zones by name or by drawing them on a map. Sparrow translates them into its data provider's search area and filters by the listing's approximate coordinates. It does not guarantee coverage or volume in any zone.</li>
+<li><b>Offer and acceptance.</b> Sparrow sends the offer by WhatsApp with its price. The first agent to accept with the «Lo quiero» button (or those words) receives the owner's name, phone and availability; the others receive no data. Declined or unaccepted offers are not charged. Sparrow decides on sign-up approvals.</li>
+<li><b>Price.</b> €{{ lead_price }} per accepted introduction during the pilot, in all zones, excluding VAT. If Sparrow later applies zone rates, it will show them in each offer before acceptance, and the price shown is the price charged. Billed on acceptance.</li>
+<li><b>Data received.</b> From acceptance, the agent is the controller of that owner's data. They must use it only to contact the owner about the valuation of that home, call at the stated times, act immediately on any objection or opt-out (and tell Sparrow), and not pass it on or resell it.</li>
+<li><b>No guarantees.</b> The introduction is a contact qualified by an AI, not a confirmed appointment or a promise that the owner will hire the agent. Contact details come from public listings and are delivered as they are (section 10).</li>
+</ul>
 </section>
 
 <hr>
 <section id="fr">
 <h1>Conditions d'utilisation</h1>
-<p class="muted">Dernière mise à jour : novembre 2026. Projet en attente de relecture juridique. <a href="#es">Versión en español</a> · <a href="#en">English version</a>.</p>
+<p class="muted">Dernière mise à jour : décembre 2026. Projet en attente de relecture juridique. <a href="?lang=es">Versión en español</a> · <a href="?lang=en">English version</a>.</p>
+<div class="card" style="margin:14px 0"><b>En 5 lignes</b>
+<ul>
+<li><b>Qui sommes-nous :</b> {{ legal_entity or "Sparrow AI" }}, à Saragosse{% if contact_email %} ({{ contact_email }}){% endif %}.</li>
+<li><b>Ce que nous faisons :</b> un assistant IA discute sur WhatsApp avec des propriétaires qui annoncent leur bien et planifie des estimations, ou vous transmet ceux qui en veulent une (service géré).</li>
+<li><b>Combien ça coûte :</b> {{ meeting_fee_eur }} € par rendez-vous planifié (votre propre WhatsApp) ou {{ lead_price }} € par propriétaire accepté (service géré). Sans frais fixes. TVA en sus.</li>
+<li><b>Vos données et celles des propriétaires :</b> utilisées uniquement pour fournir le service. Jamais vendues.</li>
+<li><b>Comment partir :</b> à tout moment, en nous écrivant. Les propriétaires répondent BAJA et ne sont plus contactés.</li>
+</ul></div>
 <p>Ces conditions constituent le contrat entre l'exploitant de Sparrow AI et l'agent immobilier qui utilise le service, et comprennent l'accord de sous-traitance des données (section 9). L'agent les accepte en terminant son inscription ou en utilisant le service.</p>
 
 <h2>1. Les parties</h2>
@@ -616,7 +705,7 @@
 
 <h2>6. Éléments obligatoires et suspension</h2>
 <ul>
-<li>Tout premier message à un propriétaire qui n'a pas contacté l'agent auparavant comporte des éléments que Sparrow ajoute et que l'agent <b>ne peut ni supprimer ni modifier</b> : l'identification comme assistant virtuel de l'agent, le mot de désinscription (BAJA / STOP / ARRÊT), l'origine du contact (une annonce sur un portail immobilier) et le lien vers la Politique de confidentialité. Sparrow peut refuser les textes contenant des liens, des promesses ou des contenus contraires à ces règles ou à celles de Meta.</li>
+<li>Tout premier message à un propriétaire qui n'a pas contacté l'agent auparavant comporte des éléments que Sparrow ajoute et que l'agent <b>ne peut ni supprimer ni modifier</b> : l'identification comme assistant virtuel de l'agent, le mot de désinscription (BAJA / STOP / ARRÊT), l'origine du contact (une annonce sur un portail immobilier). Le lien vers la Politique de confidentialité est envoyé dans la première réponse de l'assistant au propriétaire. Sparrow peut refuser les textes contenant des liens, des promesses ou des contenus contraires à ces règles ou à celles de Meta.</li>
 <li>Sparrow peut <b>suspendre ou mettre en pause immédiatement</b>, sans préavis et sans engager sa responsabilité, la prospection, tout flux de messages ou le service s'il constate une baisse de qualité du numéro ou des avertissements de Meta, des plaintes ou signalements, des taux élevés de désinscription ou de blocage, des restrictions du fournisseur de données ou d'un portail, une demande d'une autorité, ou un risque juridique. Sparrow en informera l'agent dès que possible et lui en expliquera le motif lorsqu'il le pourra.</li>
 </ul>
 
@@ -691,13 +780,24 @@
 <li><b>Notifications :</b> par e-mail, à l'adresse utilisée par l'agent pour s'inscrire et à <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</li>
 <li><b>Langue :</b> en cas de divergence entre les versions, la version espagnole prévaut.</li>
 </ul>
+
+<h2 id="gere">17. Service géré : introductions auprès de propriétaires</h2>
+<p>Si l'agent s'inscrit au service géré (page /alta) au lieu de connecter son propre WhatsApp, ces règles s'appliquent. Les sections 2 (numéro et agenda de l'agent), 5 et 6 relatives à son numéro et à sa prospection ne s'appliquent alors pas.</p>
+<ul>
+<li><b>Ce que c'est.</b> Sparrow, sous sa propre marque, contacte des propriétaires qui annoncent leur bien via un assistant virtuel IA depuis un numéro WhatsApp de Sparrow. Si le propriétaire veut une estimation et donne ses disponibilités, Sparrow propose l'introduction aux agents ayant choisi cette zone.</li>
+<li><b>Zones.</b> L'agent choisit ses zones par nom ou en les dessinant sur une carte. Sparrow les traduit en zone de recherche de son prestataire de données et filtre selon les coordonnées approximatives de l'annonce. Aucune couverture ni volume n'est garanti.</li>
+<li><b>Offre et acceptation.</b> Sparrow envoie l'offre par WhatsApp avec son prix. Le premier agent qui l'accepte avec le bouton « Lo quiero » (ou ces mots) reçoit le nom, le téléphone et les disponibilités du propriétaire ; les autres ne reçoivent aucune donnée. Les offres refusées ou non acceptées ne sont pas facturées. Sparrow décide des validations d'inscription.</li>
+<li><b>Prix.</b> {{ lead_price }} € par introduction acceptée pendant le pilote, dans toutes les zones, hors TVA. Si Sparrow applique plus tard des tarifs par zone, il les affichera dans chaque offre avant l'acceptation, et le prix affiché est le prix facturé. Facturé à l'acceptation.</li>
+<li><b>Données reçues.</b> Dès l'acceptation, l'agent est responsable du traitement des données de ce propriétaire. Il ne doit les utiliser que pour le contacter au sujet de l'estimation de ce bien, appeler aux horaires indiqués, traiter immédiatement toute opposition ou désinscription (et la signaler à Sparrow), et ne pas les céder ni les revendre.</li>
+<li><b>Aucune garantie.</b> L'introduction est un contact qualifié par une IA, pas un rendez-vous confirmé ni la promesse que le propriétaire choisira l'agent. Les coordonnées proviennent d'annonces publiques et sont livrées en l'état (section 10).</li>
+</ul>
 </section>
 
 {# ============================================================ ELIMINACIÓN / DELETION #}
 {% else %}
 <section id="es">
 <h1>Eliminación de datos</h1>
-<p class="muted"><a href="#en">English version below</a>.</p>
+<p class="muted"><a href="?lang=en">English version below</a>.</p>
 <h2>Si eres agente (cliente de Sparrow)</h2>
 <ol>
 <li>Escribe a <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> con el asunto "Eliminar datos" y tu teléfono o email de registro.</li>
@@ -714,7 +814,7 @@
 <hr>
 <section id="en">
 <h1>Data deletion</h1>
-<p class="muted"><a href="#es">Versión en español arriba</a>.</p>
+<p class="muted"><a href="?lang=es">Versión en español arriba</a>.</p>
 <h2>If you are an agent (a Sparrow customer)</h2>
 <ol>
 <li>Write to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> with the subject "Delete data" and your phone number or sign-up email.</li>
@@ -731,7 +831,7 @@
 <hr>
 <section id="fr">
 <h1>Suppression des données</h1>
-<p class="muted"><a href="#es">Versión en español</a> · <a href="#en">English version</a>.</p>
+<p class="muted"><a href="?lang=es">Versión en español</a> · <a href="?lang=en">English version</a>.</p>
 <h2>Si vous êtes agent (client de Sparrow)</h2>
 <ol>
 <li>Écrivez à <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> avec l'objet « Supprimer les données » et votre téléphone ou l'e-mail d'inscription.</li>

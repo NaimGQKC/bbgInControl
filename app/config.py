@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     admin_password: str = "change-me"
     session_secret: str = "change-me-too"
     contact_email: str = ""  # shown on the privacy / data deletion pages
+    public_whatsapp: str = ""  # Sparrow's public WhatsApp number (digits with country code, e.g. 34600123456): contact links and the downloadable contact card
     # Shown on the legal pages (a Spanish provider must publish them). Override with LEGAL_ENTITY / LEGAL_NIF / LEGAL_ADDRESS.
     legal_entity: str = "Alejandro Naim Monge Rouchdi (autónomo)"
     legal_nif: str = "73160865G"
@@ -49,7 +50,7 @@ class Settings(BaseSettings):
     managed_phone_number_id: str = ""
     managed_wa_token: str = ""
     managed_waba_id: str = ""
-    managed_brand_name: str = "Inmobiliaria Directa"  # the name owners see: an AI-native agency that works with local agents (set the real one in Railway)
+    managed_brand_name: str = "Sparrow AI"  # the name owners see: an AI-native agency that works with local agents (set the real one in Railway)
     managed_lead_price_eur: int = 30  # what an agent pays for a lead they accept (per-agent override: settings["lead_price"])
     managed_promo_leads: int = 5  # a new agent's first leads cost the pilot price...
     managed_promo_price_eur: int = 30  # ...then the zone's own rate (settings["zone_prices"] of the pool), else managed_lead_price_eur

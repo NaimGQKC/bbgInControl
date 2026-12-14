@@ -566,7 +566,9 @@ def test_language_is_picked_from_query_cookie_then_browser(clock):
     with TestClient(app) as c:
         assert 'lang="es"' in c.get("/info").text
     with TestClient(app) as c:
-        assert "Set up my assistant" in c.get("/info", headers={"accept-language": "en-GB,en;q=0.9"}).text  # the browser's language
+        assert "Configurar mi asistente" in c.get("/info", headers={"accept-language": "en-GB,en;q=0.9"}).text  # Spain first: an English browser still gets Spanish
+    with TestClient(app) as c:
+        assert "Configurer mon assistant" in c.get("/info", headers={"accept-language": "fr-FR,fr;q=0.9"}).text
     with TestClient(app) as c:
         assert 'lang="fr"' in c.get("/info?lang=fr").text and "Configurer mon assistant" in c.get("/info").text  # explicit choice is remembered
         assert "lang=fr" in c.get("/info?lang=fr").headers.get("set-cookie", "")
@@ -612,7 +614,7 @@ def test_help_chat_answers_in_the_agents_language(clock, monkeypatch):
         assert c.post(f"/api/o/{token}/help_chat", json={"text": "hi", "lang": "fr"}).json()["ok"] and seen["lang"] == "fr"
         c.post(f"/api/o/{token}/help_chat", json={"text": "hi", "lang": "xx"})
         assert seen["lang"] == "es"  # unknown languages fall back to Spanish
-    assert "français" in helpchat.SYSTEM.format(name="L", fee=1, per=1, context="", current="", idioma=helpchat.LANG_NAMES["fr"])
+    assert "français" in helpchat.SYSTEM.format(name="L", fee=1, per=1, contact="x@y.z", context="", current="", idioma=helpchat.LANG_NAMES["fr"])
 
 
 def test_agency_hint_only_from_work_domains():

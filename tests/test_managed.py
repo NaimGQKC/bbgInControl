@@ -318,15 +318,17 @@ def test_a_bad_rating_on_the_shared_number_pauses_the_agency_search(clock):
 def test_the_sign_up_page_creates_an_agent_and_turns_zone_names_into_places():
     with TestClient(app) as c:
         page = c.get("/alta")
-        assert page.status_code == 200 and "Picarral" in page.text and "Casa Directa" in page.text and "const PRICE = 30, PROMO_N = 5, PROMO_PRICE = 30;" in page.text and "/static/vendor/leaflet/leaflet.js" in page.text
+        assert page.status_code == 200 and "Picarral" in page.text and "Casa Directa" in page.text and "const PRICE = 30, CONTACT = " in page.text and "/static/vendor/leaflet/leaflet.js" in page.text
         ok = c.post("/api/alta", json={"name": "Diego Ruiz", "agency": "MundoCasa", "phone": "611 000 222", "zones": ["Picarral", "Actur", "Zona Inventada"], "accept": True})
         assert ok.json()["ok"] and ok.json()["zones"] == ["Picarral", "Actur"] and ok.json()["missing"] == ["Zona Inventada"] and ok.json()["pending"] is True
         assert c.post("/api/alta", json=["x"]).status_code == 400 and c.post("/api/alta", json={"zones": "Actur"}).status_code == 400  # not an object / not a list
-        assert not c.post("/api/alta", json={"name": "Z", "phone": "611000444", "zones": ["Zaragoza"], "accept": True}).json()["ok"]  # the whole province/city is not a barrio
+        z = c.post("/api/alta", json={"name": "Z", "phone": "611000444", "zones": ["Zaragoza"], "accept": True}).json()
+        assert z["ok"] and z["zones"] == [] and z["missing"] == ["Zaragoza"]  # the whole province/city is not a barrio: saved on the waiting list, searched later
         assert c.post("/api/alta", json={"name": "Whole", "phone": "611000555", "zones": ["Toda Zaragoza capital"], "accept": True}).json()["zones"] == ["Toda Zaragoza capital"]
-        assert not c.post("/api/alta", json={"name": "Dup", "phone": "611 000 222", "zones": ["Actur"], "accept": True}).json()["ok"]  # same mobile again
+        again = c.post("/api/alta", json={"name": "Dup", "phone": "611 000 222", "zones": ["Actur"], "accept": True}).json()
+        assert again["ok"] and again["already"] is True  # same mobile again: a retry is a success for them, the first sign-up is never edited
         assert not c.post("/api/alta", json={"name": "X", "phone": "611000333", "zones": ["Picarral"], "accept": False}).json()["ok"]  # terms
-        assert not c.post("/api/alta", json={"name": "X", "phone": "611000333", "zones": ["Zona Inventada"], "accept": True}).json()["ok"]  # no zone found
+        assert not c.post("/api/alta", json={"name": "X", "phone": "611000333", "zones": [], "accept": True}).json()["ok"]  # no zone at all
         assert c.post("/api/alta", json={"website": "spam"}).json() == {"ok": True}  # honeypot: nothing created
     with db.session_scope() as s:
         accs = [a for a in s.execute(select(Account)).scalars() if engine.is_buyer(a)]

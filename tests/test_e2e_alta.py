@@ -10,12 +10,34 @@ from tests.test_e2e_onboarding import ROOT, _node_env, _start_server
 
 SCRIPT = ROOT / "tests" / "e2e" / "alta.e2e.js"
 EXPECTED = [
-    "alta: first screen explains the offer and has no sideways scroll", "alta: a too-short mobile is refused on the spot",
-    "alta: step 2 shows a map, a search box and no way forward yet", "alta: drawing shows an instruction and a finish button",
-    "alta: the drawn zone appears as a card named after the neighbourhood the map gave", "alta: the next button works once a zone exists",
-    "alta: whole-zone chips can be added too", "alta: the review shows the price promise (first leads, then the zone rate)", "alta: terms must be accepted",
-    "alta: done screen greets, names the zone, explains what happens and says what was not found", "alta: the offer to use their own number is on the page",
-    "alta: no sideways scroll on the done screen", "alta: no JavaScript errors",
+    "alta: the first screen sells the offer, shows the WhatsApp offer preview, the price and a way to contact a person",
+    "alta: the offer preview is the real message (zone, price in the text, buttons), and the price is on the first screen",
+    "alta: the first screen has the main action above the fold and no sideways scroll",
+    "alta: the page has real landmarks (main, header, footer) and a skip link",
+    "alta: zones start as a short grouped list with a filter, and the map is not 1400 px down",
+    "alta: the next button says what is missing",
+    'alta: filtering "picar" leaves Picarral', 'alta: the filter understands "la almozara" and "casco antiguo"',
+    "alta: a zone we cannot serve yet is flagged as such but never blocks the agent",
+    "alta: chips have pressed state and the tray counts the zones",
+    "alta: the search is off until the map has loaded, then works",
+    "alta: drawing shows an instruction and a finish button, and the next button waits", "alta: Escape leaves drawing mode cleanly",
+    "alta: the drawn zone is named after the neighbourhood and confirmed as covered",
+    "alta: zone names use the theme colour and the remove button is at least 44 px",
+    "alta: reloading in the middle keeps the chosen zones",
+    "alta: step 2 is one short form with the price promise and no card",
+    "alta: the browser Back button goes to the previous step, not out of the page",
+    "alta: typing the mobile with +34 and dashes gives 611 000 222, not a wrong number", "alta: a landline is refused with the reason, next to the field",
+    "alta: a too-short mobile is explained next to the field, focused and announced",
+    "alta: the mobile is formatted as it is typed",
+    "alta: terms must be accepted, and the message is next to the box",
+    "alta: when our server fails the agent sees why, in view, and keeps what they typed",
+    "alta: the done screen greets, lists the zones, says who writes and what happens",
+    "alta: the done screen no longer pushes the heavier option",
+    "alta: no sideways scroll on the done screen",
+    "alta: dark mode has a dark page and readable links",
+    "alta: on desktop the zone step shows the list and a big map side by side",
+    "alta: no sideways scroll on a 320 px phone in any step",
+    "alta: no JavaScript errors",
 ]
 
 
@@ -26,7 +48,7 @@ def alta_results(tmp_path_factory):
         pytest.skip("node + Playwright not available (or SKIP_E2E set)")
     node, nenv = ne
     tmp = tmp_path_factory.mktemp("alta")
-    proc, port, env = _start_server(tmp, "alta", MANAGED_BRAND_NAME="Casa Directa")
+    proc, port, env = _start_server(tmp, "alta", MANAGED_BRAND_NAME="Sparrow AI", CONTACT_EMAIL="hola@sparrowai.eu", PUBLIC_WHATSAPP="34600000000")
     try:
         run = subprocess.run([node, str(SCRIPT), json.dumps({"base": f"http://127.0.0.1:{port}", "shot": str(tmp / "alta.png")})], env=nenv, capture_output=True, text=True, timeout=120)
         out = {}
@@ -55,5 +77,5 @@ def test_the_agent_really_exists_afterwards(alta_results):
             "with db.session_scope() as s:\n    a = [x for x in s.execute(select(Account)).scalars() if (x.settings or {}).get('buyer')]\n"
             "    print(len(a), a[0].agent_name, a[0].agency, sorted(z['name'] for z in a[0].settings['zones']), [(x['name'], len(x['polygon']), x['place_id']) for x in a[0].settings['areas']], [z.get('geo') for z in a[0].settings['zones']])\n")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True).stdout.strip()
-    assert out.startswith("1 Diego Ruiz MundoCasa") and "Picarral" in out and "Utebo" not in out, out  # Utebo is not in the fake CASAFARI: reported, not saved
+    assert out.startswith("1 Diego Ruiz MundoCasa") and "Picarral" in out and "Actur" in out and "Utebo" not in out, out
     assert "('Zona oficina', 4, 544490)" in out and "True" in out, out  # the drawn polygon is kept, and its place is searched only for that polygon
