@@ -12,7 +12,7 @@
 {% if page == "privacidad" %}
 <section id="es">
 <h1>Política de privacidad</h1>
-<p class="muted">Última actualización: diciembre de 2026. Borrador pendiente de revisión legal. <a href="?lang=en">English version below</a>.</p>
+<p class="muted">Última actualización: diciembre de 2026. <a href="?lang=en">English version below</a>.</p>
 <p><b>¿Te ha escrito por WhatsApp el asistente virtual de un agente inmobiliario?</b> Lo que necesitas saber está en la <a href="#propietarios">sección 10</a>.</p>
 
 <h2>1. Quiénes somos</h2>
@@ -138,7 +138,7 @@
 
 <section id="en">
 <h1>Privacy policy</h1>
-<p class="muted">Last updated: December 2026. Draft pending legal review. <a href="?lang=es">Versión en español arriba</a>.</p>
+<p class="muted">Last updated: December 2026. <a href="?lang=es">Versión en español arriba</a>.</p>
 <p><b>Did a real estate agent's virtual assistant message you on WhatsApp?</b> What you need to know is in <a href="#owners">section 10</a>.</p>
 
 <h2>1. Who we are</h2>
@@ -263,7 +263,7 @@
 <hr>
 <section id="fr">
 <h1>Politique de confidentialité</h1>
-<p class="muted">Dernière mise à jour : décembre 2026. Projet en attente de relecture juridique. <a href="?lang=es">Versión en español</a> · <a href="?lang=en">English version</a>.</p>
+<p class="muted">Dernière mise à jour : décembre 2026. <a href="?lang=es">Versión en español</a> · <a href="?lang=en">English version</a>.</p>
 <p><b>L'assistant virtuel d'un agent immobilier vous a écrit sur WhatsApp ?</b> Ce que vous devez savoir figure à la <a href="#proprietaires">section 10</a>.</p>
 
 <h2>1. Qui sommes-nous</h2>
@@ -389,10 +389,10 @@
 {% elif page == "terminos" %}
 <section id="es">
 <h1>Términos del servicio</h1>
-<p class="muted">Última actualización: diciembre de 2026. Borrador pendiente de revisión legal. <a href="?lang=en">English version below</a>.</p>
+<p class="muted">Última actualización: diciembre de 2026. <a href="?lang=en">English version below</a>.</p>
 <div class="card" style="margin:14px 0"><b>En 5 líneas</b>
 <ul>
-<li><b>Quién somos:</b> {{ legal_entity or "Sparrow AI" }}, en Zaragoza{% if contact_email %} ({{ contact_email }}){% endif %}.</li>
+<li><b>Quién somos:</b> Sparrow AI, en Zaragoza{% if contact_email %} ({{ contact_email }}){% endif %}.</li>
 <li><b>Qué hacemos:</b> un asistente de IA habla por WhatsApp con propietarios que anuncian su vivienda y agenda valoraciones, o te pasa a los que quieren una (servicio gestionado).</li>
 <li><b>Cuánto cuesta:</b> {{ meeting_fee_eur }} € por cita agendada (con tu propio WhatsApp) o {{ lead_price }} € por cada propietario que aceptes (servicio gestionado). Sin cuota fija. IVA aparte.</li>
 <li><b>Tus datos y los de los propietarios:</b> los usamos solo para prestar el servicio. Nunca los vendemos.</li>
@@ -524,10 +524,10 @@
 <hr>
 <section id="en">
 <h1>Terms of service</h1>
-<p class="muted">Last updated: December 2026. Draft pending legal review. <a href="?lang=es">Versión en español arriba</a>.</p>
+<p class="muted">Last updated: December 2026. <a href="?lang=es">Versión en español arriba</a>.</p>
 <div class="card" style="margin:14px 0"><b>In 5 lines</b>
 <ul>
-<li><b>Who we are:</b> {{ legal_entity or "Sparrow AI" }}, in Zaragoza{% if contact_email %} ({{ contact_email }}){% endif %}.</li>
+<li><b>Who we are:</b> Sparrow AI, in Zaragoza{% if contact_email %} ({{ contact_email }}){% endif %}.</li>
 <li><b>What we do:</b> an AI assistant talks on WhatsApp with owners who advertise their home and books valuations, or passes you the owners who want one (managed service).</li>
 <li><b>What it costs:</b> €{{ meeting_fee_eur }} per booked meeting (your own WhatsApp) or €{{ lead_price }} per owner you accept (managed service). No fixed fee. VAT extra.</li>
 <li><b>Your data and owners' data:</b> used only to provide the service. Never sold.</li>
@@ -660,10 +660,10 @@
 <hr>
 <section id="fr">
 <h1>Conditions d'utilisation</h1>
-<p class="muted">Dernière mise à jour : décembre 2026. Projet en attente de relecture juridique. <a href="?lang=es">Versión en español</a> · <a href="?lang=en">English version</a>.</p>
+<p class="muted">Dernière mise à jour : décembre 2026. <a href="?lang=es">Versión en español</a> · <a href="?lang=en">English version</a>.</p>
 <div class="card" style="margin:14px 0"><b>En 5 lignes</b>
 <ul>
-<li><b>Qui sommes-nous :</b> {{ legal_entity or "Sparrow AI" }}, à Saragosse{% if contact_email %} ({{ contact_email }}){% endif %}.</li>
+<li><b>Qui sommes-nous :</b> Sparrow AI, à Saragosse{% if contact_email %} ({{ contact_email }}){% endif %}.</li>
 <li><b>Ce que nous faisons :</b> un assistant IA discute sur WhatsApp avec des propriétaires qui annoncent leur bien et planifie des estimations, ou vous transmet ceux qui en veulent une (service géré).</li>
 <li><b>Combien ça coûte :</b> {{ meeting_fee_eur }} € par rendez-vous planifié (votre propre WhatsApp) ou {{ lead_price }} € par propriétaire accepté (service géré). Sans frais fixes. TVA en sus.</li>
 <li><b>Vos données et celles des propriétaires :</b> utilisées uniquement pour fournir le service. Jamais vendues.</li>

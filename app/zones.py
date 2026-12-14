@@ -2,6 +2,7 @@
 into a CASAFARI place (and remembered) when the agent signs up, so nothing is looked up while they are typing."""
 from __future__ import annotations
 
+import re
 import unicodedata
 
 from sqlalchemy import select
@@ -28,12 +29,21 @@ def catalog() -> dict:
     return {"ciudad": [WHOLE_CITY], "barrios": sorted(set(BARRIOS), key=_norm), "pueblos": sorted(set(PUEBLOS), key=_norm)}
 
 
-WHOLE_CITY = "Toda Zaragoza capital"
+WHOLE_CITY = "Toda Zaragoza"
+_WHOLE_OLD = "Toda Zaragoza capital"  # what accounts saved before the label was shortened
+
+
+def pretty(name: str) -> str:
+    """How a CASAFARI place name reads to people: "Zaragoza capital" -> "Zaragoza", "Área de Utebo" -> "Utebo"."""
+    n = " ".join(str(name or "").split())
+    n = re.sub(r"\s+capital$", "", n, flags=re.I)
+    n = re.sub(r"^(área|area)\s+de\s+", "", n, flags=re.I)
+    return n or str(name or "")
 
 
 def resolve(s, name: str, city: str = "Zaragoza") -> dict | None:
     """The CASAFARI place for a zone name ({"id", "name"}) or None. Only an exact name inside the city's province counts (never a namesake, never the
-    whole city or province unless the agent picked "Toda Zaragoza capital"). Catalog answers are remembered, because the Free plan allows only a few
+    whole city or province unless the agent picked "Toda Zaragoza"). Catalog answers are remembered, because the Free plan allows only a few
     distinct places a day; a free-text zone is not remembered when it is not found."""
     from . import casafari
     from .web import _place
@@ -42,7 +52,7 @@ def resolve(s, name: str, city: str = "Zaragoza") -> dict | None:
     key = _norm(name)
     if not key:
         return None
-    whole = key == _norm(WHOLE_CITY)
+    whole = key in {_norm(WHOLE_CITY), _norm(_WHOLE_OLD)}
     query = f"{city} capital" if whole else f"{name}, {city}"
     for e in s.execute(select(Event).where(Event.name == "place_resolved").order_by(Event.id.desc()).limit(2000)).scalars():
         if (e.data or {}).get("key") == key:
@@ -57,7 +67,7 @@ def resolve(s, name: str, city: str = "Zaragoza") -> dict | None:
     want = _norm(f"{city} capital") if whole else key
     exact = [p for p in inside if (_norm(p["name"]) == want or (not whole and _norm(p["name"]).endswith(key))) and (whole or _norm(p["name"]) not in city_level)]
     pick = exact[0] if exact else None
-    if pick or key in {_norm(n) for n in BARRIOS + PUEBLOS + [WHOLE_CITY]}:
+    if pick or key in {_norm(n) for n in BARRIOS + PUEBLOS + [WHOLE_CITY, _WHOLE_OLD]}:
         s.add(Event(name="place_resolved", data={"key": key, "id": pick["id"] if pick else 0, "name": pick["name"] if pick else name}))
     return {"id": pick["id"], "name": WHOLE_CITY if whole else pick["name"]} if pick else None
 

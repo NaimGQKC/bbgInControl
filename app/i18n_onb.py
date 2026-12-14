@@ -511,6 +511,21 @@ EN_FR: dict[str, tuple[str, str]] = {
     'En WhatsApp Business: toca el mensaje de la cuenta empresarial oficial de Facebook → Connect, y pega el código cuando te lo pida. Después vuelve al navegador.': ('In WhatsApp Business: tap the message from the official Facebook business account → Connect, and paste the code when it asks. Then go back to the browser.', 'Dans WhatsApp Business : touchez le message du compte professionnel officiel de Facebook → Connect, et collez le code quand il le demande. Puis revenez au navigateur.'),
     '{hi}Meta te enseña un código de acceso: toca **Copiar**, abre **WhatsApp Business**, toca **Connect**, elige **No compartir** y pega el código. Luego vuelve aquí.': ("{hi}Meta shows you an access code: tap **Copy**, open **WhatsApp Business**, tap **Connect**, choose **Don't share** and paste the code. Then come back here.", "{hi}Meta vous affiche un code d'accès : touchez **Copier**, ouvrez **WhatsApp Business**, touchez **Connect**, choisissez **Ne pas partager** et collez le code. Puis revenez ici."),
     'Si te pregunta por el historial de chats, elige <b>No compartir</b>': ("If it asks about chat history, choose <b>Don't share</b>", "S'il demande l'historique des discussions, choisissez <b>Ne pas partager</b>"),
+    "¿En qué barrios o pueblos captas? Sepáralos con comas.": ("Which neighbourhoods or towns do you cover? Separate them with commas.", "Dans quels quartiers ou communes prospectez-vous ? Séparez-les par des virgules."),
+    "¿En qué barrios o pueblos captas? Elígelos abajo o escríbelos, y pulsa la flecha.": ("Which neighbourhoods or towns do you cover? Pick them below or type them, then press the arrow.", "Dans quels quartiers ou communes prospectez-vous ? Choisissez-les ci-dessous ou écrivez-les, puis appuyez sur la flèche."),
+    "No encuentro estas zonas: {zonas}. ¿Están bien escritas?": ("I can’t find these areas: {zonas}. Are they spelled right?", "Je ne trouve pas ces secteurs : {zonas}. Sont-ils bien écrits ?"),
+    "No encuentro {zonas} como zona. ¿Está bien escrita?": ("I can’t find {zonas} as an area. Is it spelled right?", "Je ne trouve pas {zonas} comme secteur. Est-il bien écrit ?"),
+    "Corregir": ("Fix it", "Corriger"),
+    "Sí, está bien": ("Yes, it’s right", "Oui, c’est bon"),
+    "[nombre del propietario]": ("[owner’s name]", "[nom du propriétaire]"),
+    "[tipo de vivienda]": ("[type of home]", "[type de bien]"),
+    "[zona]": ("[area]", "[secteur]"),
+    "[tu nombre]": ("[your name]", "[votre nom]"),
+    "[tu inmobiliaria]": ("[your agency]", "[votre agence]"),
+    "Toca un campo para insertarlo: lo relleno con los datos de cada propietario.": ("Tap a field to insert it: I fill it in with each owner’s details.", "Touchez un champ pour l’insérer : je le remplis avec les données de chaque propriétaire."),
+    "Puedes usar campos como [nombre del propietario] o [zona]: yo los relleno con los datos de cada anuncio.": ("You can use fields like [owner’s name] or [area]: I fill them in from each listing.", "Vous pouvez utiliser des champs comme [nom du propriétaire] ou [secteur] : je les remplis avec les données de chaque annonce."),
+    "Mensaje guardado. WhatsApp tiene que aprobarlo (de unas horas a un día). Mientras, uso el mensaje estándar.": ("Message saved. WhatsApp has to approve it (a few hours to a day). Until then I use the standard message.", "Message enregistré. WhatsApp doit l’approuver (de quelques heures à un jour). En attendant, j’utilise le message standard."),
+    "Listo: uso el mensaje estándar.": ("Done: I’ll use the standard message.", "C’est fait : j’utilise le message standard."),
 }
 
 

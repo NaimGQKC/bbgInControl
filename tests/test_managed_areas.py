@@ -153,3 +153,11 @@ def test_static_files_are_cached_and_pages_are_compressed():
         page = c.get("/alta", headers={"accept-encoding": "gzip"})
         assert page.headers.get("content-encoding") == "gzip" and page.status_code == 200
         assert c.get("/sparrow.vcf").status_code == 404  # no public WhatsApp configured: no contact card
+
+
+def test_pretty_place_names():
+    from app.zones import pretty
+    assert pretty("Zaragoza capital") == "Zaragoza"
+    assert pretty("Área de Utebo") == "Utebo"
+    assert pretty("Actur") == "Actur"
+    assert pretty("") == ""

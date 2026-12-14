@@ -324,7 +324,7 @@ def test_the_sign_up_page_creates_an_agent_and_turns_zone_names_into_places():
         assert c.post("/api/alta", json=["x"]).status_code == 400 and c.post("/api/alta", json={"zones": "Actur"}).status_code == 400  # not an object / not a list
         z = c.post("/api/alta", json={"name": "Z", "phone": "611000444", "zones": ["Zaragoza"], "accept": True}).json()
         assert z["ok"] and z["zones"] == [] and z["missing"] == ["Zaragoza"]  # the whole province/city is not a barrio: saved on the waiting list, searched later
-        assert c.post("/api/alta", json={"name": "Whole", "phone": "611000555", "zones": ["Toda Zaragoza capital"], "accept": True}).json()["zones"] == ["Toda Zaragoza capital"]
+        assert c.post("/api/alta", json={"name": "Whole", "phone": "611000555", "zones": ["Toda Zaragoza"], "accept": True}).json()["zones"] == ["Toda Zaragoza"]
         again = c.post("/api/alta", json={"name": "Dup", "phone": "611 000 222", "zones": ["Actur"], "accept": True}).json()
         assert again["ok"] and again["already"] is True  # same mobile again: a retry is a success for them, the first sign-up is never edited
         assert not c.post("/api/alta", json={"name": "X", "phone": "611000333", "zones": ["Picarral"], "accept": False}).json()["ok"]  # terms

@@ -193,6 +193,11 @@ def expiry_date(today: date) -> date:
     return exp
 
 
+def _pretty_zone(z: str) -> str:
+    from .zones import pretty
+    return ", ".join(pretty(p) for p in z.split(",")) if z else ""
+
+
 def to_lead(item: dict, cfg: dict, today: date, zone: str = "") -> dict:
     """The standard lead dict for engine.ingest_lead, plus the `_source` facts (only what the lead needs)."""
     x = item["listing"]
@@ -204,7 +209,7 @@ def to_lead(item: dict, cfg: dict, today: date, zone: str = "") -> dict:
         "source": SOURCE,
         "source_ref": str(x.get("id") or ""),
         "listing_url": str(x.get("url") or ""),
-        "zone": zone or cfg.get("zone_name") or "",
+        "zone": _pretty_zone(zone or cfg.get("zone_name") or ""),
         "price": _num(x.get("price")),
         "property_type": PROPERTY_TYPE_ES.get(ptype, ptype),
         "_source": {

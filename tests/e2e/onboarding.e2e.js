@@ -65,7 +65,17 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
     await btn(p, 'Delicias', '.opts.main').click();
     await btn(p, '+ Otra zona', '.opts.main').click();
     rec('"Otra zona" puts the cursor in the typing box', await p.evaluate(() => document.activeElement && document.activeElement.id === 'ci'));
-    await p.fill('#ci', 'Delicias, Villanueva de Gállego'); await p.click('#send');
+    // junk zones are not saved without a second look; a real one passes
+    const boxH = await p.$eval('#ci', (e) => e.getBoundingClientRect().height);
+    rec('typing box opens at a normal height (not squashed)', boxH >= 40 && boxH <= 80, String(boxH));
+    await p.fill('#ci', 'Delicias, asdfgh'); await p.click('#send');
+    await waitBtn(p, 'Corregir');
+    const doubt = (await texts(p, '.b.bot')).slice(-1)[0];
+    rec('junk zone: "No encuentro «asdfgh»" with Corregir / Sí, está bien', /No encuentro/.test(doubt) && /asdfgh/.test(doubt) && (await texts(p, '.opts .btn')).includes('Sí, está bien'), doubt);
+    rec('junk zone is not saved', !(await p.evaluate(async (t) => (await (await fetch(`/api/o/${t}`)).json()).answers.zones || '', cfg.tokens.flow)).includes('asdfgh'));
+    await btn(p, 'Corregir').click(); await p.waitForSelector('#ci:visible');
+    rec('Corregir brings the typed text back', (await p.$eval('#ci', (e) => e.value)).includes('asdfgh'));
+    await p.fill('#ci', 'Delicias, Picarral'); await p.click('#send');
 
     await waitBtn(p, 'Dejarlo así');
     const card = await p.$eval('.wa2', (e) => e.innerText);
@@ -74,10 +84,15 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
     await btn(p, 'Cambiar el texto').click(); await p.waitForSelector('textarea.ed');
     await p.fill('textarea.ed', 'corto'); await p.waitForTimeout(900);
     rec('invalid text cannot be saved', await p.$eval('.use', (e) => e.disabled) && (await p.$$eval('.probs li', (l) => l.length)) > 0);
-    await p.fill('textarea.ed', 'Hola {nombre}, soy el asistente de {agente}. Vi que quieres vender en {zona} y te preparo una valoración. ¿Seguimos?'); await p.waitForTimeout(900);
+    const chips = await texts(p, '.fchips .btn');
+    rec('editor shows readable fields, no curly brackets', chips.includes('[nombre del propietario]') && chips.includes('[zona]') && chips.every((c) => !/[{}]/.test(c)) && !/[{}]/.test(await p.$eval('textarea.ed', (e) => e.value)), JSON.stringify(chips));
+    await p.fill('textarea.ed', 'Hola [nombre del propietario], soy el asistente de [tu nombre]. Vi que quieres vender en [zona] y te preparo una valoración. ¿Seguimos?'); await p.waitForTimeout(900);
+    const prevName = await p.$eval('.pedit .prev', (e) => e.innerText);
+    rec('preview fills the fields with the agent\'s own data (no {…} left)', !/[{}\[\]]/.test(prevName.split('Soy IA')[0]) && /Laura/.test(prevName), prevName.replace(/\n/g, ' ').slice(0, 200));
     const prev = await p.$eval('.pedit .prev', (e) => e.innerText);
     rec('preview shows the closing line (AI + STOP)', /Soy IA/.test(prev) && /STOP/.test(prev), prev.replace(/\n/g, ' ').slice(0, 160));
     await p.click('.use'); await waitBtn(p, 'Uso WhatsApp Business');
+    rec('saved message says it was saved', /Mensaje guardado/.test((await texts(p, '.b.bot')).slice(-3).join(' ')));
     const fm = await p.evaluate(async (t) => (await (await fetch(`/api/o/${t}`)).json()).first_msg, cfg.tokens.flow);
     rec('custom first message saved as pending', fm.custom === true && fm.status === 'pending', JSON.stringify(fm));
     const big = await p.$$eval('.opts.main.choices .btn', (els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
