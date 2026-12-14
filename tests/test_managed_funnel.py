@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app import db, engine, jobs, managed
 from app.config import get_settings
 from app.llm import FakeBackend
-from app.models import Job, Lead
+from app.models import Account, Job, Lead
 from tests.conftest import run_jobs, sent
 from tests.test_managed import OWNER, buyer, lead_by_phone, pool_id, pull, say  # noqa: F401  (autouse env + fake CASAFARI come with the import)
 from tests.test_managed import env, fake_casafari  # noqa: F401
@@ -70,16 +70,51 @@ def test_baja_after_a_follow_up_ends_everything(clock):
         assert s.get(Lead, lid).do_not_contact
 
 
-def test_the_energy_certificate_is_only_offered_when_switched_on_and_the_home_is_expensive_enough(clock, monkeypatch):
-    lid = first_message(clock)  # advertised at about 150.000 €
+def offers(account_id, value):
+    with db.session_scope() as s:
+        a = s.get(Account, account_id)
+        a.settings = {**(a.settings or {}), "offers": value}
+
+
+def test_the_energy_certificate_is_only_promised_when_every_agent_of_the_zone_offers_it_and_the_home_is_expensive_enough(clock):
+    laura, pepe = buyer(), buyer("Pepe", "+34633000222")
+    pull()
+    lid = lead_by_phone()
     with db.session_scope() as s:
         lead = s.get(Lead, lid)
-        assert managed.nudge(3, lead)[0].name == "managed_nudge_3_v1"  # off by default: no promise nobody has agreed to keep
-        monkeypatch.setenv("MANAGED_CERT_OFFER", "true")
-        get_settings.cache_clear()
-        assert managed.nudge(3, lead)[0].name == "managed_nudge_3_cert_v1"
+        assert managed.nudge(s, 3, lead)[0].name == "managed_nudge_3_v1"  # nobody offers it: no promise
+    offers(laura, ["cert"])
+    with db.session_scope() as s:
+        assert managed.nudge(s, 3, s.get(Lead, lid))[0].name == "managed_nudge_3_v1"  # only one of two: still no promise
+    offers(pepe, ["cert", "report"])
+    with db.session_scope() as s:
+        lead = s.get(Lead, lid)
+        assert managed.nudge(s, 3, lead)[0].name == "managed_nudge_3_cert_v1"
         lead.price = 60000
-        assert managed.nudge(3, lead)[0].name == "managed_nudge_3_v1"  # a certificate must stay small next to the commission
+        assert managed.nudge(s, 3, lead)[0].name == "managed_nudge_3_v1"  # too cheap: the certificate would eat the commission
+
+
+def test_an_owner_promised_the_certificate_is_only_offered_to_agents_who_offer_it(clock):
+    laura, pepe = buyer(), buyer("Pepe", "+34633000222")
+    offers(laura, ["cert"]); offers(pepe, ["cert"])
+    pull(); clock.advance(seconds=31); run_jobs()
+    lid = lead_by_phone()
+    clock.advance(days=3, hours=2)
+    run_jobs()
+    assert [m for m in sent(OWNER) if m.get("template") == "managed_nudge_3_cert_v1"]
+    offers(pepe, [])  # Pepe changes his mind before the owner agrees
+    FakeBackend.push({"tool": "submit_lead", "input": {"availability": "martes por la tarde"}})
+    FakeBackend.push({"text": "Perfecto, busco al agente de tu zona."})
+    say(pool_id(), "Sí, martes por la tarde", "c1")
+    clock.advance(seconds=120)
+    run_jobs()
+    from tests.test_managed import offers_of
+    assert len(offers_of(laura)) == 1 and offers_of(pepe) == []
+
+
+def test_the_sign_up_stores_only_known_offers():
+    assert managed.clean_offers(["cert", "report", "yate", 5]) == ["cert", "report"]
+    assert managed.clean_offers("cert") == [] and managed.clean_offers(None) == []
 
 
 def test_a_follow_up_whose_template_is_not_approved_is_never_sent(clock, monkeypatch):

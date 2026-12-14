@@ -95,6 +95,13 @@ const noScroll = (p) => p.evaluate(() => document.documentElement.scrollWidth <=
     rec('alta: terms must be accepted, and the message is next to the box', (await p.textContent('#err-acc')).includes('casilla'));
     await p.screenshot({ path: shot(3) });
     await p.check('#acc');
+    rec('alta: the optional "what can you offer" question is there and unticked', (await p.$$eval('[data-offer]', (e) => e.length)) === 2 && (await p.$$eval('[data-offer]:checked', (e) => e.length)) === 0);
+    await p.check('[data-offer="cert"]');
+    let sentOffers = null; await p.route('**/api/alta', (r) => { sentOffers = JSON.parse(r.request().postData() || '{}').offers; r.fulfill({ status: 500, contentType: 'text/html', body: '<html>boom</html>' }); });
+    await p.press('#agency', 'Enter');
+    await p.waitForFunction(() => /Algo ha fallado/.test(document.body.innerText));
+    rec('alta: the ticked offer is sent with the sign-up and kept after a failure', JSON.stringify(sentOffers) === '["cert"]' && await p.$eval('[data-offer="cert"]', (c) => c.checked), JSON.stringify(sentOffers));
+    await p.unroute('**/api/alta');
     await p.route('**/api/alta', (r) => r.fulfill({ status: 500, contentType: 'text/html', body: '<html>boom</html>' }));
     await p.press('#agency', 'Enter');
     await p.waitForFunction(() => /Algo ha fallado/.test(document.body.innerText));

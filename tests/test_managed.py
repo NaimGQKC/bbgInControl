@@ -321,6 +321,11 @@ def test_the_sign_up_page_creates_an_agent_and_turns_zone_names_into_places():
         assert page.status_code == 200 and "Picarral" in page.text and "Casa Directa" in page.text and "const PRICE = 30, CONTACT = " in page.text and "/static/vendor/leaflet/leaflet.js" in page.text
         ok = c.post("/api/alta", json={"name": "Diego Ruiz", "agency": "MundoCasa", "phone": "611 000 222", "zones": ["Picarral", "Actur", "Zona Inventada"], "accept": True})
         assert ok.json()["ok"] and ok.json()["zones"] == ["Picarral", "Actur"] and ok.json()["missing"] == ["Zona Inventada"] and ok.json()["pending"] is True
+        got = c.post("/api/alta", json={"name": "Offers Ana", "phone": "611000666", "zones": ["Picarral"], "offers": ["cert", "yate"], "accept": True}).json()
+        assert got["ok"]
+    with db.session_scope() as s:
+        assert s.execute(select(Account).where(Account.agent_name == "Offers Ana")).scalar_one().settings["offers"] == ["cert"]  # unknown offers are dropped
+    with TestClient(app) as c:
         assert c.post("/api/alta", json=["x"]).status_code == 400 and c.post("/api/alta", json={"zones": "Actur"}).status_code == 400  # not an object / not a list
         z = c.post("/api/alta", json={"name": "Z", "phone": "611000444", "zones": ["Zaragoza"], "accept": True}).json()
         assert z["ok"] and z["zones"] == [] and z["missing"] == ["Zaragoza"]  # the whole province/city is not a barrio: saved on the waiting list, searched later

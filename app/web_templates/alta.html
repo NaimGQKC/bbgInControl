@@ -96,6 +96,8 @@
   /* data + done */
   .sum { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 4px; } .pill { background:var(--tint); color:var(--accent); font-weight:650; border-radius:99px; padding:5px 12px; font-size:14px; }
   .price { background:var(--tint); border-radius:15px; padding:14px 16px; margin:16px 0 0; font-size:15.5px; } .price b { font-size:17px; }
+  .offerq { border:0; padding:0; margin:18px 0 0; min-width:0; } .offerq legend { font-weight:650; font-size:14.5px; padding:0; margin-bottom:4px; } .offerq legend em { font-weight:500; color:var(--muted); font-style:normal; } .offerq .hint { margin:0 0 8px; font-size:13.5px; color:var(--muted); }
+  .offerq label { display:flex; gap:12px; align-items:center; padding:12px 14px; border:1px solid var(--field); border-radius:12px; margin-bottom:8px; cursor:pointer; font-size:15px; background:var(--card, transparent); } .offerq label:has(input:checked) { border-color:var(--accent); } .offerq input { width:22px; height:22px; flex:none; accent-color:var(--accent); }
   .terms { display:flex; gap:12px; align-items:flex-start; margin:16px 2px 0; font-size:15px; cursor:pointer; } .terms input { margin-top:3px; width:22px; height:22px; flex:none; accent-color:var(--accent); }
   .linkbtn { background:none; border:0; color:var(--accent); padding:6px 2px; font-size:15px; text-decoration:underline; min-height:44px; }
   .done { text-align:center; padding:22px 4px 6px; }
@@ -149,7 +151,7 @@
 const PRICE = {{ price }}, CONTACT = {{ contact_email|tojson }}, WA = {{ wa|tojson }}, BRAND = {{ brand|tojson }};
 const CATALOG = {{ zones | tojson }};
 const KEY = "sparrow-alta-v2";
-const blank = () => ({ step: 0, name: "", agency: "", phone: "", zones: [], areas: [], accept: false, ctx: null, tab: "list" });
+const blank = () => ({ step: 0, name: "", agency: "", phone: "", zones: [], areas: [], offers: [], accept: false, ctx: null, tab: "list" });
 let st = blank(), mem = { busy: false, done: null, zoneOk: {}, errors: {} };
 const $app = document.getElementById("app"), $foot = document.getElementById("footin"), $why = document.getElementById("why");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -391,6 +393,9 @@ function viewData() {
       <div class="field"><label for="name"><span>Tu nombre</span></label><input id="name" name="name" type="text" autocomplete="name" enterkeyhint="next" placeholder="Nombre y apellidos" value="${esc(st.name)}" aria-describedby="err-name"><div class="ferr" id="err-name" role="alert"></div></div>
       <div class="field"><label for="phone"><span>Tu móvil <em>(te escribimos por WhatsApp)</em></span></label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" placeholder="600 123 456" value="${esc(formatPhone(st.phone))}" aria-describedby="err-phone"><div class="ferr" id="err-phone" role="alert"></div></div>
       <div class="field"><label for="agency"><span>Inmobiliaria <em>(opcional)</em></span></label><input id="agency" name="agency" type="text" autocomplete="organization" enterkeyhint="done" placeholder="Si trabajas por tu cuenta, déjalo en blanco" value="${esc(st.agency)}"></div>
+      <fieldset class="offerq"><legend>¿Qué puedes ofrecer a los propietarios? <em>(opcional)</em></legend><p class="hint">Solo prometemos lo que marques aquí. Un propietario decide antes si le regalas algo.</p>
+        <label><input type="checkbox" data-offer="cert" ${st.offers.includes("cert") ? "checked" : ""}><span>Certificado energético gratis si hacemos la valoración</span></label>
+        <label><input type="checkbox" data-offer="report" ${st.offers.includes("report") ? "checked" : ""}><span>Informe de valoración por escrito</span></label></fieldset>
       <div class="price">${PRICE_LINE}</div>
       <label class="terms"><input type="checkbox" id="acc" aria-describedby="err-acc" ${st.accept ? "checked" : ""}><span>Acepto los <a href="/terminos" target="_blank" rel="noopener">términos</a> y la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>. Los datos del propietario son solo para contactarle sobre su venta.</span></label><div class="ferr" id="err-acc" role="alert"></div>
       <div class="err" id="err" role="alert"></div>
@@ -400,6 +405,7 @@ function viewData() {
   ph.oninput = () => { if (ph.selectionStart === ph.value.length) ph.value = formatPhone(ph.value); st.phone = ph.value; clearError("phone"); save(); };
   document.getElementById("name").oninput = (e) => { st.name = e.target.value; clearError("name"); save(); };
   document.getElementById("agency").oninput = (e) => { st.agency = e.target.value; save(); };
+  document.querySelectorAll("[data-offer]").forEach((c) => { c.onchange = () => { const k = c.dataset.offer; st.offers = c.checked ? [...new Set([...st.offers, k])] : st.offers.filter((x) => x !== k); save(); }; });
   document.getElementById("acc").onchange = (e) => { st.accept = e.target.checked; clearError("acc"); setErr(""); save(); };
   ph.onblur = () => { ph.value = formatPhone(ph.value); st.phone = ph.value; if (digitsOf(ph.value) && !PHONE_OK(digitsOf(ph.value))) fieldError("phone", PHONE_MSG); };
   document.getElementById("chg").onclick = () => go(1);
@@ -417,7 +423,7 @@ async function submit() {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
   try {
     const r = await fetch("/api/alta", { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-      name: nm, agency: st.agency.trim(), phone: digits, zones: st.zones, accept: true, website: document.getElementById("website").value,
+      name: nm, agency: st.agency.trim(), phone: digits, zones: st.zones, offers: st.offers, accept: true, website: document.getElementById("website").value,
       areas: st.areas.map((a) => ({ name: a.name, polygon: a.polygon, hints: a.hints, province: a.province })) }) });
     let j = null; try { j = await r.json(); } catch (e) { /* not JSON: our server failed */ }
     mem.busy = false;

@@ -544,12 +544,14 @@ def _managed_nudge(s, account: Account, lead: Lead, n: int) -> None:
     """Flow B follow-up 2 (day 1) or 3 (day 3) to an owner who has not answered. Only with an approved template; after the last one, silence."""
     from . import managed
 
-    got = managed.nudge(n, lead)
+    got = managed.nudge(s, n, lead)
     if got is None:
         log_event(s, "nudge_skipped", account.id, lead.id, n=n, reason="template_not_approved")
         return
     tpl, values = got
     if send_to_lead(s, account, lead, kind="followup", template=tpl, values=values):
+        if tpl.name == T.MANAGED_NUDGE_3_CERT.name:
+            lead.facts = {**(lead.facts or {}), "_cert_promised": True}  # code-only: the offers then go only to agents who offer it
         log_event(s, f"followup_{n}_sent", account.id, lead.id, template=tpl.name)
         if n >= 3:
             jobs.schedule(s, "mark_no_reply", utcnow() + timedelta(days=2), lead_id=lead.id, account_id=account.id, dedupe_key=f"noreply:{lead.id}")
