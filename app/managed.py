@@ -160,7 +160,39 @@ def approve_buyer(s, account_id: int) -> bool:
 # ---------------------------------------------------------------- templates (once, on the shared WABA)
 
 def shared_templates() -> list:
-    return [T.managed_cold(LANG, cold_privacy_url())]
+    return [T.managed_cold(LANG, cold_privacy_url()), *T.MANAGED_NUDGES]
+
+
+_TPL_CACHE: dict = {"at": 0.0, "status": {}}
+
+
+def template_ready(name: str) -> bool:
+    """Is this shared template approved at Meta? (cached 10 minutes). A follow-up whose template is not approved is never sent: it would fail."""
+    import time
+
+    if get_settings().whatsapp_mode == "fake":
+        return True
+    if time.time() - _TPL_CACHE["at"] > 600:
+        st = template_statuses()
+        if st:  # a failed lookup keeps the last answer (and tries again at the next send)
+            _TPL_CACHE.update(at=time.time(), status=st)
+    return (_TPL_CACHE["status"].get(name) or "").upper() == "APPROVED"
+
+
+def nudge(n: int, lead: Lead):
+    """(template, values) for follow-up n (2 or 3) of the cold funnel, or None while Meta has not approved it. Message 3 promises the free energy
+    certificate only when the founder switched it on and the home is advertised at the minimum price or more."""
+    st = get_settings()
+    name = first_name(tidy_name(lead.name)) or L.text("greeting_fallback", LANG)
+    zone = _zone_text(lead.zone) if lead.zone else "tu zona"
+    if n == 2:
+        site = re.sub(r"^https?://", "", st.base_url.strip()).rstrip("/")
+        tpl, values = T.MANAGED_NUDGE_2, [name, site, zone]
+    elif st.managed_cert_offer and lead.price and lead.price >= st.managed_cert_min_price and template_ready(T.MANAGED_NUDGE_3_CERT.name):
+        tpl, values = T.MANAGED_NUDGE_3_CERT, [name, zone]
+    else:
+        tpl, values = T.MANAGED_NUDGE_3, [name, zone]
+    return (tpl, values) if template_ready(tpl.name) else None
 
 
 def subscribe_shared_number() -> str:
@@ -288,7 +320,7 @@ def dispatch_offers(s, lead: Lead) -> dict:
     place = src.get("place_id")
     buyers = buyers_for_place(s, place, src.get("location_id"), lat=src.get("lat"), lon=src.get("lon"))
     lead.status = "qualified"
-    jobs.cancel(s, lead.id, ["followup", "mark_no_reply"])
+    jobs.cancel(s, lead.id, ["followup", "mark_no_reply", "chase"])
     log_event(s, "lead_qualified", pool.id, lead.id, buyers=len(buyers))
     if lead.is_test:
         return {"offered": 0, "test": True}
@@ -378,7 +410,7 @@ def accept_offer(s, buyer: Account, lead: Lead, reply) -> str:
             reply("Ese lead ya lo ha cogido otro agente. Te avisamos con el siguiente de tu zona.")
             return "late"
         s.refresh(lead)
-        jobs.cancel(s, lead.id, ["ai_turn", "followup", "mark_no_reply", "offer_expire"])  # the AI is out: the agent takes it by phone
+        jobs.cancel(s, lead.id, ["ai_turn", "followup", "mark_no_reply", "offer_expire", "chase"])  # the AI is out: the agent takes it by phone
         log_event(s, "lead_sold", buyer.id, lead.id, price=price, zone=lead.zone, owner_account=lead.account_id)
         s.commit()  # sold is sold: never lose (or repeat) it
     facts = {k: v for k, v in (lead.facts or {}).items() if not str(k).startswith("_")}

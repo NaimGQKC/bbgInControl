@@ -335,7 +335,7 @@ def _first_msg_state(acc: Account) -> dict:
 
 def _sample_vals(acc: Account, lang: str) -> dict:
     """The made-up owner and the agent's real details used for EVERY preview of the first message (editor and saved one), so they always match."""
-    return {"nombre": {"es": "Marta", "fr": "Marie", "en": "Emma"}[lang], "tipo": coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"])["tipo"],
+    return {"nombre": {"es": "Carmen", "fr": "Camille", "en": "Emma"}[lang], "tipo": coldmsg.SAMPLE.get(lang, coldmsg.SAMPLE["es"])["tipo"],
             "zona": (acc.zones.split(",")[0].strip() if acc.zones else L.text("your_zone", lang)),
             "agente": first_name(tidy_name(acc.agent_name)) or L.text("your_agent", lang), "agencia": L.agency_label(acc)}
 

@@ -233,6 +233,36 @@ def managed_cold(lang: str, privacy_url: str) -> Template:
                     example=tuple(example), texts={lang: (text, tuple(example))})
 
 
+# Flow B follow-ups (founder decision 14 Dec: a short funnel for cold owners, the same for every owner so it is approved once). Message 1 already said
+# it is an AI and carries BAJA; these never claim to be a person. They stop at once on a reply, BAJA or "no".
+MANAGED_NUDGE_2 = Template(
+    name="managed_nudge_2_v1",
+    category="MARKETING",
+    body=("Hola {{1}}, por si se te pasó mi mensaje. Un consejo, lo vendas con quien lo vendas: si hablas con varias inmobiliarias, no firmes ninguna "
+          "exclusiva al principio; te ata y luego cambiar es complicado. Si quieres ver quiénes somos: {{2}}. Y si te interesa, un agente de {{3}} "
+          "te hace una valoración sin compromiso. Responde BAJA si no quieres más mensajes."),
+    params=("lead_name", "site", "zone"),
+    example=("Marta", "app.sparrowai.eu", "Delicias"),
+)
+MANAGED_NUDGE_3 = Template(
+    name="managed_nudge_3_v1",
+    category="MARKETING",
+    body=("Hola {{1}}, es mi último mensaje, no quiero molestarte. Si te planteas vender en {{2}}, un agente de la zona puede hacerte una valoración "
+          "sin compromiso: solo dime qué días te vienen bien. Si no, sin problema. Responde BAJA y no te escribo más."),
+    params=("lead_name", "zone"),
+    example=("Marta", "Delicias"),
+)
+MANAGED_NUDGE_3_CERT = Template(
+    name="managed_nudge_3_cert_v1",
+    category="MARKETING",
+    body=("Hola {{1}}, es mi último mensaje, no quiero molestarte. Si te planteas vender en {{2}}, un agente de la zona puede hacerte una valoración "
+          "sin compromiso y, si quedáis esta semana, te hace gratis el certificado energético, que es obligatorio para vender. "
+          "Solo dime qué días te vienen bien. Responde BAJA y no te escribo más."),
+    params=("lead_name", "zone"),
+    example=("Marta", "Delicias"),
+)
+MANAGED_NUDGES = (MANAGED_NUDGE_2, MANAGED_NUDGE_3, MANAGED_NUDGE_3_CERT)
+
 # To you (the operator), not to agents: always Spanish
 OPS_NEEDS_HELP = Template(
     name="ops_needs_help_v1",

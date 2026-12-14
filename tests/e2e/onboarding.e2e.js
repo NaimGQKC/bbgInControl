@@ -74,7 +74,7 @@ async function runToWaCheck(p, agency = 'RE/MAX Confort', zones = 'Delicias') {
     rec('junk zone: "No encuentro «asdfgh»" with Corregir / Sí, está bien', /No encuentro/.test(doubt) && /asdfgh/.test(doubt) && (await texts(p, '.opts .btn')).includes('Sí, está bien'), doubt);
     rec('junk zone is not saved', !(await p.evaluate(async (t) => (await (await fetch(`/api/o/${t}`)).json()).answers.zones || '', cfg.tokens.flow)).includes('asdfgh'));
     await btn(p, 'Corregir').click(); await p.waitForSelector('#ci:visible');
-    rec('Corregir brings the typed text back', (await p.$eval('#ci', (e) => e.value)).includes('asdfgh'));
+    rec('Corregir keeps the good zones and drops only the unknown one', await p.$eval('#ci', (e) => e.value.startsWith('Delicias') && !e.value.includes('asdfgh')));
     await p.fill('#ci', 'Delicias, Picarral'); await p.click('#send');
 
     await waitBtn(p, 'Dejarlo así');

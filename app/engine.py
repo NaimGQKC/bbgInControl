@@ -24,6 +24,7 @@ from .guards import (
     warm_hard_stop,
     first_name,
     is_cold,
+    in_allowed_hours,
     next_allowed_time,
     normalize_phone,
     tidy_name,
@@ -502,7 +503,12 @@ def _cold_first_contact(s, account: Account, lead: Lead) -> None:
         lead.introduced = L.has_intro(tpl.render(values, lang), lang)
         log_event(s, "first_message_sent", account.id, lead.id, seconds_after_lead=round((utcnow() - lead.created_at).total_seconds()),
                   template=tpl.name)
-        # The owner never asked us: one message, no follow-ups (they read as pressure and hurt the agent's number).
+        if is_pool(account):  # Flow B (founder, 14 Dec): two value messages (day 1 and day 3), then silence; the one shared template set
+            for n, day in ((2, 1), (3, 3)):
+                jobs.schedule(s, "followup", _at_local(account, utcnow(), day), lead_id=lead.id, account_id=account.id,
+                              dedupe_key=f"followup{n}:{lead.id}", payload={"n": n})
+            return
+        # Flow A: the owner never asked us: one message, no follow-ups (they read as pressure and hurt the agent's number).
         jobs.schedule(s, "mark_no_reply", utcnow() + timedelta(days=3), lead_id=lead.id, account_id=account.id, dedupe_key=f"noreply:{lead.id}")
 
 
@@ -519,6 +525,8 @@ def job_followup(s, job):
     if not ok:
         return
     n = (job.payload or {}).get("n", 1)
+    if is_pool(account):
+        return _managed_nudge(s, account, lead, int(n))
     if n == 1:
         lang = L.lead_lang(account)
         sent = send_to_lead(s, account, lead, kind="followup", template=T.LEAD_FOLLOWUP_1,
@@ -530,6 +538,69 @@ def job_followup(s, job):
                           dedupe_key=f"noreply:{lead.id}")
     if sent:
         log_event(s, f"followup_{n}_sent", account.id, lead.id)
+
+
+def _managed_nudge(s, account: Account, lead: Lead, n: int) -> None:
+    """Flow B follow-up 2 (day 1) or 3 (day 3) to an owner who has not answered. Only with an approved template; after the last one, silence."""
+    from . import managed
+
+    got = managed.nudge(n, lead)
+    if got is None:
+        log_event(s, "nudge_skipped", account.id, lead.id, n=n, reason="template_not_approved")
+        return
+    tpl, values = got
+    if send_to_lead(s, account, lead, kind="followup", template=tpl, values=values):
+        log_event(s, f"followup_{n}_sent", account.id, lead.id, template=tpl.name)
+        if n >= 3:
+            jobs.schedule(s, "mark_no_reply", utcnow() + timedelta(days=2), lead_id=lead.id, account_id=account.id, dedupe_key=f"noreply:{lead.id}")
+
+
+CHASE_AFTER_HOURS = 20  # inside WhatsApp's 24 hours of free text, so no template is needed
+CHASE_TEXT = "Sigo por aquí 🙂 ¿Qué días y franja te vienen mejor para que un agente de tu zona te llame? Por ejemplo: entre semana por la tarde."
+
+
+def _chase_time(account: Account, last_inbound: datetime) -> datetime | None:
+    """About 20 h after the owner's last message, inside the allowed hours and inside the 24 h window (None: no such moment)."""
+    base = last_inbound + timedelta(hours=CHASE_AFTER_HOURS)
+    for step in [0, *range(30, 181, 30), *range(-30, -(CHASE_AFTER_HOURS - 3) * 60, -30)]:  # 20 h, then up to 23 h, then earlier
+        at = base + timedelta(minutes=step)
+        if in_allowed_hours(account, at, cold=True):
+            return at
+    return None
+
+
+def schedule_chase(s, account: Account, lead: Lead) -> None:
+    """The owner answered and we answered back but they have not agreed to anything: one nudge about 20 h after their last message (Flow B)."""
+    if not is_pool(account) or lead.do_not_contact or lead.human_owned or (lead.facts or {}).get("_chased"):
+        return
+    if lead.status in ("qualified", "sold", "unsold", "no_buyer", "handoff", "opted_out", "skipped", "not_interested", "booked") or not lead.last_inbound_at:
+        return
+    at = _chase_time(account, lead.last_inbound_at)
+    if at is None or at <= utcnow():
+        return
+    jobs.schedule(s, "chase", at, lead_id=lead.id, account_id=account.id, dedupe_key=f"chase:{lead.id}", reuse=True, replace_run_at=True)
+
+
+@jobs.handler("chase")
+def job_chase(s, job):
+    account, lead = _load(s, job)
+    facts = dict(lead.facts or {})
+    if (facts.get("_chased") or lead.do_not_contact or lead.human_owned or not is_pool(account)
+            or lead.status in ("qualified", "sold", "unsold", "no_buyer", "handoff", "opted_out", "skipped", "not_interested", "booked")):
+        return
+    if not lead.last_inbound_at or utcnow() < lead.last_inbound_at + timedelta(hours=CHASE_AFTER_HOURS - 6):
+        return  # they wrote again: a newer chase is (or will be) scheduled after the next answer
+    last = s.execute(select(Message).where(Message.lead_id == lead.id).order_by(Message.id.desc())).scalars().first()
+    if last is None or last.direction != "out":
+        return  # the owner has the last word: the AI is about to answer, not chase
+    if not in_allowed_hours(account, cold=True):
+        return
+    facts["_chased"] = True  # code-only key: once, ever
+    lead.facts = facts
+    if send_to_lead(s, account, lead, kind="ai_reply", text=CHASE_TEXT):
+        log_event(s, "chase_sent", account.id, lead.id)
+    else:
+        log_event(s, "chase_blocked", account.id, lead.id)
 
 
 @jobs.handler("mark_no_reply")
@@ -764,7 +835,7 @@ def handle_inbound(s, account: Account, from_phone: str, msg: dict) -> str:
     lead.has_replied = True
     if first_reply:
         log_event(s, "replied", account.id, lead.id)
-    jobs.cancel(s, lead.id, ["followup", "mark_no_reply", "first_contact"])
+    jobs.cancel(s, lead.id, ["followup", "mark_no_reply", "first_contact", "chase"])
 
     # Exact STOP/BAJA/ARRÊT → opt out in code, no LLM needed. A plain "no" counts only as the answer to follow-up 2.
     word = text.strip().lower().rstrip(".!")
@@ -1445,4 +1516,5 @@ def run_ai_turn(s, account: Account, lead: Lead) -> str:
     except WhatsAppError as e:
         do_handoff(s, account, lead, L.text("send_failed_reason", L.lead_lang(account), err=e), notify_lead=False)
         return "send_failed_handoff"
+    schedule_chase(s, account, lead)
     return "replied"
